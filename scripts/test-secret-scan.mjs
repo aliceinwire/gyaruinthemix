@@ -57,6 +57,13 @@ try {
   const storageDeclaration = storageSource.match(
     /^export const SURVIVAL_RECORD_KEY = .*$/m,
   )[0];
+  const happyPath = 'src/games/happy/simulation.js';
+  const happyFile = join(root, happyPath);
+  const happyDeclaration = (
+    await readFile(new URL(`../${happyPath}`, import.meta.url), 'utf8')
+  ).match(/^export const SAVE_KEY = .*$/m)[0];
+  await mkdir(join(root, 'src/games/happy'), { recursive: true });
+  await writeFile(happyFile, happyDeclaration);
   await mkdir(join(root, 'public/game/src'), { recursive: true });
   await writeFile(storageFile, storageDeclaration);
   // The previous directory remains in history after the route migration.
@@ -121,6 +128,27 @@ try {
     0,
     'restoring the storage identifier passes',
   );
+  await writeFile(join(root, 'unexpected-happy.js'), happyDeclaration);
+  git('add', 'unexpected-happy.js');
+  assert.equal(
+    scan('staged').status,
+    1,
+    'the public journey identifier exception is restricted to its source path',
+  );
+  git('rm', '-f', 'unexpected-happy.js');
+  await writeFile(
+    happyFile,
+    `export const SAVE_KEY = '${fakeStorageSecret}';\n`,
+  );
+  git('add', happyPath);
+  assert.equal(
+    scan('staged').status,
+    1,
+    'other credential-like values in the journey module remain blocked',
+  );
+  await writeFile(happyFile, happyDeclaration);
+  git('add', happyPath);
+  assert.equal(scan('staged').status, 0);
   const install = () =>
     spawnSync('bash', ['scripts/install-hooks.sh'], {
       cwd: root,

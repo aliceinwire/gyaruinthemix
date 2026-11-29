@@ -20,3 +20,10 @@ condition = "AND"
 paths = ['''^public/game(?:-test)?/src/survival\.js$''']
 regexTarget = "secret"
 regexes = ['''^gyaruinthemix-survival-records-v[12345]$''']
+
+[[allowlists]]
+description = "Public localStorage identifier for Happy Retro journey saves"
+condition = "AND"
+paths = ['''^src/games/happy/simulation\.js$''']
+regexTarget = "secret"
+regexes = ['''^gyaruinthemix\.happy\.journey\.v1$''']
