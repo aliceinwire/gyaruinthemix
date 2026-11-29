@@ -179,3 +179,15 @@ assert.match(
 assertReleaseFooter(await read('game/index.html'), 'game/index.html');
 assert.doesNotMatch(sitemap, /\/game(?:\/|["\s<>])/);
 assert.match(await read('robots.txt'), /Disallow: \/game\//);
+assert.match(await read('game-happy/index.html'), /id="happy-road"/);
+assert.match(
+  await read('game-happy/index.html'),
+  /noindex, nofollow, noarchive/,
+);
+assert.ok(
+  (
+    await readFile(
+      new URL('../dist/game-happy/art/sprites.png', import.meta.url),
+    )
+  ).length > 0,
+);

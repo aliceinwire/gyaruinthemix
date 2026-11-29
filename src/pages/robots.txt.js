@@ -14,6 +14,7 @@ User-agent: *
 Allow: /
 Disallow: /api/
 Disallow: /game/
+Disallow: /game-happy/
 Disallow: /game-test/
 
 Sitemap: ${siteOrigin}/sitemap.xml
