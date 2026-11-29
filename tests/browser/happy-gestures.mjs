@@ -184,8 +184,8 @@ export async function checkHappyGestures(context, page, { output, width }) {
     });
     await page.locator('#pause').click();
     await page.locator('#control-mode').selectOption('buttons');
+    console.log(`PASS Happy touch gestures at ${width}px`);
   } finally {
-    await send('touchEnd');
     await touch.detach();
   }
 }
