@@ -872,7 +872,7 @@ body[data-controls='gestures'][data-screen='running'] #happy-road {
     min-height: 26px;
   }
   .gesture-guide {
-    width: calc(100dvh - 152px);
+    width: 100%;
     margin-top: 8px;
     min-height: 40px;
     font-size: 10px;

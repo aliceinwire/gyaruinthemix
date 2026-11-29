@@ -163,17 +163,21 @@ export async function checkHappyGestures(context, page, { output, width }) {
       false,
       'Reloading restores the preference, not a held touch',
     );
-    assert.equal(
-      await guide.evaluate((el) => {
-        const box = el.getBoundingClientRect();
-        return (
-          box.bottom <= innerHeight + 2 &&
-          document.documentElement.scrollWidth <= innerWidth
-        );
-      }),
-      true,
-      'The gesture guide fits the game viewport',
-    );
+    for (const language of ['ja', 'en', 'it']) {
+      await page.locator('#language').selectOption(language);
+      assert.equal(
+        await guide.evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          return (
+            box.bottom <= innerHeight + 2 &&
+            document.documentElement.scrollWidth <= innerWidth
+          );
+        }),
+        true,
+        `The ${language} gesture guide fits the game viewport`,
+      );
+    }
+    await page.locator('#language').selectOption('ja');
     await page.screenshot({
       path: resolve(output, `${width}-gestures.png`),
       fullPage: true,
