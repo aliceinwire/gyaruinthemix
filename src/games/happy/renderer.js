@@ -1,0 +1,1457 @@
+import { createCanvas } from './canvas.js';
+import { assets } from './assets.js';
+import { trafficAt } from './traffic.js';
+import { visiblePickups } from './simulation.js';
+import * as dep0 from './route.js';
+import * as dep1 from './markings.js';
+import * as dep2 from './panels.js';
+import * as dep3 from './signage.js';
+import * as dep4 from './ports.js';
+import * as dep5 from './occlusion.js';
+import * as dep6 from './world.js';
+import * as dep7 from './weather.js';
+import * as dep8 from './vehicle-lights.js';
+import * as dep9 from './marine.js';
+import dep10 from './journey.json' with { type: 'json' };
+import dep11 from './timing.json' with { type: 'json' };
+const SIZE = 320,
+  FPS = 50,
+  SECONDS = 718,
+  HORIZON = 105,
+  FLOOR = 281;
+const PALETTE = [
+  '#110022',
+  '#221133',
+  '#332244',
+  '#443355',
+  '#554466',
+  '#665577',
+  '#776688',
+  '#998899',
+  '#bbbbaa',
+  '#eeeecc',
+  '#66bbcc',
+  '#111144',
+  '#222266',
+  '#333399',
+  '#5555aa',
+  '#7777cc',
+  '#9966bb',
+  '#aa4488',
+  '#bb2266',
+  '#dd3388',
+  '#ff55aa',
+  '#ff88cc',
+  '#ffbbdd',
+  '#773344',
+  '#aa5544',
+  '#cc7755',
+  '#dd9977',
+  '#eebb99',
+  '#ffcc88',
+  '#ffeeaa',
+  '#447755',
+  '#669966',
+];
+const RGB = PALETTE.map((s) => [
+  parseInt(s.slice(1, 3), 16),
+  parseInt(s.slice(3, 5), 16),
+  parseInt(s.slice(5, 7), 16),
+]);
+const LUT = new Uint32Array(4096);
+for (let k = 0; k < 4096; k++) {
+  const r = (k >> 8) * 17,
+    g = ((k >> 4) & 15) * 17,
+    b = (k & 15) * 17;
+  let best = 0,
+    d = Infinity;
+  for (let j = 0; j < 32; j++) {
+    const p = RGB[j],
+      v = (r - p[0]) ** 2 + (g - p[1]) ** 2 + (b - p[2]) ** 2;
+    if (v < d) {
+      d = v;
+      best = j;
+    }
+  }
+  const p = RGB[best];
+  LUT[k] = (p[0] | (p[1] << 8) | (p[2] << 16) | (255 << 24)) >>> 0;
+}
+const GLYPHS = {
+  A: '01110/10001/10001/11111/10001/10001/10001',
+  B: '11110/10001/10001/11110/10001/10001/11110',
+  C: '01111/10000/10000/10000/10000/10000/01111',
+  D: '11110/10001/10001/10001/10001/10001/11110',
+  E: '11111/10000/10000/11110/10000/10000/11111',
+  F: '11111/10000/10000/11110/10000/10000/10000',
+  G: '01111/10000/10000/10111/10001/10001/01111',
+  H: '10001/10001/10001/11111/10001/10001/10001',
+  I: '11111/00100/00100/00100/00100/00100/11111',
+  J: '00111/00010/00010/00010/10010/10010/01100',
+  K: '10001/10010/10100/11000/10100/10010/10001',
+  L: '10000/10000/10000/10000/10000/10000/11111',
+  M: '10001/11011/10101/10101/10001/10001/10001',
+  N: '10001/11001/10101/10011/10001/10001/10001',
+  O: '01110/10001/10001/10001/10001/10001/01110',
+  P: '11110/10001/10001/11110/10000/10000/10000',
+  Q: '01110/10001/10001/10001/10101/10010/01101',
+  R: '11110/10001/10001/11110/10100/10010/10001',
+  S: '01111/10000/10000/01110/00001/00001/11110',
+  T: '11111/00100/00100/00100/00100/00100/00100',
+  U: '10001/10001/10001/10001/10001/10001/01110',
+  V: '10001/10001/10001/10001/10001/01010/00100',
+  W: '10001/10001/10001/10101/10101/10101/01010',
+  X: '10001/10001/01010/00100/01010/10001/10001',
+  Y: '10001/10001/01010/00100/00100/00100/00100',
+  Z: '11111/00001/00010/00100/01000/10000/11111',
+  0: '01110/10001/10011/10101/11001/10001/01110',
+  1: '00100/01100/00100/00100/00100/00100/01110',
+  2: '01110/10001/00001/00010/00100/01000/11111',
+  3: '11110/00001/00001/01110/00001/00001/11110',
+  4: '00010/00110/01010/10010/11111/00010/00010',
+  5: '11111/10000/10000/11110/00001/00001/11110',
+  6: '01110/10000/10000/11110/10001/10001/01110',
+  7: '11111/00001/00010/00100/01000/01000/01000',
+  8: '01110/10001/10001/01110/10001/10001/01110',
+  9: '01110/10001/10001/01111/00001/00001/01110',
+  '/': '00001/00010/00010/00100/01000/01000/10000',
+  '-': '00000/00000/00000/11111/00000/00000/00000',
+  ':': '00000/00100/00100/00000/00100/00100/00000',
+  ' ': '00000/00000/00000/00000/00000/00000/00000',
+};
+const smooth = (a, b, v) => {
+  const q = Math.max(0, Math.min(1, (v - a) / (b - a)));
+  return q * q * (3 - 2 * q);
+};
+
+function text(ctx, s, x, y, color = 9, scale = 1) {
+  ctx.fillStyle = PALETTE[color];
+  for (const ch of s.toUpperCase()) {
+    const g = (GLYPHS[ch] || GLYPHS[' ']).split('/');
+    for (let r = 0; r < 7; r++)
+      for (let c = 0; c < 5; c++)
+        if (g[r][c] === '1')
+          ctx.fillRect(x + c * scale, y + r * scale, scale, scale);
+    x += 6 * scale;
+  }
+}
+const R = dep0;
+const NAV = R.NAV,
+  BOAT = R.BOAT;
+const MARK = dep1,
+  PANELS = dep2;
+const SIGNAGE = dep3;
+const PORTS = dep4,
+  { createRoadOcclusion } = dep5;
+const WORLD = dep6;
+const PLAYER_WIDTH = 56,
+  PLAYER_Y = 268,
+  VIEW_DEPTH = 22;
+const { weatherAt, DEFINITIONS: WEATHER_DEFINITIONS, WEATHER_SEGMENTS } = dep7;
+const JOURNEY = dep10;
+const TIMING = dep11;
+const TAU = Math.PI * 2;
+function random(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    return (state >>> 0) / 4294967296;
+  };
+}
+function envelope(values, t) {
+  const u = Math.max(0, t / TIMING.hopSeconds),
+    i = Math.floor(u),
+    f = u - i;
+  return (
+    (values[Math.min(i, values.length - 1)] || 0) * (1 - f) +
+    (values[Math.min(i + 1, values.length - 1)] || 0) * f
+  );
+}
+function music(t) {
+  const beat = (t - TIMING.offset) / TIMING.period,
+    events = TIMING.strongOnsets;
+  let lo = 0,
+    hi = events.length;
+  while (lo < hi) {
+    const m = (lo + hi) >> 1;
+    if (events[m] <= t) lo = m + 1;
+    else hi = m;
+  }
+  const elapsed = lo > 0 ? t - events[lo - 1] : 10;
+  return {
+    beat,
+    pulse: Math.exp(-elapsed * 17),
+    bass: envelope(TIMING.bass, t),
+    percussion: envelope(TIMING.percussion, t),
+  };
+}
+const BORDER_LEVELS = new Float32Array(SECONDS * FPS + 1);
+for (let n = 1; n < BORDER_LEVELS.length; n++) {
+  const target = envelope(TIMING.bass, n / FPS),
+    previous = BORDER_LEVELS[n - 1],
+    tau = target > previous ? 0.9 : 1.8;
+  BORDER_LEVELS[n] =
+    previous + (target - previous) * (1 - Math.exp(-1 / (FPS * tau)));
+}
+function borderColorAt(t) {
+  const n = Math.max(
+      0,
+      Math.min(BORDER_LEVELS.length - 1, Math.round(t * FPS)),
+    ),
+    q = Math.max(0, Math.min(1, BORDER_LEVELS[n]));
+  return [
+    187 + Math.round(q * 12),
+    34 + Math.round(q * 6),
+    102 + Math.round(q * 12),
+  ];
+}
+const distanceAt = R.distanceAt;
+const displayKmh = (original) => Math.round(original / 2);
+function motion(t) {
+  const sync = music(t),
+    b = sync.beat,
+    travel = distanceAt(t),
+    profile = R.profileAtTime(t),
+    scene = profile.scene,
+    port = PORTS.viewAt(t),
+    ship = R.shipAt(t),
+    brake = smooth(708, 712, t),
+    park = 0;
+  const curveScale =
+    scene.type === 'mountain' ? 1.6 : scene.type === 'country' ? 1.2 : 1;
+  const bend = R.lateralAt(travel, 2600) * (1 - ship),
+    curve =
+      (R.lateralAt(distanceAt(Math.min(718, t + 0.02)), 750) -
+        R.lateralAt(travel, 750)) /
+      0.02;
+  const originalKmh = Math.round(
+      680 + 25 * Math.sin((TAU * b) / 32) + 18 * sync.bass,
+    ),
+    speed = port
+      ? Math.round(Math.min(362, (port.velocity * 340) / 175))
+      : Math.round(displayKmh(originalKmh) * (1 - brake));
+  const camera = R.camera(travel, bend);
+  camera.horizon =
+    camera.horizon * (1 - ship) + (105 + Math.sin(t * 2.1) * 0.4) * ship;
+  camera.camHeight =
+    R.heightAt(travel + R.PLAYER_Z) +
+    ((268 - camera.horizon) * R.PLAYER_Z) / 22;
+  return {
+    ...sync,
+    t,
+    travel,
+    bend,
+    curve,
+    originalKmh,
+    speed,
+    scene,
+    profile,
+    ship,
+    port,
+    boat: BOAT.state(t),
+    turn: NAV.upcoming(t),
+    brake,
+    park,
+    city: profile.urban,
+    weather: weatherAt(t),
+    ...camera,
+  };
+}
+function project(z, m, outside = false) {
+  return R.point(z, m, outside);
+}
+function peopleMotion(t, m) {
+  const b = Math.max(0, m.beat),
+    phase = ((b % 16) + 16) % 16;
+  const driverPose = phase < 2 ? 1 : Math.floor(b / 2) % 2 ? 2 : 0;
+  const passengerPose =
+    phase >= 4 && phase < 8 ? 1 : phase >= 12 && phase < 15 ? 2 : 0;
+  return {
+    driverPose,
+    passengerPose,
+    driverX: Math.round(Math.sin(b * Math.PI) * 0.9),
+    driverY: Math.round(-m.pulse * 1.2 + Math.sin(t * 2) * 0.6),
+    passengerX: Math.round(Math.sin(b * Math.PI + 0.8) * 1.1),
+    passengerY: Math.round(-m.pulse * 2 + Math.sin(b * Math.PI + 0.8) * 0.7),
+    wind: Math.round(Math.sin(t * (7 + m.weather.wind * 2)) * m.weather.wind),
+  };
+}
+const BAYER = [
+  [0, 8, 2, 10],
+  [12, 4, 14, 6],
+  [3, 11, 1, 9],
+  [15, 7, 13, 5],
+];
+const blend = (a, b, v) => a + (b - a) * v;
+function colorBlend(a, b, v) {
+  const ca = RGB[a],
+    cb = RGB[b];
+  return `rgb(${Math.round(blend(ca[0], cb[0], v))},${Math.round(blend(ca[1], cb[1], v))},${Math.round(blend(ca[2], cb[2], v))})`;
+}
+const THEMES = {
+  local: [23, 4, 6, 2, 1, 8, 28, 9],
+  city: [3, 6, 4, 11, 12, 7, 10, 8],
+  country: [30, 31, 5, 2, 1, 8, 9, 9],
+  mountain: [30, 31, 4, 1, 2, 7, 9, 9],
+  traditional: [4, 23, 6, 2, 1, 8, 28, 9],
+  coast: [30, 31, 6, 2, 11, 8, 9, 9],
+  tropical: [31, 30, 8, 2, 11, 9, 10, 9],
+};
+const materialCache = new Map();
+function material(profile) {
+  const step = Math.round(profile.mix * 32),
+    key = profile.from.type + '-' + profile.to.type + '-' + step;
+  if (!materialCache.has(key)) {
+    const a = THEMES[profile.from.type],
+      b = THEMES[profile.to.type],
+      names = [
+        'land',
+        'tile',
+        'paving',
+        'asphalt',
+        'asphaltAlt',
+        'curb',
+        'edge',
+        'stripe',
+      ],
+      r = {};
+    for (let i = 0; i < names.length; i++)
+      r[names[i]] = colorBlend(a[i], b[i], step / 32);
+    materialCache.set(key, r);
+  }
+  return materialCache.get(key);
+}
+async function makeRenderer(canvas) {
+  const PLAYER = Array.from({ length: SECONDS * FPS + 1 }, () => ({
+    lane: 0,
+    velocity: 0,
+  }));
+  let activeGame = null;
+  function playerPosition(n, m) {
+    const p = project(R.PLAYER_Z, m),
+      live = PLAYER[Math.min(PLAYER.length - 1, n)];
+    return {
+      x: p.center + ((p.half * 2) / 3) * live.lane,
+      y: PLAYER_Y - Math.round(2 * m.pulse),
+    };
+  }
+  const a = await assets(),
+    ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.imageSmoothingEnabled = false;
+  const lights = dep8.createVehicleLights(ctx, PALETTE, a.cars);
+  const marine = dep9.createMarine(ctx, PALETTE, a, peopleMotion, text, lights);
+  const imageData = ctx.createImageData(SIZE, SIZE),
+    pixels = imageData.data,
+    words = new Uint32Array(pixels.buffer);
+  const skies = {};
+  for (const [name, weather] of Object.entries(WEATHER_DEFINITIONS)) {
+    const c = createCanvas(SIZE, HORIZON - 32),
+      g = c.getContext('2d'),
+      pal = weather.palette;
+    for (let y = 0; y < HORIZON - 32; y++) {
+      const u = (y / (HORIZON - 33)) * (pal.length - 1),
+        base = Math.floor(u),
+        fraction = u - base;
+      for (let x = 0; x < SIZE; x++) {
+        const k = Math.min(
+          pal.length - 1,
+          base + (BAYER[y % 4][x % 4] / 16 < fraction ? 1 : 0),
+        );
+        g.fillStyle = PALETTE[pal[k]];
+        g.fillRect(x, y, 1, 1);
+      }
+    }
+    skies[name] = c;
+  }
+  const effectRng = random(0x71ba49),
+    clouds = Array.from({ length: 12 }, (_, i) => ({
+      x: effectRng() * 580 - 130,
+      y: 28 + effectRng() * 55,
+      width: 65 + effectRng() * 105,
+      speed: 2 + effectRng() * 5,
+      phase: effectRng() * TAU,
+      layer: i % 3,
+    }));
+  const raindrops = Array.from({ length: 125 }, () => ({
+    x: effectRng() * 320,
+    y: effectRng() * 250,
+    depth: 0.3 + effectRng() * 0.7,
+    speed: 110 + effectRng() * 200,
+    phase: effectRng() * TAU,
+  }));
+  function skyline(m) {
+    const w = m.weather,
+      t = m.t;
+    ctx.fillStyle = PALETTE[WEATHER_DEFINITIONS[w.from].palette.at(-1)];
+    ctx.fillRect(0, 32, 320, 250);
+    ctx.drawImage(skies[w.from], 0, 32, 320, Math.max(1, m.horizon - 32));
+    ctx.globalAlpha = w.mix;
+    ctx.drawImage(skies[w.to], 0, 32, 320, Math.max(1, m.horizon - 32));
+    ctx.globalAlpha = 1;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 32, 320, 250);
+    ctx.clip();
+    if (w.finale) {
+      ctx.globalAlpha = w.sunAlpha;
+      const x = Math.round(160 + m.bend),
+        cy = Math.round(m.horizon - 17 + 31 * w.sunDrop);
+      for (let yy = -10; yy <= 10; yy++) {
+        const half = Math.floor(Math.sqrt(100 - yy * yy));
+        if ((yy + 10) % 5 === 4) continue;
+        ctx.fillStyle = PALETTE[w.twilight > 0.5 ? 26 : 29];
+        ctx.fillRect(x - half, cy + yy, half * 2 + 1, 1);
+      }
+      ctx.globalAlpha = 1;
+    }
+    for (const c of clouds) {
+      const x = Math.round(
+          ((((c.x +
+            t * c.speed * 0.8 +
+            Math.sin(t * 0.12 + c.phase) * w.wind * 18 +
+            90) %
+            580) +
+            580) %
+            580) -
+            130 -
+            m.bend * 0.05,
+        ),
+        y = Math.round(
+          c.y + (m.horizon - HORIZON) * 0.4 + Math.sin(t * 0.11 + c.phase) * 2,
+        ),
+        width = Math.round(c.width),
+        alpha = w.cloud * (0.45 + c.layer * 0.15);
+      const draw = (kind, opacity) => {
+        if (opacity < 0.01) return;
+        const sprite = a.clouds[WEATHER_DEFINITIONS[kind].cloudSprite],
+          height = Math.round((sprite.height * width) / sprite.width);
+        ctx.globalAlpha = opacity;
+        ctx.drawImage(sprite, x, y, width, height);
+      };
+      draw(w.from, alpha * (1 - w.mix));
+      draw(w.to, alpha * w.mix);
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+  function rain(m) {
+    const w = m.weather;
+    if (w.rain < 0.01) return;
+    for (let i = 0; i < raindrops.length; i++) {
+      const d = raindrops[i];
+      if (i > Math.ceil(w.rain * raindrops.length)) continue;
+      const y = 32 + ((d.y + m.t * d.speed) % 250),
+        x = (((d.x - m.t * (29 + w.wind * 40) * d.depth) % 320) + 320) % 320,
+        length = 2 + Math.round(d.depth * 4);
+      ctx.globalAlpha = (0.3 + d.depth * 0.4) * Math.min(1, w.rain * 2);
+      ctx.fillStyle = PALETTE[d.depth > 0.7 ? 8 : 15];
+      for (let j = 0; j < length; j++)
+        ctx.fillRect(Math.round(x - j * 0.4), Math.round(y + j), 1, 1);
+      if (y > 257 && Math.sin(m.t * 16 + d.phase) > 0.7) {
+        ctx.fillRect(Math.round(x) - 2, Math.round(y), 2, 1);
+        ctx.fillRect(Math.round(x) + 1, Math.round(y) - 1, 2, 1);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+  const fogCache = new Map();
+  function fogged(sprite, level, city) {
+    if (level === 0) return sprite;
+    let map = fogCache.get(sprite);
+    if (!map) {
+      map = new Map();
+      fogCache.set(sprite, map);
+    }
+    const key = level + city * 10;
+    if (!map.has(key)) {
+      const c = createCanvas(sprite.width, sprite.height),
+        g = c.getContext('2d');
+      g.imageSmoothingEnabled = false;
+      g.drawImage(sprite, 0, 0);
+      g.globalCompositeOperation = 'source-atop';
+      g.globalAlpha = level * 0.11;
+      g.fillStyle = PALETTE[city ? 12 : 5];
+      g.fillRect(0, 0, sprite.width, sprite.height);
+      map.set(key, c);
+    }
+    return map.get(key);
+  }
+  function distant(m) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 32, 320, Math.max(0, Math.floor(m.horizon) - 32));
+    ctx.clip();
+    const paint = (scene, alpha) => {
+      if (alpha < 0.01) return;
+      const index =
+          scene.landscape === 'mountains'
+            ? 0
+            : scene.landscape === 'hills'
+              ? 1
+              : 2,
+        sprite = a.terrain[index],
+        height = index === 0 ? 48 : index === 1 ? 27 : 25;
+      ctx.globalAlpha = alpha * 0.75;
+      ctx.drawImage(
+        fogged(sprite, 3, m.city > 0.5 ? 1 : 0),
+        Math.round(-20 - m.bend * 0.15),
+        Math.round(m.horizon - height + 2),
+        360,
+        height,
+      );
+    };
+    paint(m.profile.from, 1 - m.profile.mix);
+    paint(m.profile.to, m.profile.mix);
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+  function landmark(o, m) {
+    const q = VIEW_DEPTH / o.z,
+      sprite = a[o.family][o.kind],
+      size = o.size / sprite.width,
+      w = Math.max(1, Math.round(sprite.width * size * q)),
+      h = Math.max(1, Math.round(sprite.height * size * q));
+    const p = project(o.z, m, true),
+      x = Math.round(p.center + o.lateral * q - w / 2),
+      y = Math.round(p.y);
+    if (x + w < 0 || x > SIZE) return;
+    ctx.globalAlpha =
+      (1 - smooth(6600, 9000, o.z)) * (1 - smooth(627, 630, m.t));
+    ctx.drawImage(
+      fogged(
+        sprite,
+        o.z > 6000 ? 7 : o.z > 3000 ? 6 : o.z > 1800 ? 5 : 3,
+        m.city > 0.5 ? 1 : 0,
+      ),
+      x,
+      y - h,
+      w,
+      h,
+    );
+    ctx.globalAlpha = 1;
+  }
+  function ground(m) {
+    const rows = m.geometry.rows,
+      forks = NAV.around(m.travel);
+    for (let y = 32; y <= FLOOR; y++) {
+      const r = rows[y];
+      if (!r) continue;
+      const p = r.scale,
+        world = r.world,
+        mat = material(r.profile),
+        bridge = R.bridgeAt(world),
+        shore = r.profile.shore,
+        fork = NAV.forkAt(world, forks),
+        cross = MARK.section(
+          r,
+          fork,
+          fork ? NAV.branchOffset(fork, world, p) : 0,
+        );
+      const curb = Math.max(1, Math.round(3 * p)),
+        walk = Math.max(1, Math.round(23 * p));
+      ctx.fillStyle = mat.land;
+      ctx.fillRect(0, y, 320, 1);
+      const tropical =
+          (r.profile.from.type === 'tropical' ? 1 - r.profile.mix : 0) +
+          (r.profile.to.type === 'tropical' ? r.profile.mix : 0),
+        seaColour = colorBlend(13, 10, tropical);
+      if (bridge && bridge.kind !== 'flyover') {
+        ctx.fillStyle = seaColour;
+        ctx.fillRect(0, y, 320, 1);
+      } else if (shore > 0.5) {
+        ctx.fillStyle = seaColour;
+        ctx.fillRect(0, y, Math.max(0, cross.union[0].left - curb - walk), 1);
+      }
+      if ((bridge && bridge.kind !== 'flyover') || shore > 0.5) {
+        if ((y + Math.floor(m.t * 4)) % 7 < 2) {
+          ctx.fillStyle = PALETTE[tropical > 0.5 ? 9 : 15];
+          ctx.globalAlpha = 0.45;
+          const ranges = [[0, Math.max(0, cross.union[0].left - walk - curb)]];
+          if (bridge)
+            ranges.push([cross.union.at(-1).right + walk + curb, 320]);
+          for (const [a, b] of ranges)
+            for (
+              let xx = a + ((y * 7 + Math.floor(m.t * 5)) % 43);
+              xx < b;
+              xx += 43
+            )
+              ctx.fillRect(xx, y, Math.min(b - xx, 3 + Math.round(p * 8)), 1);
+          ctx.globalAlpha = 1;
+        }
+      } else if (world % 48 < 1.6) {
+        ctx.fillStyle = mat.tile;
+        ctx.fillRect(0, y, 320, 1);
+      }
+      for (const u of cross.union) {
+        const x = Math.round(u.left),
+          right = Math.round(u.right);
+        ctx.fillStyle = mat.paving;
+        ctx.fillRect(x - curb - walk, y, walk + curb, 1);
+        ctx.fillRect(right, y, walk + curb, 1);
+        ctx.fillStyle = bridge ? PALETTE[8] : mat.curb;
+        ctx.fillRect(x - curb, y, curb, 1);
+        ctx.fillRect(right, y, curb, 1);
+      }
+      ctx.fillStyle = Math.floor(world / 96) % 2 ? mat.asphalt : mat.asphaltAlt;
+      for (const u of cross.union)
+        ctx.fillRect(
+          Math.round(u.left),
+          y,
+          Math.max(1, Math.round(u.right) - Math.round(u.left)),
+          1,
+        );
+      const line = Math.max(1, Math.round(1.5 * p));
+      for (const road of cross.roads) {
+        ctx.fillStyle = mat.edge;
+        for (const side of [-1, 1]) {
+          const edge = side < 0 ? road.left + 3 * p : road.right - 4 * p;
+          if (cross.exposed(edge, road.id, 2 * p))
+            ctx.fillRect(Math.round(edge), y, line, 1);
+        }
+        const neutral = cross.overlap || (fork && world - fork.world < 24);
+        if (!neutral && world % 48 < 23) {
+          ctx.fillStyle = mat.stripe;
+          for (const mark of road.id === 'main' ? [-1 / 3, 1 / 3] : [0])
+            ctx.fillRect(
+              Math.round(road.center + road.half * mark),
+              y,
+              line,
+              1,
+            );
+        }
+      }
+      if (fork && cross.union.length === 2 && world - fork.world < 140) {
+        const a = cross.union[0].right,
+          b = cross.union[1].left,
+          gap = b - a;
+        if (gap > 3 && gap < 50) {
+          ctx.fillStyle = mat.paving;
+          ctx.fillRect(
+            Math.ceil(a),
+            y,
+            Math.max(0, Math.floor(b) - Math.ceil(a)),
+            1,
+          );
+          if (y % 6 === 0) {
+            ctx.fillStyle = mat.stripe;
+            ctx.fillRect(
+              Math.ceil(a) + 1,
+              y,
+              Math.max(0, Math.floor(gap) - 2),
+              1,
+            );
+          }
+        }
+      }
+      if (m.weather.wet > 0.3 && Math.sin(world * 0.015) > 0.2) {
+        for (const road of cross.roads) {
+          ctx.fillStyle = colorBlend(2, 13, 0.18 * m.weather.wet);
+          const x = Math.round(road.left + road.half * 0.08),
+            right = Math.min(
+              road.right - 2 * p,
+              x + p * (3 + m.weather.wet * 5),
+            );
+          if (right > x)
+            ctx.fillRect(x, y, Math.max(1, Math.round(right - x)), 1);
+        }
+      }
+      const crossing = NAV.SIGNALS.find((s) => Math.abs(world - s.world) < 22);
+      if (crossing && p > 0.02 && !bridge && !cross.overlap) {
+        ctx.fillStyle = mat.stripe;
+        const stripe = r.half / 9;
+        for (let k = -7; k <= 7; k += 2)
+          ctx.fillRect(
+            Math.round(r.center + k * stripe),
+            y,
+            Math.max(1, Math.round(stripe * 0.75)),
+            1,
+          );
+      }
+      if (
+        NAV.SIGNALS.some((s) => world > s.world - 39 && world < s.world - 34) &&
+        !bridge &&
+        !cross.overlap
+      ) {
+        ctx.fillStyle = PALETTE[9];
+        ctx.fillRect(
+          Math.round(r.center - r.half + 3),
+          y,
+          Math.round(r.half * 2 - 6),
+          1,
+        );
+      }
+    }
+  }
+  function prop(o, m) {
+    const p = project(o.z, m, true),
+      sprite = a[o.family][o.kind],
+      w = Math.max(2, Math.round(sprite.width * p.scale)),
+      h = Math.max(
+        3,
+        Math.round(sprite.height * p.scale * (o.heightScale || 1)),
+      );
+    const x =
+        Math.round(p.center + o.side * (p.half + o.offset * p.scale)) +
+        (o.side < 0 ? -w : 0),
+      y = Math.round(p.y);
+    if (x + w < 0 || x > SIZE || y - h > FLOOR) return;
+    if (o.family === 'roadside' && o.category === 'building' && o.z > 390)
+      return;
+    const haze = Math.min(
+      8,
+      (o.z > 1100
+        ? 7
+        : o.z > 700
+          ? 6
+          : o.z > 450
+            ? 5
+            : o.z > 250
+              ? 3
+              : o.z > 140
+                ? 1
+                : 0) + (o.z > 250 ? Math.round(m.weather.fog * 2) : 0),
+    );
+    const far =
+      o.family === 'roadside' && o.category === 'building'
+        ? 390
+        : o.category === 'background'
+          ? 1900
+          : 1100;
+    ctx.globalAlpha =
+      (1 - smooth(far * 0.78, far, o.z)) * (1 - smooth(627, 630, m.t));
+    ctx.drawImage(fogged(sprite, haze, m.city > 0.5 ? 1 : 0), x, y - h, w, h);
+    ctx.globalAlpha = 1;
+  }
+  function sceneryBounds(o, m) {
+    const p = project(o.z, m, true),
+      s = a[o.family][o.kind];
+    if (o.type === 'landmark') {
+      const q = VIEW_DEPTH / o.z,
+        w = Math.max(1, Math.round(o.size * q)),
+        h = Math.max(1, Math.round(((s.height * o.size) / s.width) * q));
+      return {
+        x: Math.round(p.center + o.lateral * q - w / 2),
+        y: Math.round(p.y) - h,
+        w,
+        h,
+      };
+    }
+    if (o.family === 'roadside' && o.category === 'building' && o.z > 390)
+      return null;
+    const w = Math.max(2, Math.round(s.width * p.scale)),
+      h = Math.max(3, Math.round(s.height * p.scale * (o.heightScale || 1))),
+      x =
+        Math.round(p.center + o.side * (p.half + o.offset * p.scale)) +
+        (o.side < 0 ? -w : 0);
+    return { x, y: Math.round(p.y) - h, w, h };
+  }
+  function polygon(points, color) {
+    ctx.fillStyle = typeof color === 'number' ? PALETTE[color] : color;
+    ctx.beginPath();
+    ctx.moveTo(points[0][0], points[0][1]);
+    for (let i = 1; i < points.length; i++)
+      ctx.lineTo(points[i][0], points[i][1]);
+    ctx.closePath();
+    ctx.fill();
+  }
+  function rail(o, m) {
+    const branch = o.type === 'forkRail',
+      owner = branch ? 'branch' : 'main',
+      susp = !branch && o.kind === 'suspension';
+    function edge(z, side) {
+      const raw = project(Math.max(8, z), m),
+        fork = NAV.forkAt(raw.world),
+        cross = MARK.section(
+          raw,
+          fork,
+          fork ? NAV.branchOffset(fork, raw.world, raw.scale) : 0,
+        ),
+        road = cross.roads.find((r) => r.id === owner);
+      if (!road) return null;
+      const x = road.center + side * (road.half + 4 * raw.scale);
+      return { ...raw, x, exposed: cross.exposed(x, owner, 2 * raw.scale) };
+    }
+    for (const side of [-1, 1]) {
+      const n = edge(o.z - 15, side),
+        f = edge(o.z + 15, side),
+        mid = edge(o.z, side);
+      if (!n || !f || !mid || !n.exposed || !f.exposed || !mid.exposed)
+        continue;
+      const nx = n.x,
+        fx = f.x,
+        nh = 22 * n.scale,
+        fh = 22 * f.scale;
+      polygon(
+        [
+          [fx, f.y - fh],
+          [nx, n.y - nh],
+          [nx, n.y - nh + Math.max(1, 3 * n.scale)],
+          [fx, f.y - fh + Math.max(1, 3 * f.scale)],
+        ],
+        8,
+      );
+      ctx.fillStyle = PALETTE[7];
+      ctx.fillRect(
+        Math.round(nx),
+        Math.round(n.y - nh),
+        Math.max(1, Math.round(2 * n.scale)),
+        Math.max(1, Math.round(nh)),
+      );
+      if (susp) {
+        const cable = (w) => {
+            const u = (w - o.start) / (o.stop - o.start);
+            return (
+              70 + 310 * Math.pow(Math.cos(((u - 0.23) / 0.54) * Math.PI), 2)
+            );
+          },
+          ny = n.y - cable(m.travel + n.z) * n.scale,
+          fy = f.y - cable(m.travel + f.z) * f.scale;
+        polygon(
+          [
+            [fx, fy],
+            [nx, ny],
+            [nx, ny + Math.max(1, 2 * n.scale)],
+            [fx, fy + Math.max(1, 2 * f.scale)],
+          ],
+          21,
+        );
+        ctx.fillStyle = PALETTE[7];
+        ctx.fillRect(
+          Math.round(nx),
+          Math.round(ny),
+          Math.max(1, Math.round(n.scale)),
+          Math.max(1, Math.round(n.y - nh - ny)),
+        );
+      }
+    }
+  }
+  function tower(o, m) {
+    const p = project(o.z, m),
+      h = 420 * p.scale,
+      width = Math.max(2, Math.round(7 * p.scale)),
+      top = p.y - h;
+    for (const side of [-1, 1]) {
+      const x = p.center + side * (p.half + 9 * p.scale);
+      ctx.fillStyle = PALETTE[18];
+      ctx.fillRect(
+        Math.round(x - width / 2),
+        Math.round(top),
+        width,
+        Math.round(h),
+      );
+      ctx.fillStyle = PALETTE[21];
+      ctx.fillRect(
+        Math.round(x - width / 2),
+        Math.round(top),
+        Math.max(1, Math.round(width * 0.25)),
+        Math.round(h),
+      );
+    }
+    const left = p.center - p.half - 9 * p.scale,
+      right = p.center + p.half + 9 * p.scale;
+    ctx.fillStyle = PALETTE[19];
+    ctx.fillRect(
+      Math.round(left),
+      Math.round(top + 8 * p.scale),
+      Math.round(right - left),
+      Math.max(2, Math.round(9 * p.scale)),
+    );
+    ctx.fillRect(
+      Math.round(left),
+      Math.round(top + h * 0.4),
+      Math.round(right - left),
+      Math.max(1, Math.round(5 * p.scale)),
+    );
+  }
+  function traffic(o, m) {
+    const r = project(o.z, m),
+      sprite = a.traffic[o.kind],
+      w = Math.max(2, Math.round(sprite.width * r.scale)),
+      h = Math.max(2, Math.round(sprite.height * r.scale));
+    const x = Math.round(r.center + ((r.half * 2) / 3) * o.lane),
+      y = Math.round(r.y);
+    ctx.fillStyle = PALETTE[0];
+    ctx.fillRect(
+      x - Math.round(w * 0.4),
+      y - 2,
+      Math.round(w * 0.8),
+      Math.max(1, Math.round(2 * r.scale)),
+    );
+    ctx.drawImage(sprite, x - Math.floor(w / 2), y - h, w, h);
+  }
+  const signCache = new Map();
+  function signSprite(f) {
+    if (signCache.has(f.name)) return signCache.get(f.name);
+    const c = createCanvas(150, 49),
+      g = c.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    g.fillStyle = f.selected[0].startsWith('E') ? '#226655' : '#2244aa';
+    g.fillRect(0, 0, 150, 49);
+    g.strokeStyle = PALETTE[9];
+    g.strokeRect(1.5, 1.5, 147, 46);
+    text(g, f.name, Math.round((150 - f.name.length * 6) / 2), 5, 9);
+    g.fillStyle = PALETTE[9];
+    g.fillRect(74, 16, 1, 29);
+    for (const [i, entry] of [f.left, f.right].entries()) {
+      const chosen = (i === 0 ? -1 : 1) === f.choose,
+        ox = i * 75;
+      if (chosen) {
+        g.fillStyle = '#447755';
+        g.fillRect(ox + 3, 17, 69, 28);
+      }
+      text(g, entry[0], ox + 7, 19, 9);
+      text(
+        g,
+        entry[1],
+        ox + Math.max(3, Math.round((75 - entry[1].length * 6) / 2)),
+        30,
+        9,
+      );
+      g.fillStyle = PALETTE[chosen ? 29 : 9];
+      g.fillRect(ox + 57, 19, 3, 7);
+      g.beginPath();
+      g.moveTo(ox + 57, 21);
+      g.lineTo(ox + (i === 0 ? 51 : 66), 17);
+      g.lineTo(ox + (i === 0 ? 53 : 64), 24);
+      g.closePath();
+      g.fill();
+      if (chosen) {
+        g.fillStyle = PALETTE[29];
+        g.fillRect(ox + 7, 42, 60, 1);
+      }
+    }
+    signCache.set(f.name, c);
+    return c;
+  }
+  const fixtureCache = new Map();
+  function routeSprite(route) {
+    const key = route.join('-');
+    if (fixtureCache.has(key)) return fixtureCache.get(key);
+    const c = createCanvas(100, 30),
+      g = c.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    g.fillStyle = route[0].startsWith('E') ? '#226655' : '#2244aa';
+    g.fillRect(0, 0, 100, 30);
+    g.strokeStyle = PALETTE[9];
+    g.strokeRect(1, 1, 98, 28);
+    text(g, route[0], 5, 5, 9);
+    text(g, route[1], 5, 17, 9);
+    fixtureCache.set(key, c);
+    return c;
+  }
+  function warningSprite() {
+    if (fixtureCache.has('curve')) return fixtureCache.get('curve');
+    const c = createCanvas(32, 32),
+      g = c.getContext('2d');
+    g.fillStyle = PALETTE[1];
+    g.beginPath();
+    g.moveTo(16, 0);
+    g.lineTo(32, 16);
+    g.lineTo(16, 32);
+    g.lineTo(0, 16);
+    g.closePath();
+    g.fill();
+    g.fillStyle = PALETTE[29];
+    g.beginPath();
+    g.moveTo(16, 2);
+    g.lineTo(30, 16);
+    g.lineTo(16, 30);
+    g.lineTo(2, 16);
+    g.closePath();
+    g.fill();
+    g.strokeStyle = PALETTE[1];
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(12, 24);
+    g.lineTo(20, 19);
+    g.lineTo(12, 13);
+    g.lineTo(19, 7);
+    g.stroke();
+    fixtureCache.set('curve', c);
+    return c;
+  }
+  function modelLine(a, b, m, color = 8, width = 1) {
+    const p = SIGNAGE.project(a, m),
+      q = SIGNAGE.project(b, m);
+    if (!p || !q) return;
+    ctx.strokeStyle = PALETTE[color];
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    ctx.lineTo(q.x, q.y);
+    ctx.stroke();
+  }
+  function supports(g, m) {
+    const lift = g.lift,
+      points = g.feet.map((p) => ({ ...p, y: p.y + lift }));
+    for (let i = 0; i < g.feet.length; i++) {
+      const foot = g.feet[i],
+        p = SIGNAGE.project(foot, m);
+      modelLine(foot, points[i], m, 8, Math.max(1, (3 * 22) / foot.z));
+      if (p) {
+        ctx.fillStyle = PALETTE[7];
+        ctx.fillRect(
+          Math.round(p.x - 3 * p.scale),
+          Math.round(p.y - 1),
+          Math.max(2, Math.round(6 * p.scale)),
+          2,
+        );
+      }
+    }
+    if (points.length === 2) {
+      modelLine(
+        points[0],
+        points[1],
+        m,
+        8,
+        Math.max(1, (3 * 22) / g.feet[0].z),
+      );
+      for (let i = 0; i < 2; i++)
+        modelLine(points[i], g.corners[i === 0 ? 3 : 2], m, 7, 1);
+    } else {
+      modelLine(
+        points[0],
+        { ...g.centre, y: g.centre.y - g.height / 2 },
+        m,
+        8,
+        Math.max(1, (2 * 22) / g.feet[0].z),
+      );
+    }
+  }
+  function roadSign(o, m) {
+    const kind =
+        o.type === 'curveSign'
+          ? 'curve'
+          : o.type === 'routeSign'
+            ? 'route'
+            : 'gantry',
+      g = SIGNAGE.mountAt(o.world, m, kind);
+    if (
+      kind === 'curve' &&
+      !['mountain', 'country', 'coast'].includes(g.fixture.sceneType)
+    )
+      return;
+    const sprite =
+      kind === 'curve'
+        ? warningSprite()
+        : kind === 'route'
+          ? routeSprite(g.fixture.route)
+          : signSprite(o.f);
+    supports(g, m);
+    PANELS.draw(
+      ctx,
+      sprite,
+      g.corners,
+      g.forward,
+      (p) => SIGNAGE.project(p, m),
+      PALETTE,
+    );
+  }
+  function signal(o, m) {
+    const active = NAV.signalColor(o.s, m.t),
+      key = 'signal-' + active;
+    let sprite = fixtureCache.get(key);
+    if (!sprite) {
+      sprite = createCanvas(36, 12);
+      const g = sprite.getContext('2d');
+      g.fillStyle = PALETTE[1];
+      g.fillRect(0, 0, 36, 12);
+      for (let i = 0; i < 3; i++) {
+        g.fillStyle =
+          PALETTE[
+            active === ['green', 'amber', 'red'][i]
+              ? [10, 29, 19][i]
+              : [30, 23, 23][i]
+          ];
+        g.beginPath();
+        g.arc(6 + i * 12, 6, 3.6, 0, TAU);
+        g.fill();
+      }
+      fixtureCache.set(key, sprite);
+    }
+    const g = SIGNAGE.mountAt(o.world, m, 'signal');
+    supports(g, m);
+    PANELS.draw(
+      ctx,
+      sprite,
+      g.corners,
+      g.forward,
+      (p) => SIGNAGE.project(p, m),
+      PALETTE,
+    );
+  }
+  function player(n, m, freezePeople = false) {
+    const p = PLAYER[n],
+      position = playerPosition(n, m),
+      steering = p.velocity * 0.6 + m.curve * 0.012,
+      idx = m.ship > 0.5 ? 0 : steering > 0.2 ? 2 : steering < -0.2 ? 1 : 0,
+      sprite = a.cars[idx],
+      people = freezePeople
+        ? {
+            driverPose: 0,
+            passengerPose: 0,
+            driverX: 0,
+            driverY: 0,
+            passengerX: 0,
+            passengerY: 0,
+            wind: 0,
+          }
+        : peopleMotion(m.t, m);
+    ctx.save();
+    ctx.globalAlpha = (1 - m.park) * (1 - m.ship);
+    const x = Math.round(position.x),
+      y = Math.round(position.y),
+      top = y - sprite.height,
+      cut = Math.round(sprite.height * 0.3),
+      cockpitX = x + (idx === 1 ? 2 : idx === 2 ? -2 : 0),
+      waistY = top + cut + 3;
+    ctx.fillStyle = PALETTE[0];
+    ctx.fillRect(x - 21, PLAYER_Y - 1, 42, 3);
+    ctx.drawImage(sprite, x - Math.floor(sprite.width / 2), top);
+    const person = (frame, cx, cy, sway, flip = false) => {
+      const actor = a.occupants[frame];
+      ctx.save();
+      ctx.translate(Math.round(cx), Math.round(cy));
+      ctx.rotate(sway);
+      if (flip) ctx.scale(-1, 1);
+      ctx.drawImage(actor.image, Math.round(-actor.anchorX), -actor.anchorY);
+      ctx.restore();
+    };
+    person(
+      3 + people.passengerPose,
+      cockpitX - 10 + people.passengerX + people.wind,
+      waistY + people.passengerY,
+      freezePeople ? 0 : Math.sin(m.beat * Math.PI) * 0.055,
+    );
+    person(
+      people.driverPose,
+      cockpitX + 10 + people.driverX,
+      waistY + people.driverY,
+      freezePeople ? 0 : Math.sin(m.beat * Math.PI + 0.5) * 0.035,
+      people.driverPose === 1,
+    );
+    ctx.drawImage(
+      sprite,
+      0,
+      cut,
+      sprite.width,
+      sprite.height - cut,
+      x - Math.floor(sprite.width / 2),
+      top + cut,
+      sprite.width,
+      sprite.height - cut,
+    );
+    if (!m.noIndicators)
+      lights.draw(
+        idx,
+        Math.abs(p.velocity) > 0.15 ? Math.sign(p.velocity) : 0,
+        m.t,
+        {
+          x: x - Math.floor(sprite.width / 2),
+          y: top,
+          w: sprite.width,
+          h: sprite.height,
+        },
+      );
+    ctx.restore();
+  }
+  function cloud(cx, cy, radius, fade, seed, city) {
+    const r = Math.max(2, Math.round(radius)),
+      x = Math.round(cx),
+      y = Math.round(cy);
+    for (let yy = -r; yy <= r; yy++) {
+      const half = Math.floor(Math.sqrt(Math.max(0, r * r - yy * yy)));
+      for (let xx = -half; xx <= half; xx++) {
+        if (BAYER[(y + yy + 320) % 4][(x + xx + 320) % 4] / 16 > fade) continue;
+        const upper = yy < -r * 0.15,
+          highlight = (xx + yy + seed) % 5 === 0;
+        ctx.fillStyle =
+          PALETTE[highlight && upper ? 8 : upper ? 7 : city > 0.5 ? 6 : 5];
+        ctx.fillRect(x + xx, y + yy, 1, 1);
+      }
+    }
+  }
+  function smoke(n, m) {
+    if (m.ship > 0.7 || m.brake > 0.8) return;
+    const t = n / FPS,
+      emitEvery = 0.055,
+      life = 0.37,
+      last = Math.floor(t / emitEvery);
+    for (let ageIndex = 6; ageIndex >= 0; ageIndex--) {
+      const event = last - ageIndex,
+        born = event * emitEvery,
+        age = t - born;
+      if (born < 0 || age < 0 || age > life) continue;
+      const at = Math.max(
+          0,
+          Math.min(PLAYER.length - 1, Math.round(born * FPS)),
+        ),
+        old = motion(born),
+        pos = playerPosition(at, old),
+        q = age / life;
+      const now = playerPosition(n, m),
+        steer = PLAYER[at].velocity,
+        drift = (pos.x - now.x) * 0.3;
+      for (const side of [-1, 1]) {
+        const x =
+          now.x +
+          drift +
+          side * (13 + q * 9) +
+          Math.sin(event * 2.4 + side) * q * 3;
+        const y = PLAYER_Y + 1 + q * 19 - Math.sin(q * Math.PI) * 2;
+        cloud(x, y, 2 + q * 6, (1 - q) * 0.75, event + side, m.city);
+        cloud(
+          x + side * 3,
+          y - 2,
+          2 + q * 3,
+          (1 - q) * 0.55,
+          event + side + 3,
+          m.city,
+        );
+        if (Math.abs(steer) > 0.6)
+          cloud(
+            x + side * 5,
+            y + 1,
+            2 + q * 3,
+            (1 - q) * 0.4,
+            event + 7,
+            m.city,
+          );
+      }
+    }
+  }
+  function interfaceLayer(t, m) {
+    ctx.fillStyle = PALETTE[0];
+    ctx.fillRect(0, 0, 320, 32);
+    ctx.fillRect(0, 282, 320, 38);
+    ctx.fillStyle = PALETTE[18];
+    ctx.fillRect(0, 30, 320, 1);
+    ctx.fillRect(0, 282, 320, 2);
+    text(ctx, 'GYARUINTHEMIX', 8, 5, 20);
+    text(ctx, 'HAPPY RETRO BOUNCE REACTOR', 8, 17, 9);
+    const name = NAV.cityAt(t, m.scene.name),
+      seconds = Math.min(SECONDS, Math.round(t)),
+      clock =
+        String(Math.floor(seconds / 60)).padStart(2, '0') +
+        ':' +
+        String(seconds % 60).padStart(2, '0');
+    text(ctx, name, 314 - name.length * 6, 5, 10);
+    text(ctx, clock, 284, 17, 21);
+    ctx.drawImage(a.portraits[0], 6, 287, 28, 28);
+    ctx.drawImage(a.portraits[1], 286, 287, 28, 28);
+    ctx.strokeStyle = PALETTE[18];
+    ctx.lineWidth = 1;
+    ctx.strokeRect(5.5, 286.5, 29, 29);
+    ctx.strokeRect(285.5, 286.5, 29, 29);
+    text(ctx, 'ARINEE', 40, 289, 9);
+    text(ctx, 'CHANA', 248, 289, 9);
+    const aboard =
+      m.boat.active && ['sailing', 'docking', 'to-car'].includes(m.boat.phase);
+    text(
+      ctx,
+      String(aboard ? Math.round(m.boat.speed) : m.speed).padStart(3, '0'),
+      143,
+      287,
+      29,
+      2,
+    );
+    text(ctx, aboard ? 'KN' : 'KM/H', aboard ? 155 : 149, 307, 21);
+    for (let i = 0; i < 12; i++) {
+      const h =
+        2 +
+        Math.round(
+          (0.25 + 0.75 * Math.abs(Math.sin(i * 0.85 + t * 2))) * m.bass * 7,
+        );
+      ctx.fillStyle =
+        PALETTE[i < Math.round(m.bass * 12) ? (i > 8 ? 29 : 19) : 2];
+      ctx.fillRect(39 + i * 4, 310 - h, 3, h);
+      const h2 =
+        2 +
+        Math.round(
+          (0.35 + 0.65 * Math.abs(Math.cos(i * 0.7 + t * 3))) *
+            m.percussion *
+            7,
+        );
+      ctx.fillStyle =
+        PALETTE[i < Math.round(m.percussion * 12) ? (i > 8 ? 29 : 16) : 2];
+      ctx.fillRect(238 + i * 3, 310 - h2, 2, h2);
+    }
+    const phase = ((m.beat % 4) + 4) % 4;
+    for (let i = 0; i < 4; i++) {
+      ctx.fillStyle = PALETTE[Math.floor(phase) === i ? 20 : 3];
+      ctx.fillRect(109 + i * 6, 303, 4, 4);
+    }
+    ctx.fillStyle = PALETTE[3];
+    ctx.fillRect(40, 316, 239, 1);
+    ctx.fillStyle = PALETTE[19];
+    ctx.fillRect(
+      40,
+      316,
+      Math.max(1, Math.round((239 * t) / JOURNEY.fullDurationSeconds)),
+      1,
+    );
+  }
+
+  function pickups(m) {
+    if (!activeGame) return;
+    for (const o of visiblePickups(activeGame)) {
+      const p = project(o.z, m),
+        x = Math.round(p.center + ((p.half * 2) / 3) * o.lane),
+        y = Math.round(p.y - 10 * p.scale),
+        s = Math.max(1, Math.min(3, Math.round(p.scale * 2)));
+      ctx.fillStyle = PALETTE[20];
+      const rows = [
+        '0110110',
+        '1111111',
+        '1111111',
+        '0111110',
+        '0011100',
+        '0001000',
+      ];
+      for (let j = 0; j < rows.length; j++)
+        for (let i = 0; i < 7; i++)
+          if (rows[j][i] === '1')
+            ctx.fillRect(x + (i - 3) * s, y + (j - 5) * s, s, s);
+    }
+  }
+  function sea(m) {
+    marine(m);
+  }
+  function frame(
+    n,
+    {
+      noSmoke = false,
+      freezePeople = false,
+      noIndicators = false,
+      noOpenDoor = false,
+    } = {},
+  ) {
+    const t = Math.min(SECONDS - 0.02, Math.max(0, n / FPS)),
+      m = motion(t);
+    if (activeGame) {
+      Object.assign(m, music(activeGame.musicTime ?? activeGame.elapsed));
+      if (!m.port) m.speed = Math.round(activeGame.speed);
+      m.player = activeGame;
+      PLAYER[n] = { lane: activeGame.lane, velocity: activeGame.velocity };
+    }
+    m.noIndicators = noIndicators;
+    m.noOpenDoor = noOpenDoor;
+    if (!m.port) m.geometry = R.geometry(m);
+    ctx.fillStyle = PALETTE[0];
+    ctx.fillRect(0, 0, 320, 320);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 32, 320, 250);
+    ctx.clip();
+    skyline(m);
+    distant(m);
+    if (m.port) {
+      sea(m);
+    } else {
+      ground(m);
+      const roadOcclusion = createRoadOcclusion(m);
+      const objects = WORLD.objects(m.travel);
+      objects.push(
+        ...trafficAt(t).map((o) => ({ ...o, type: 'traffic' })),
+        ...NAV.objects(m.travel),
+      );
+      objects.sort((a, b) => b.z - a.z);
+      if (m.ship < 0.99 && m.park < 0.99)
+        for (const o of objects) {
+          const outside = o.type === 'prop' || o.type === 'landmark',
+            limit = m.geometry.clipAt(o.z, outside);
+          if (limit <= 32) continue;
+          const bounds = outside ? sceneryBounds(o, m) : null;
+          if (
+            outside &&
+            (!bounds ||
+              bounds.x + bounds.w < 0 ||
+              bounds.x > 320 ||
+              bounds.y >= limit ||
+              bounds.y + bounds.h < 32)
+          )
+            continue;
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(0, 32, 320, Math.min(282, limit + 1) - 32);
+          ctx.clip();
+          if (outside) {
+            ctx.beginPath();
+            ctx.rect(
+              Math.floor(bounds.x),
+              Math.floor(bounds.y),
+              Math.ceil(bounds.w) + 1,
+              Math.ceil(bounds.h) + 1,
+            );
+            ctx.clip();
+            roadOcclusion.clip(ctx, o.z, bounds);
+          } else if (
+            [
+              'rail',
+              'forkRail',
+              'tower',
+              'sign',
+              'routeSign',
+              'curveSign',
+              'signal',
+            ].includes(o.type)
+          )
+            roadOcclusion.clip(ctx, Math.max(8, o.z - 20));
+          if (o.type === 'landmark') landmark(o, m);
+          else if (o.type === 'traffic') traffic(o, m);
+          else if (o.type === 'rail' || o.type === 'forkRail') rail(o, m);
+          else if (o.type === 'tower') tower(o, m);
+          else if (['sign', 'routeSign', 'curveSign'].includes(o.type))
+            roadSign(o, m);
+          else if (o.type === 'signal') signal(o, m);
+          else prop(o, m);
+          ctx.restore();
+        }
+      pickups(m);
+      player(n, m, freezePeople);
+      if (!noSmoke) smoke(n, m);
+    }
+    if (m.weather.dark > 0) {
+      ctx.globalAlpha = m.weather.dark;
+      ctx.fillStyle = PALETTE[11];
+      ctx.fillRect(0, 32, 320, 250);
+      ctx.globalAlpha = 1;
+    }
+    rain(m);
+    ctx.restore();
+    interfaceLayer(t, m);
+    const raw = ctx.getImageData(0, 0, SIZE, SIZE).data;
+    for (let i = 0, j = 0; i < raw.length; i += 4, j++) {
+      const k =
+        ((raw[i] >> 4) << 8) | ((raw[i + 1] >> 4) << 4) | (raw[i + 2] >> 4);
+      words[j] = LUT[k];
+    }
+    const [r, g, b] = borderColorAt(
+        activeGame?.reducedMotion
+          ? 0
+          : (activeGame?.musicTime ?? activeGame?.elapsed ?? t),
+      ),
+      border = (r | (g << 8) | (b << 16) | (255 << 24)) >>> 0;
+    for (const [y, h] of [
+      [30, 1],
+      [282, 2],
+    ])
+      words.fill(border, y * SIZE, (y + h) * SIZE);
+    ctx.putImageData(imageData, 0, 0);
+    return pixels;
+  }
+  return {
+    draw(game) {
+      activeGame = game;
+      return frame(
+        Math.min(SECONDS * FPS - 1, Math.round(game.progress * FPS)),
+        { noSmoke: game.reducedMotion },
+      );
+    },
+  };
+}
+function aWidth(kind) {
+  return [49, 50, 55, 52, 54, 52][kind];
+}
+export { makeRenderer, motion, peopleMotion, borderColorAt, PALETTE };

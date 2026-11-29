@@ -35,6 +35,7 @@ import { checkClubChart } from './club-chart.mjs';
 import { checkClubResume } from './club-resume.mjs';
 import { checkStartingGarage } from './starting-garage.mjs';
 import { checkConditionHud } from './condition-hud.mjs';
+import { checkHappyGame } from './game-happy.mjs';
 import { releaseVersion } from '../../src/data/release.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -311,6 +312,7 @@ const browser = await chromium.launch({
     : {}),
 });
 try {
+  await checkHappyGame(browser, { root, csp });
   await checkStartingGarage(browser, { root, csp, checkLanguages });
   await checkConditionHud(browser, { root, csp });
   await checkRadioSpectrum(browser, { root, csp });
