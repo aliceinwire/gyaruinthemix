@@ -12,6 +12,11 @@ import {
 import { SCENES } from './route.js';
 import { COPY } from './i18n.js';
 import { createSound } from './sound.js';
+import {
+  installGestureInput,
+  loadControlMode,
+  saveControlMode,
+} from './gestures.js';
 
 const $ = (id) => document.getElementById(id);
 let storage;
@@ -39,6 +44,13 @@ run.reducedMotion = window.matchMedia(
   '(prefers-reduced-motion: reduce)',
 ).matches;
 const canvas = $('happy-road');
+let controlMode = loadControlMode(storage);
+let gestureState = { steer: 0, boost: false, brake: false };
+const gestures = installGestureInput(canvas, {
+  enabled: () =>
+    controlMode === 'gestures' && run.status === 'running' && !overlay,
+  getLane: () => run.lane,
+});
 const reduced = $('gentle-motion');
 reduced.checked = run.reducedMotion;
 let renderer = null,
@@ -61,11 +73,14 @@ function localize() {
   for (const element of document.querySelectorAll('[data-copy-label]'))
     element.setAttribute('aria-label', t(element.dataset.copyLabel));
   $('language').value = language;
+  updateControlMode();
   previousCity = '';
   updateOverlay();
   updateUI();
 }
 function clearInput() {
+  gestures.reset();
+  gestureState = { steer: 0, boost: false, brake: false };
   physicallyHeld.clear();
   keys.clear();
   pointers.clear();
@@ -181,13 +196,28 @@ function resume() {
   canvas.focus({ preventScroll: true });
   if (!muted) void sound.play(run.elapsed);
 }
-function input() {
+function input(now) {
   const held = new Set([...keys, ...pointers.values()]);
+  const steering = Number(held.has('right')) - Number(held.has('left'));
+  if (steering) gestures.stopSteering();
+  gestureState =
+    controlMode === 'gestures'
+      ? gestures.sample(now, run.lane, run.velocity)
+      : { steer: 0, boost: false, brake: false };
   return {
-    steer: Number(held.has('right')) - Number(held.has('left')),
-    boost: held.has('boost'),
-    brake: held.has('brake'),
+    steer: steering || gestureState.steer,
+    boost: held.has('boost') || gestureState.boost,
+    brake: held.has('brake') || gestureState.brake,
   };
+}
+function updateControlMode() {
+  document.body.dataset.controls = controlMode;
+  $('control-mode').value = controlMode;
+  $('drive-controls').hidden = controlMode === 'gestures';
+  $('gesture-guide').hidden = controlMode !== 'gestures';
+  if (controlMode === 'gestures')
+    canvas.setAttribute('aria-describedby', 'gesture-guide');
+  else canvas.removeAttribute('aria-describedby');
 }
 function updateUI() {
   const city = cityAt(run),
@@ -207,6 +237,24 @@ function updateUI() {
   $('pause').disabled = !ready || !['running', 'finished'].includes(run.status);
   $('pause').textContent = t(run.status === 'finished' ? 'results' : 'pause');
   $('drive-controls').inert = run.status !== 'running';
+  const gestureCopy =
+    run.status === 'running' && run.progress < 630 && gestureState.brake
+      ? 'gestureBraking'
+      : run.status === 'running' &&
+          gestureState.boost &&
+          run.boost >= 1 &&
+          run.progress < 630
+        ? 'gestureBoosting'
+        : 'gestureGuide';
+  $('gesture-guide').textContent = t(gestureCopy);
+  $('gesture-guide').classList.toggle(
+    'boosting',
+    gestureCopy === 'gestureBoosting',
+  );
+  $('gesture-guide').classList.toggle(
+    'braking',
+    gestureCopy === 'gestureBraking',
+  );
   const event =
     run.progress > 704
       ? 'finale'
@@ -290,6 +338,14 @@ $('pause').addEventListener('click', () => {
   else pause();
 });
 $('view-sunset').addEventListener('click', () => showOverlay(null));
+$('control-mode').addEventListener('change', (event) => {
+  clearInput();
+  controlMode = event.target.value === 'gestures' ? 'gestures' : 'buttons';
+  saveControlMode(storage, controlMode);
+  updateControlMode();
+  updateUI();
+  if (run.status === 'running') canvas.focus({ preventScroll: true });
+});
 $('language').addEventListener('change', (event) => {
   language = event.target.value;
   try {
@@ -330,6 +386,7 @@ window.addEventListener('blur', () => {
   physicallyHeld.clear();
   pause();
 });
+window.addEventListener('resize', clearInput);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     physicallyHeld.clear();
@@ -347,7 +404,7 @@ function loop(now) {
   const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
   last = now;
   if (run.status === 'running') {
-    step(run, input(), dt);
+    step(run, input(now), dt);
     if (run.checkpoint !== savedCheckpoint) {
       savedCheckpoint = run.checkpoint;
       storeCheckpoint();

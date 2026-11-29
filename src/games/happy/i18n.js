@@ -1,5 +1,13 @@
 export const COPY = {
   ja: {
+    controls: '操作',
+    controlButtons: 'ボタン',
+    controlGestures: 'ジェスチャー',
+    gestureGuide:
+      '左右にスワイプでハンドル、長押しでブースト。下へスワイプして押さえるとブレーキ。',
+    gestureBoosting:
+      'ブースト中。押さえたまま左右にスワイプでハンドル、指を離すと解除。',
+    gestureBraking: 'ブレーキ中。指を離すとアクセルに戻るで。',
     sunset: '夕暮れ、もうちょい見よ',
     results: 'スコア',
     home: '公式サイト',
@@ -61,6 +69,14 @@ export const COPY = {
     fallback: 'ブラウザでCanvasを有効にして遊んでな。',
   },
   en: {
+    controls: 'Controls',
+    controlButtons: 'Buttons',
+    controlGestures: 'Gestures',
+    gestureGuide:
+      'Swipe left/right to steer. Hold to boost. Swipe down and hold to brake.',
+    gestureBoosting:
+      'BOOST / Keep holding and swipe to steer. Release to stop boosting.',
+    gestureBraking: 'BRAKE / Release to accelerate again.',
     sunset: 'Stay for the sunset',
     results: 'Results',
     home: 'Official site',
@@ -125,6 +141,14 @@ export const COPY = {
     fallback: 'Enable Canvas in your browser to play.',
   },
   it: {
+    controls: 'Comandi',
+    controlButtons: 'Pulsanti',
+    controlGestures: 'Gesti',
+    gestureGuide:
+      'Scorri a sinistra/destra per sterzare. Tieni premuto per il turbo. Scorri in basso e tieni premuto per frenare.',
+    gestureBoosting:
+      'TURBO / Continua a tenere premuto e scorri per sterzare. Rilascia per fermare il turbo.',
+    gestureBraking: 'FRENO / Rilascia per accelerare di nuovo.',
     sunset: 'Goditi il tramonto',
     results: 'Risultati',
     home: 'Sito ufficiale',
