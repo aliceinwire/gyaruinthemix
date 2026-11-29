@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile, mkdir } from 'node:fs/promises';
 import { extname, resolve } from 'node:path';
+import { checkHappyGestures } from './happy-gestures.mjs';
 
 export async function checkHappyGame(browser, { root, csp }) {
   const origin = 'http://happy-game.local';
@@ -23,6 +24,7 @@ export async function checkHappyGame(browser, { root, csp }) {
     const context = await browser.newContext({
       viewport: { width, height },
       locale: 'ja-JP',
+      hasTouch: true,
     });
     try {
       const errors = [];
@@ -110,6 +112,7 @@ export async function checkHappyGame(browser, { root, csp }) {
         await page.locator('#journey-progress').evaluate((el) => el.value),
         paused,
       );
+      await checkHappyGestures(context, page, { output, width });
       await page.locator('#language').selectOption('it');
       assert.equal(
         await page.locator('#continue').innerText(),
@@ -173,6 +176,6 @@ export async function checkHappyGame(browser, { root, csp }) {
     }
   }
   console.log(
-    'PASS Happy Retro driving, boost, pause, save, languages, harbours and responsive layout with production CSP',
+    'PASS Happy Retro buttons, touch gestures, boost, cancellation, pause, save, languages, harbours and responsive layout with production CSP',
   );
 }

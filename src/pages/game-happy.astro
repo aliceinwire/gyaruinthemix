@@ -39,11 +39,14 @@ import '../games/happy/style.css';
     <main class="arcade">
       <section class="play-column" aria-label="Happy Retro Bounce Reactor">
         <div class="play-toolbar">
-          <span class="game-number">HAPPY RETRO BOUNCE REACTOR</span><button
-            id="pause"
-            disabled
-            data-copy="pause">ひと休み</button
-          >
+          <div class="control-mode-label">
+            <label for="control-mode" data-copy="controls">操作</label><select
+              id="control-mode"
+              ><option value="buttons" data-copy="controlButtons">ボタン</option
+              ><option value="gestures" data-copy="controlGestures"
+                >ジェスチャー</option
+              ></select>
+          </div><button id="pause" disabled data-copy="pause">ひと休み</button>
         </div>
         <div class="viewport">
           <canvas
@@ -136,6 +139,14 @@ import '../games/happy/style.css';
             ><span>BOOST</span><span class="key-hint">SPACE / ↑</span></button
           >
         </div>
+        <p
+          id="gesture-guide"
+          class="gesture-guide"
+          hidden
+          data-copy="gestureGuide"
+        >
+          左右にスワイプでハンドル、長押しでブースト。下へスワイプして押さえるとブレーキ。
+        </p>
       </section>
       <aside class="dashboard" aria-label="Journey dashboard">
         <section class="route-panel">

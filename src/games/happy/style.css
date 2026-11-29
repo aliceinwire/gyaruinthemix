@@ -139,12 +139,6 @@ button.boost-button.held {
   margin-bottom: 9px;
   gap: 12px;
 }
-.game-number {
-  font-family: ArcadeMono, monospace;
-  font-size: 11px;
-  color: var(--muted);
-  letter-spacing: 1px;
-}
 .play-toolbar button {
   min-height: 32px;
   padding: 6px 12px;
@@ -811,4 +805,79 @@ kbd {
   .drive-controls {
     padding-inline: 12px;
   }
+}
+
+.control-mode-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.control-mode-label select {
+  min-height: 30px;
+  max-width: 145px;
+  padding: 4px 7px;
+  font-size: 12px;
+}
+body[data-controls='gestures'][data-screen='running'] #happy-road {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.gesture-guide {
+  width: min(100%, calc(100dvh - 260px));
+  min-height: 54px;
+  margin: 12px auto 0;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.gesture-guide.boosting {
+  color: var(--cyan);
+}
+@media (max-width: 850px) {
+  .control-mode-label {
+    font-size: 12px;
+    gap: 6px;
+  }
+  .control-mode-label select {
+    min-height: 28px;
+    padding: 3px 6px;
+    font-size: 11px;
+  }
+  .gesture-guide {
+    width: min(100%, calc(100dvh - 287px));
+    font-size: 12px;
+    min-height: 50px;
+  }
+}
+@media (max-height: 620px) and (orientation: landscape) {
+  .play-toolbar {
+    height: 30px;
+  }
+  .control-mode-label {
+    font-size: 10px;
+    gap: 4px;
+  }
+  .control-mode-label select {
+    max-width: 125px;
+    font-size: 10px;
+    min-height: 26px;
+  }
+  .gesture-guide {
+    width: calc(100dvh - 152px);
+    margin-top: 8px;
+    min-height: 40px;
+    font-size: 10px;
+  }
+}
+.gesture-guide.braking {
+  color: #ffeeaa;
 }
