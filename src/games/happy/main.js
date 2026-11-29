@@ -48,7 +48,10 @@ let controlMode = loadControlMode(storage);
 let gestureState = { steer: 0, boost: false, brake: false };
 const gestures = installGestureInput(canvas, {
   enabled: () =>
-    controlMode === 'gestures' && run.status === 'running' && !overlay,
+    controlMode === 'gestures' &&
+    run.status === 'running' &&
+    !run.crash &&
+    !overlay,
   getLane: () => run.lane,
 });
 const reduced = $('gentle-motion');
@@ -197,6 +200,7 @@ function resume() {
   if (!muted) void sound.play(run.elapsed);
 }
 function input(now) {
+  if (run.crash) return { steer: 0, boost: false, brake: false };
   const held = new Set([...keys, ...pointers.values()]);
   const steering = Number(held.has('right')) - Number(held.has('left'));
   if (steering) gestures.stopSteering();
@@ -236,12 +240,16 @@ function updateUI() {
   $('combo').textContent = `×${run.combo}`;
   $('pause').disabled = !ready || !['running', 'finished'].includes(run.status);
   $('pause').textContent = t(run.status === 'finished' ? 'results' : 'pause');
-  $('drive-controls').inert = run.status !== 'running';
+  $('drive-controls').inert = run.status !== 'running' || Boolean(run.crash);
   const gestureCopy =
-    run.status === 'running' && run.progress < 630 && gestureState.brake
+    run.status === 'running' &&
+    !run.crash &&
+    run.progress < 630 &&
+    gestureState.brake
       ? 'gestureBraking'
       : run.status === 'running' &&
           gestureState.boost &&
+          !run.crash &&
           run.boost >= 1 &&
           run.progress < 630
         ? 'gestureBoosting'
@@ -255,8 +263,9 @@ function updateUI() {
     'braking',
     gestureCopy === 'gestureBraking',
   );
-  const event =
-    run.progress > 704
+  const event = run.crash
+    ? 'event_rollover'
+    : run.progress > 704
       ? 'finale'
       : run.progress >= 630
         ? 'boat'
@@ -291,6 +300,7 @@ const keymap = {
   KeyS: 'brake',
 };
 const physicallyHeld = new Set();
+const blockedKeys = new Set();
 document.addEventListener('keydown', (event) => {
   if (event.target.closest('select,input,a,button') && event.code !== 'Escape')
     return;
@@ -301,16 +311,22 @@ document.addEventListener('keydown', (event) => {
   }
   if (run.status !== 'running' || !keymap[event.code]) return;
   event.preventDefault();
+  if (!event.repeat && !run.crash) blockedKeys.delete(event.code);
+  if (run.crash || blockedKeys.has(event.code)) {
+    blockedKeys.add(event.code);
+    return;
+  }
   physicallyHeld.add(event.code);
   keys = new Set([...physicallyHeld].map((key) => keymap[key]));
 });
 document.addEventListener('keyup', (event) => {
+  blockedKeys.delete(event.code);
   physicallyHeld.delete(event.code);
   keys = new Set([...physicallyHeld].map((key) => keymap[key]));
 });
 for (const button of document.querySelectorAll('[data-drive]')) {
   button.addEventListener('pointerdown', (event) => {
-    if (run.status !== 'running') return;
+    if (run.status !== 'running' || run.crash) return;
     event.preventDefault();
     button.setPointerCapture(event.pointerId);
     pointers.set(event.pointerId, button.dataset.drive);
@@ -404,7 +420,18 @@ function loop(now) {
   const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
   last = now;
   if (run.status === 'running') {
+    const wasCrashing = Boolean(run.crash);
     step(run, input(now), dt);
+    if (!wasCrashing && run.crash) {
+      for (const code of physicallyHeld) blockedKeys.add(code);
+      clearInput();
+      $('live-status').textContent = t('event_rollover');
+      updateUI();
+    } else if (wasCrashing && !run.crash) {
+      clearInput();
+      $('live-status').textContent = t('event_recovered');
+      updateUI();
+    }
     if (run.checkpoint !== savedCheckpoint) {
       savedCheckpoint = run.checkpoint;
       storeCheckpoint();

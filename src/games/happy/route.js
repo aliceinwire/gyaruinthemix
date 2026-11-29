@@ -185,7 +185,7 @@ function point(z, m, outside = false) {
     scale,
     city: p.urban,
     profile: p,
-    center: 160 + lateralAt(m.travel, z),
+    center: 160 + lateralAt(m.travel, z) - (m.cameraOffset || 0),
     half: p.width * scale,
     y: m.horizon + (m.camHeight - height) * scale,
   };

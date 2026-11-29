@@ -1,5 +1,12 @@
 import { clamp, SCENES, NAV } from './route.js';
-import { TRAFFIC, random } from './traffic.js';
+import {
+  TRAFFIC,
+  random,
+  advanceTraffic,
+  resolveTraffic,
+  clearRecoveryLane,
+} from './traffic.js';
+import { ROLL_LIMIT, RETURN_AT, CRASH_SECONDS } from './crash.js';
 
 export const END = 718;
 export const SAVE_KEY = 'gyaruinthemix.happy.journey.v1';
@@ -32,6 +39,10 @@ export function createRun(save) {
     hearts: validSave(save) ? save.hearts : 0,
     invulnerable: 0,
     collision: 0,
+    cameraLane: 0,
+    crash: null,
+    recoveries: 0,
+    traffic: new Map(),
     resolved: new Set(),
     collected: new Set(),
     event: '',
@@ -93,21 +104,60 @@ function notify(run, event) {
   run.event = event;
   run.eventTime = 2.5;
 }
+function rollover(run, cause) {
+  run.crash = {
+    age: 0,
+    direction: Math.sign(run.lane) || Math.sign(run.velocity) || 1,
+    cause,
+    returned: false,
+  };
+  run.combo = 0;
+  run.score = Math.max(0, run.score - 150);
+  if (cause === 'offroad') run.health = Math.max(0, run.health - 24);
+  notify(run, 'rollover');
+}
 
 /** Fixed-size steps keep steering, impacts and pickups stable at any display rate. */
 export function step(run, input, dt) {
   if (run.status !== 'running' || !Number.isFinite(dt) || dt <= 0) return;
+  const frameInput = run.crash ? {} : input;
   let left = Math.min(dt, 0.25);
   while (left > 1e-8 && run.status === 'running') {
     const h = Math.min(left, 1 / 120);
-    tick(run, input, h);
+    tick(run, frameInput, h);
     left -= h;
   }
 }
 function tick(run, input, dt) {
+  run.elapsed += dt;
+  run.invulnerable = Math.max(0, run.invulnerable - dt);
+  run.collision = Math.max(0, run.collision - dt);
+  run.eventTime = Math.max(0, run.eventTime - dt);
+  advanceTraffic(run, dt);
+  run.cameraLane += (run.lane - run.cameraLane) * (1 - Math.exp(-7 * dt));
+  if (run.crash) {
+    run.crash.age += dt;
+    run.speed *= Math.exp(-dt * 7);
+    run.boost = Math.min(100, run.boost + dt * 4);
+    if (run.crash.age + 1e-8 >= RETURN_AT && !run.crash.returned) {
+      run.crash.returned = true;
+      run.lane = 0;
+      run.velocity = 0;
+      clearRecoveryLane(run);
+    }
+    if (run.crash.age + 1e-8 >= CRASH_SECONDS) {
+      run.crash = null;
+      run.recoveries++;
+      run.health = Math.max(45, run.health);
+      run.speed = 110;
+      run.invulnerable = 2.2;
+      notify(run, 'recovered');
+    }
+    return;
+  }
   const previous = run.progress,
     guided = previous >= 630;
-  const steer = clamp(Number(input.steer) || 0, -1, 1);
+  const steer = guided ? 0 : clamp(Number(input.steer) || 0, -1, 1);
   const boosting =
     Boolean(input.boost) && run.boost > 0 && !guided && !input.brake;
   const targetSpeed = guided ? 340 : input.brake ? 125 : boosting ? 425 : 340;
@@ -118,44 +168,25 @@ function tick(run, input, dt) {
   const grip = road.type === 'mountain' ? 2.25 : 2.8;
   const oldLane = run.lane;
   run.velocity += (steer * grip - run.velocity) * (1 - Math.exp(-9 * dt));
-  run.lane = clamp(run.lane + run.velocity * dt, -1.65, 1.65);
+  run.lane = clamp(run.lane + run.velocity * dt, -2.1, 2.1);
   if (guided) {
     run.lane *= Math.exp(-dt * 4);
     run.velocity *= Math.exp(-dt * 4);
   }
   run.progress = Math.min(END, previous + dt * (guided ? 1 : run.speed / 340));
-  run.elapsed += dt;
-  run.invulnerable = Math.max(0, run.invulnerable - dt);
-  run.collision = Math.max(0, run.collision - dt);
-  run.eventTime = Math.max(0, run.eventTime - dt);
   run.score += dt * (guided ? 2 : run.speed / 34);
   if (!guided) {
     if (Math.abs(run.lane) > 1.32) {
       run.speed *= Math.exp(-dt * 0.65);
-      run.health = Math.max(0, run.health - dt * 6);
+      if (Math.abs(run.lane) > 1.65)
+        run.health = Math.max(0, run.health - dt * 6);
       run.combo = 0;
     }
-    for (const o of TRAFFIC) {
-      if (
-        run.resolved.has(o.id) ||
-        o.passTime < previous ||
-        o.passTime > run.progress
-      )
-        continue;
-      run.resolved.add(o.id);
-      const u = (o.passTime - previous) / (run.progress - previous || 1);
-      const separation = Math.abs(oldLane + (run.lane - oldLane) * u - o.lane);
-      if (separation < 0.47 && run.invulnerable <= 0) {
-        run.health = Math.max(0, run.health - 18);
-        run.speed *= 0.4;
-        run.combo = 0;
-        run.invulnerable = 1.4;
-        run.collision = 0.5;
-        notify(run, 'impact');
-      } else if (separation >= 0.47 && separation < 0.9) {
-        run.score += 75;
-        notify(run, 'near');
-      }
+    const contact = resolveTraffic(run, previous);
+    if (contact) notify(run, contact);
+    if (Math.abs(run.lane) >= ROLL_LIMIT && run.speed >= 90) {
+      rollover(run, 'offroad');
+      return;
     }
     for (const o of PICKUPS) {
       if (run.collected.has(o.id) || o.time < previous || o.time > run.progress)
@@ -178,7 +209,7 @@ function tick(run, input, dt) {
     run.score += 300;
     notify(run, 'checkpoint');
   }
-  if (run.health <= 0) run.status = 'crashed';
+  if (run.health <= 0 && !guided) rollover(run, 'impact');
   else if (run.progress >= END) {
     run.status = 'finished';
     run.speed = 0;

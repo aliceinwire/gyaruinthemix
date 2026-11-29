@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile, mkdir } from 'node:fs/promises';
 import { extname, resolve } from 'node:path';
 import { checkHappyGestures } from './happy-gestures.mjs';
+import { checkHappyCrashes } from './happy-crashes.mjs';
 
 export async function checkHappyGame(browser, { root, csp }) {
   const origin = 'http://happy-game.local';
@@ -26,6 +27,7 @@ export async function checkHappyGame(browser, { root, csp }) {
       locale: 'ja-JP',
       hasTouch: true,
     });
+    context.setDefaultTimeout(10000);
     try {
       const errors = [];
       await context.route('**/*', async (route) => {
@@ -113,6 +115,7 @@ export async function checkHappyGame(browser, { root, csp }) {
         paused,
       );
       await checkHappyGestures(context, page, { output, width });
+      await checkHappyCrashes(page, { output, width });
       await page.locator('#language').selectOption('it');
       assert.equal(
         await page.locator('#continue').innerText(),
