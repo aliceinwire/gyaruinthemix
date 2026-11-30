@@ -71,11 +71,13 @@ function bridgeAt(w) {
     scene: s,
     kind: s.bridge,
     style:
-      s.name === 'HAMAMATSU'
-        ? 'hamanako'
-        : s.name === 'SHIMONOSEKI'
-          ? 'kanmon'
-          : 'river',
+      s.name === 'ATSUGI'
+        ? 'ayumi'
+        : s.name === 'HAMAMATSU'
+          ? 'hamanako'
+          : s.name === 'SHIMONOSEKI'
+            ? 'kanmon'
+            : 'river',
     start,
     end,
     u: (w - start) / (end - start),

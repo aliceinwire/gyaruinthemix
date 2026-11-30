@@ -859,7 +859,7 @@ async function makeRenderer(canvas) {
           centre =
             p.center +
             (f ? NAV.branchOffset(f, p.world, p.scale, m.routeChoices) : 0),
-          h = o.type === 'retaining' ? 70 : 24;
+          h = o.type === 'retaining' ? 70 : o.style === 'ayumi' ? 280 : 24;
         for (const side of o.type === 'retaining' ? [1] : [-1, 1]) {
           const x = centre + side * (p.half + 35 * p.scale);
           points.push(
@@ -889,6 +889,10 @@ async function makeRenderer(canvas) {
     ctx.fill();
   }
   function rail(o, m) {
+    if (o.style === 'ayumi') {
+      structures.ayumi(o, m);
+      return;
+    }
     const branch = o.type === 'forkRail',
       owner = branch ? 'branch' : 'main',
       susp = !branch && o.kind === 'suspension';
