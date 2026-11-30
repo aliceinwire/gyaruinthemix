@@ -4,11 +4,14 @@ import {
   STREET_ROLES,
   SUIT_STYLES,
   suitStyleFor,
-} from '../public/game/src/street-culture.js';
-import { drawSuitUniform } from '../public/game/src/street-culture-art.js';
-import { createState, update } from '../public/game/src/simulation.js';
-import { getJourneyChoices } from '../public/game/src/journey.js';
-import { normalizeRunBuild } from '../public/game/src/run-build.js';
+} from '../public/game-nightfall/src/street-culture.js';
+import { drawSuitUniform } from '../public/game-nightfall/src/street-culture-art.js';
+import {
+  createState,
+  update,
+} from '../public/game-nightfall/src/simulation.js';
+import { getJourneyChoices } from '../public/game-nightfall/src/journey.js';
+import { normalizeRunBuild } from '../public/game-nightfall/src/run-build.js';
 
 test('suit strength is visible in distinct cuts and progressively broader jackets', () => {
   assert.deepEqual(

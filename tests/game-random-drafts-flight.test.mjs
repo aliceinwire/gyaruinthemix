@@ -6,19 +6,19 @@ import {
   exportNightfallSave,
   restoreNightfallSave,
   ROUTE_OPTIONS,
-} from '../public/game/src/simulation.js';
+} from '../public/game-nightfall/src/simulation.js';
 import {
   survivalOffers,
   survivalXpCost,
   SURVIVAL_UPGRADES,
   SURVIVAL_WEAPONS,
-} from '../public/game/src/survival.js';
+} from '../public/game-nightfall/src/survival.js';
 import {
   ENCOUNTER_RULES,
   addFlightObstacles,
-} from '../public/game/src/encounter-director.js';
-import { getJourneyChoices } from '../public/game/src/journey.js';
-import { getRoadCue } from '../public/game/src/road-feedback.js';
+} from '../public/game-nightfall/src/encounter-director.js';
+import { getJourneyChoices } from '../public/game-nightfall/src/journey.js';
+import { getRoadCue } from '../public/game-nightfall/src/road-feedback.js';
 
 const fresh = (options = {}) =>
   createState({

@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict';
+import { resolve } from 'node:path';
+import { cityNamed } from '../../src/games/happy/itinerary.js';
+import { FORKS } from '../../src/games/happy/navigation.js';
+import { citySave } from './happy-save.mjs';
+
+export async function checkHappyRoutes(page, { output }) {
+  const number = (id) =>
+    page.locator(`#${id}`).evaluate((el) => Number(el.value));
+  const progress = () => number('journey-progress');
+  const combo = async () =>
+    Number((await page.locator('#combo').innerText()).replace('×', ''));
+  const advanceUntil = async (condition, limit = 25000) => {
+    for (let advanced = 0; advanced <= limit; advanced += 100) {
+      if (await condition()) return;
+      await page.clock.runFor(100);
+    }
+    throw new Error(`Route state did not arrive within ${limit}ms`);
+  };
+  await page.addInitScript(() => {
+    window.happyPickupTones = [];
+    const NativeAudioContext = window.AudioContext;
+    window.AudioContext = class extends NativeAudioContext {
+      createOscillator() {
+        const tone = super.createOscillator();
+        const start = tone.start.bind(tone);
+        tone.start = (time) => {
+          window.happyPickupTones.push({ type: tone.type, state: this.state });
+          return start(time);
+        };
+        return tone;
+      }
+    };
+  });
+  const loadCity = async (city, additions = {}) => {
+    await page.evaluate(
+      (save) =>
+        localStorage.setItem(
+          'gyaruinthemix.happy.journey.v1',
+          JSON.stringify(save),
+        ),
+      citySave(cityNamed(city).index, additions),
+    );
+    await page.reload();
+    await page.locator('#start:not([disabled])').waitFor();
+    await page.locator('#language').selectOption('en');
+    await page.locator('#control-mode').selectOption('buttons');
+    await page.locator('#resume').click();
+    await page.clock.runFor(100);
+  };
+
+  await loadCity('NAKANO');
+  assert.equal(await page.evaluate(() => window.happyPickupTones.length), 0);
+  await advanceUntil(() => combo().then((n) => n > 0), 7000);
+  assert.deepEqual(await page.evaluate(() => window.happyPickupTones[0]), {
+    type: 'triangle',
+    state: 'running',
+  });
+  await page.locator('#music').click();
+  const tones = await page.evaluate(() => window.happyPickupTones.length);
+  const hearts = await combo();
+  await advanceUntil(() => combo().then((n) => n > hearts), 6000);
+  assert.equal(
+    await page.evaluate(() => window.happyPickupTones.length),
+    tones,
+    'Muted hearts add points without a sound',
+  );
+
+  for (const side of [-1, 1]) {
+    const stage = cityNamed('KAWASAKI');
+    const fork = FORKS.find((f) => f.city === stage.name);
+    await loadCity(stage.name);
+    await advanceUntil(() => progress().then((t) => t > fork.time - 1.8));
+    const key = side < 0 ? 'ArrowLeft' : 'ArrowRight';
+    await page.keyboard.down(key);
+    await page.clock.runFor(350);
+    await page.keyboard.up(key);
+    await advanceUntil(() => progress().then((t) => t > fork.time + 2));
+    await page.screenshot({
+      path: resolve(output, `junction-${side < 0 ? 'left' : 'right'}.png`),
+    });
+    // Return to the centre of the chosen road; the route stays locked.
+    const opposite = side < 0 ? 'ArrowRight' : 'ArrowLeft';
+    await page.keyboard.down(opposite);
+    await page.clock.runFor(350);
+    await page.keyboard.up(opposite);
+    await advanceUntil(() => progress().then((t) => t >= stage.end));
+    assert.equal(
+      await page.evaluate(
+        (id) =>
+          JSON.parse(localStorage.getItem('gyaruinthemix.happy.journey.v1'))
+            .routeChoices[id],
+        fork.id,
+      ),
+      side,
+    );
+    assert.ok((await number('health')) > 0);
+  }
+
+  await loadCity('NAKANO', { health: 1, score: 4000 });
+  await page.keyboard.down('ArrowRight');
+  await advanceUntil(
+    () =>
+      page
+        .locator('#road-message')
+        .innerText()
+        .then((s) => s.includes('Rollover')),
+    6000,
+  );
+  await page.keyboard.up('ArrowRight');
+  await page.clock.runFor(3200);
+  assert.equal(await page.locator('#overlay').isVisible(), true);
+  assert.equal(await page.locator('#score').innerText(), '0');
+  assert.equal(await page.locator('#retry-checkpoint').isVisible(), true);
+  const saved = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('gyaruinthemix.happy.journey.v1')),
+  );
+  assert.equal(saved.score, 0);
+  assert.equal(saved.health, 100);
+  await page.screenshot({ path: resolve(output, 'zero-life-continue.png') });
+  await page.locator('#retry-checkpoint').click();
+  await page.clock.runFor(100);
+  assert.equal(await number('health'), 100);
+  assert.ok((await progress()) < 1);
+  assert.ok(
+    Number((await page.locator('#score').innerText()).replaceAll(',', '')) < 10,
+  );
+  assert.equal(await page.locator('#overlay').isVisible(), false);
+  console.log(
+    'PASS Happy road selection, short city stages, heart audio, mute and zero-score continue',
+  );
+}

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFile, mkdir } from 'node:fs/promises';
 import { resolve, extname } from 'node:path';
-import { createState, exportNightfallSave } from '../../public/game/src/simulation.js';
-import { NIGHTFALL_SAVE_KEY } from '../../public/game/src/save-store.js';
+import { createState, exportNightfallSave } from '../../public/game-nightfall/src/simulation.js';
+import { NIGHTFALL_SAVE_KEY } from '../../public/game-nightfall/src/save-store.js';
 
 async function finishStory(page) {
   for (let i = 0; i < 60; i++) {
@@ -61,7 +61,7 @@ export async function checkConditionHud(browser, { root, csp }) {
     const save = exportNightfallSave(state);
     assert.ok(save);
     await page.addInitScript(({ key, save }) => localStorage.setItem(key, JSON.stringify(save)), { key: NIGHTFALL_SAVE_KEY, save });
-    await page.goto('http://condition-hud.local/game/');
+    await page.goto('http://condition-hud.local/game-nightfall/');
     await page.waitForFunction(() => globalThis.__HYPERDRIVE__?.snapshot().ready);
     await page.locator('#resume-tour').click();
     await page.waitForFunction(() => __HYPERDRIVE__.snapshot().screen !== 'menu');

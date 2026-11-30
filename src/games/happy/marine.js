@@ -1,3 +1,4 @@
+import { landmarksFor } from './landmarks.js';
 import * as dep0 from './ports.js';
 import * as dep1 from './boat.js';
 import * as dep2 from './markings.js';
@@ -6,6 +7,8 @@ import * as dep4 from './harbour.js';
 import * as dep5 from './finale.js';
 import * as dep6 from './beach.js';
 import * as canvasApi from './canvas.js';
+import { visiblePickups } from './simulation.js';
+import { WATER_LANE } from './controls.js';
 const { createCanvas, Path2D } = canvasApi;
 const P = dep0,
   B = dep1,
@@ -220,9 +223,12 @@ function createMarine(ctx, palette, assets, peopleMotion, pixelText, lights) {
     const flow = view.waterFlow + m.t * 1.8;
     for (let i = 0; i < 390; i++) {
       const z = 12 + wrap(i * 53.731 - flow, 4000),
-        p = P.F / z,
-        lateral = Math.sin(i * 47.17) * 1100,
-        x = 160 + lateral * p,
+        lateral = Math.sin(i * 47.17) * 1100 - (view.navigation?.x || 0),
+        yaw = view.navigation?.yaw || 0,
+        depth = lateral * Math.sin(yaw) + z * Math.cos(yaw);
+      if (depth <= 1.5) continue;
+      const p = P.F / depth,
+        x = 160 + (lateral * Math.cos(yaw) - z * Math.sin(yaw)) * p,
         y = 105 + (view.eyeHeight ?? P.H) * p;
       if (y > 283 || x < -20 || x > 340) continue;
       rect(
@@ -501,6 +507,29 @@ function createMarine(ctx, palette, assets, peopleMotion, pixelText, lights) {
       for (const x of [-176, 178])
         out.push({ type: 'crane', x, z: base + (destination ? 4 : -48) });
     }
+    for (const destination of [false, true]) {
+      const city = destination ? view.leg.destination : view.leg.origin;
+      for (const site of landmarksFor(city)) {
+        let x = (destination ? -480 : -550) - site.order * 330;
+        let z = destination ? shore + 190 + site.order * 18 : shift - 240;
+        if (!destination && city === 'NAHA') {
+          x = P.NAHA_OFFSET.x - (-480 - site.order * 330);
+          z = shift + P.NAHA_OFFSET.z - (143 + 190 + site.order * 18);
+        }
+        if (!destination && site.kind === 'volcano') z = shift + 280;
+        out.push({
+          type: 'prop',
+          family: 'cityLandmarks',
+          kind: site.index,
+          x,
+          z,
+          width: Math.min(
+            site.kind === 'volcano' ? 360 : 180,
+            site.width * 0.13,
+          ),
+        });
+      }
+    }
     out.push(...P.portSigns(view));
     out.push(...HARBOUR.containersAt(view));
     if (view.leg.destination === 'ISHIGAKI')
@@ -565,7 +594,7 @@ function createMarine(ctx, palette, assets, peopleMotion, pixelText, lights) {
         model.forward,
         (v) => P.project(v, view),
         palette,
-        view.cam,
+        P.worldCamera(view),
       );
     } else if (o.type === 'crane') {
       const tip = {
@@ -580,6 +609,7 @@ function createMarine(ctx, palette, assets, peopleMotion, pixelText, lights) {
     }
   }
   function car(m) {
+    if (m.hidePortCar) return;
     const pos = view.car,
       p = P.project(
         {
@@ -683,7 +713,10 @@ function createMarine(ctx, palette, assets, peopleMotion, pixelText, lights) {
     quad(10, 13, 41, 44, 3, false, y + 5.35);
     quad(10.5, 12, 41.5, 43, 10, false, y + 5.4);
     quad(12.3, 12.8, 41.5, 43, 29, false, y + 5.4);
-    const theta = Math.sin(m.t * 1.3) * 0.2,
+    const theta =
+        m.player?.control === 'boat'
+          ? m.player.velocity * 0.85
+          : Math.sin(m.t * 1.3) * 0.2,
       centre = { x: 16, z: 40, y: y + 5.8 },
       ring = [];
     for (let i = 0; i <= 18; i++) {
@@ -787,10 +820,60 @@ function createMarine(ctx, palette, assets, peopleMotion, pixelText, lights) {
     ctx.restore();
   }
   let currentMotion;
+  function pickups(m) {
+    if (!m.player || m.player.control === 'automatic' || m.player.crash) return;
+    const sailing = m.player.control === 'boat';
+    view.worldSpace = sailing;
+    for (const o of visiblePickups(m.player)) {
+      const future = P.viewAt(o.time);
+      if (!future || future.leg !== view.leg) continue;
+      const pos = sailing
+        ? {
+            x: o.lane * WATER_LANE,
+            z: 132 + (future.b.distance - view.b.distance) * 16,
+            y: 4,
+          }
+        : {
+            x:
+              future.car.x +
+              ((Math.cos(future.car.yaw) * future.car.half * 2) / 3) * o.lane,
+            z:
+              future.car.z -
+              ((Math.sin(future.car.yaw) * future.car.half * 2) / 3) * o.lane,
+            y: 3,
+          };
+      const p = P.project(pos, view);
+      if (!p || p.x < -25 || p.x > 345 || p.y > 282) continue;
+      const size = Math.max(
+        1,
+        Math.min(3, Math.round(p.scale * (sailing ? 3 : 1))),
+      );
+      const rows = [
+        '0110110',
+        '1111111',
+        '1111111',
+        '0111110',
+        '0011100',
+        '0001000',
+      ];
+      ctx.fillStyle = palette[20];
+      for (let y = 0; y < rows.length; y++)
+        for (let x = 0; x < 7; x++)
+          if (rows[y][x] === '1')
+            ctx.fillRect(
+              Math.round(p.x + (x - 3) * size),
+              Math.round(p.y + (y - 5) * size),
+              size,
+              size,
+            );
+    }
+    view.worldSpace = false;
+  }
   return function marine(m) {
     currentMotion = m;
     view = m.port || P.viewAt(m.t);
     if (!view) return;
+    view.worldSpace = true;
     roadRows = Array.from({ length: 282 }, () => []);
     clipCache = new Map();
     entryFade =
@@ -801,7 +884,9 @@ function createMarine(ctx, palette, assets, peopleMotion, pixelText, lights) {
     water(m);
     if (view.leg.destination === 'ISHIGAKI') beach.water(view, m);
     land(m);
+    view.worldSpace = false;
     boat(m);
+    view.worldSpace = true;
     for (const o of portObjects()) {
       const p = P.project(o, view);
       if (!p && o.type !== 'container') continue;
@@ -857,6 +942,8 @@ function createMarine(ctx, palette, assets, peopleMotion, pixelText, lights) {
       prop(o);
       ctx.restore();
     }
+    view.worldSpace = false;
+    pickups(m);
     if (view.ending) {
       finale(m, view, () => car(m));
       return;

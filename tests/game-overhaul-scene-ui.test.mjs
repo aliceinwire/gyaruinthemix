@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createSceneUI, SCREENS } from '../public/game/src/scene-ui.js';
+import {
+  createSceneUI,
+  SCREENS,
+} from '../public/game-nightfall/src/scene-ui.js';
 function root() {
   const nodes = new Map();
   return {
@@ -51,7 +54,7 @@ test('route view cannot reopen the retired mid-tour garage', () => {
 });
 test('replacement shell has unique stable IDs, safe-area viewport and genuine logical canvas dimensions', () => {
   const html = readFileSync(
-      new URL('../public/game/index.html', import.meta.url),
+      new URL('../public/game-nightfall/index.html', import.meta.url),
       'utf8',
     ),
     ids = [...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
@@ -74,7 +77,7 @@ test('replacement shell has unique stable IDs, safe-area viewport and genuine lo
   assert.match(html, /id="game"\s+width="960"\s+height="540"/);
   assert.equal((html.match(/data-control=/g) || []).length, 3);
   const css = readFileSync(
-    new URL('../public/game/style.css', import.meta.url),
+    new URL('../public/game-nightfall/style.css', import.meta.url),
     'utf8',
   );
   assert.match(css, /100dvh/);
@@ -84,7 +87,7 @@ test('replacement shell has unique stable IDs, safe-area viewport and genuine lo
 
 test('all customization belongs to the opening garage with only repairs on the route map', () => {
   const html = readFileSync(
-    new URL('../public/game/index.html', import.meta.url),
+    new URL('../public/game-nightfall/index.html', import.meta.url),
     'utf8',
   );
   const garage = html.slice(

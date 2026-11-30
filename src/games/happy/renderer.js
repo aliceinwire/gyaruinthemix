@@ -1,8 +1,18 @@
+import { createLandmarkSprites } from './landmarks.js';
+import {
+  tunnelObjects,
+  tunnelAt,
+  tunnelCover,
+  createTunnelRenderer,
+  createTunnelOcclusion,
+} from './tunnels.js';
 import { createCanvas } from './canvas.js';
 import { assets } from './assets.js';
 import { trafficAt } from './traffic.js';
 import { visiblePickups } from './simulation.js';
 import { crashPose } from './crash.js';
+import { drawEndingResults } from './ending-results.js';
+import { controlAt } from './controls.js';
 import * as dep0 from './route.js';
 import * as dep1 from './markings.js';
 import * as dep2 from './panels.js';
@@ -117,6 +127,7 @@ const GLYPHS = {
   '/': '00001/00010/00010/00100/01000/01000/10000',
   '-': '00000/00000/00000/11111/00000/00000/00000',
   ':': '00000/00100/00100/00000/00100/00100/00000',
+  '.': '00000/00000/00000/00000/00000/00110/00110',
   ' ': '00000/00000/00000/00000/00000/00000/00000',
 };
 const smooth = (a, b, v) => {
@@ -209,7 +220,7 @@ function borderColorAt(t) {
 }
 const distanceAt = R.distanceAt;
 const displayKmh = (original) => Math.round(original / 2);
-function motion(t) {
+function motion(t, routeChoices) {
   const sync = music(t),
     b = sync.beat,
     travel = distanceAt(t),
@@ -221,10 +232,10 @@ function motion(t) {
     park = 0;
   const curveScale =
     scene.type === 'mountain' ? 1.6 : scene.type === 'country' ? 1.2 : 1;
-  const bend = R.lateralAt(travel, 2600) * (1 - ship),
+  const bend = R.lateralAt(travel, 2600, routeChoices) * (1 - ship),
     curve =
-      (R.lateralAt(distanceAt(Math.min(718, t + 0.02)), 750) -
-        R.lateralAt(travel, 750)) /
+      (R.lateralAt(distanceAt(Math.min(718, t + 0.02)), 750, routeChoices) -
+        R.lateralAt(travel, 750, routeChoices)) /
       0.02;
   const originalKmh = Math.round(
       680 + 25 * Math.sin((TAU * b) / 32) + 18 * sync.bass,
@@ -251,7 +262,8 @@ function motion(t) {
     ship,
     port,
     boat: BOAT.state(t),
-    turn: NAV.upcoming(t),
+    turn: NAV.upcoming(t, routeChoices),
+    routeChoices,
     brake,
     park,
     city: profile.urban,
@@ -330,6 +342,7 @@ async function makeRenderer(canvas) {
   }));
   let activeGame = null;
   function playerPosition(n, m) {
+    if (m.crashPosition) return m.crashPosition;
     const p = project(R.PLAYER_Z, m),
       live = PLAYER[Math.min(PLAYER.length - 1, n)];
     return {
@@ -340,8 +353,10 @@ async function makeRenderer(canvas) {
   const a = await assets(),
     ctx = canvas.getContext('2d', { willReadFrequently: true });
   ctx.imageSmoothingEnabled = false;
+  a.cityLandmarks = createLandmarkSprites(PALETTE, text);
   const lights = dep8.createVehicleLights(ctx, PALETTE, a.cars);
   const marine = dep9.createMarine(ctx, PALETTE, a, peopleMotion, text, lights);
+  const drawTunnel = createTunnelRenderer(ctx, PALETTE);
   const imageData = ctx.createImageData(SIZE, SIZE),
     pixels = imageData.data,
     words = new Uint32Array(pixels.buffer);
@@ -507,6 +522,16 @@ async function makeRenderer(canvas) {
     ctx.globalAlpha = 1;
     ctx.restore();
   }
+  function outsideBranch(o, m, side) {
+    const fork = NAV.forkAt(o.world);
+    return fork && side === -NAV.selectedSide(fork, m.routeChoices)
+      ? Math.abs(NAV.branchOffset(fork, o.world, 1, m.routeChoices))
+      : 0;
+  }
+  function landmarkLateral(o, m) {
+    const side = Math.sign(o.lateral);
+    return o.lateral + side * outsideBranch(o, m, side);
+  }
   function landmark(o, m) {
     const q = VIEW_DEPTH / o.z,
       sprite = a[o.family][o.kind],
@@ -514,15 +539,37 @@ async function makeRenderer(canvas) {
       w = Math.max(1, Math.round(sprite.width * size * q)),
       h = Math.max(1, Math.round(sprite.height * size * q));
     const p = project(o.z, m, true),
-      x = Math.round(p.center + o.lateral * q - w / 2),
+      x = Math.round(p.center + landmarkLateral(o, m) * q - w / 2),
       y = Math.round(p.y);
     if (x + w < 0 || x > SIZE) return;
     ctx.globalAlpha =
-      (1 - smooth(6600, 9000, o.z)) * (1 - smooth(627, 630, m.t));
+      (1 - smooth((o.far || 9000) * 0.78, o.far || 9000, o.z)) *
+      (1 - smooth(627, 630, m.t)) *
+      (o.sceneIndex === undefined
+        ? 1
+        : smooth(
+            R.SCENES[o.sceneIndex].start - 2,
+            R.SCENES[o.sceneIndex].start + 1,
+            m.t,
+          ) *
+          (1 -
+            smooth(
+              R.SCENES[o.sceneIndex].end,
+              R.SCENES[o.sceneIndex].end + 2,
+              m.t,
+            )));
     ctx.drawImage(
       fogged(
         sprite,
-        o.z > 6000 ? 7 : o.z > 3000 ? 6 : o.z > 1800 ? 5 : 3,
+        o.family === 'cityLandmarks' && o.z < 1400
+          ? Math.floor(o.z / 450)
+          : o.z > 6000
+            ? 7
+            : o.z > 3000
+              ? 6
+              : o.z > 1800
+                ? 5
+                : 3,
         m.city > 0.5 ? 1 : 0,
       ),
       x,
@@ -534,7 +581,7 @@ async function makeRenderer(canvas) {
   }
   function ground(m) {
     const rows = m.geometry.rows,
-      forks = NAV.around(m.travel);
+      forks = NAV.around(m.travel, m.routeChoices);
     for (let y = 32; y <= FLOOR; y++) {
       const r = rows[y];
       if (!r) continue;
@@ -547,7 +594,7 @@ async function makeRenderer(canvas) {
         cross = MARK.section(
           r,
           fork,
-          fork ? NAV.branchOffset(fork, world, p) : 0,
+          fork ? NAV.branchOffset(fork, world, p, m.routeChoices) : 0,
         );
       const curb = Math.max(1, Math.round(3 * p)),
         walk = Math.max(1, Math.round(23 * p));
@@ -613,7 +660,7 @@ async function makeRenderer(canvas) {
         const neutral = cross.overlap || (fork && world - fork.world < 24);
         if (!neutral && world % 48 < 23) {
           ctx.fillStyle = mat.stripe;
-          for (const mark of road.id === 'main' ? [-1 / 3, 1 / 3] : [0])
+          for (const mark of [-1 / 3, 1 / 3])
             ctx.fillRect(
               Math.round(road.center + road.half * mark),
               y,
@@ -693,8 +740,11 @@ async function makeRenderer(canvas) {
         Math.round(sprite.height * p.scale * (o.heightScale || 1)),
       );
     const x =
-        Math.round(p.center + o.side * (p.half + o.offset * p.scale)) +
-        (o.side < 0 ? -w : 0),
+        Math.round(
+          p.center +
+            o.side *
+              (p.half + (o.offset + outsideBranch(o, m, o.side)) * p.scale),
+        ) + (o.side < 0 ? -w : 0),
       y = Math.round(p.y);
     if (x + w < 0 || x > SIZE || y - h > FLOOR) return;
     if (o.family === 'roadside' && o.category === 'building' && o.z > 390)
@@ -732,7 +782,7 @@ async function makeRenderer(canvas) {
         w = Math.max(1, Math.round(o.size * q)),
         h = Math.max(1, Math.round(((s.height * o.size) / s.width) * q));
       return {
-        x: Math.round(p.center + o.lateral * q - w / 2),
+        x: Math.round(p.center + landmarkLateral(o, m) * q - w / 2),
         y: Math.round(p.y) - h,
         w,
         h,
@@ -743,8 +793,11 @@ async function makeRenderer(canvas) {
     const w = Math.max(2, Math.round(s.width * p.scale)),
       h = Math.max(3, Math.round(s.height * p.scale * (o.heightScale || 1))),
       x =
-        Math.round(p.center + o.side * (p.half + o.offset * p.scale)) +
-        (o.side < 0 ? -w : 0);
+        Math.round(
+          p.center +
+            o.side *
+              (p.half + (o.offset + outsideBranch(o, m, o.side)) * p.scale),
+        ) + (o.side < 0 ? -w : 0);
     return { x, y: Math.round(p.y) - h, w, h };
   }
   function polygon(points, color) {
@@ -766,7 +819,9 @@ async function makeRenderer(canvas) {
         cross = MARK.section(
           raw,
           fork,
-          fork ? NAV.branchOffset(fork, raw.world, raw.scale) : 0,
+          fork
+            ? NAV.branchOffset(fork, raw.world, raw.scale, m.routeChoices)
+            : 0,
         ),
         road = cross.roads.find((r) => r.id === owner);
       if (!road) return null;
@@ -887,7 +942,8 @@ async function makeRenderer(canvas) {
   }
   const signCache = new Map();
   function signSprite(f) {
-    if (signCache.has(f.name)) return signCache.get(f.name);
+    if (signCache.has(f.name + f.highlight))
+      return signCache.get(f.name + f.highlight);
     const c = createCanvas(150, 49),
       g = c.getContext('2d');
     g.imageSmoothingEnabled = false;
@@ -899,7 +955,7 @@ async function makeRenderer(canvas) {
     g.fillStyle = PALETTE[9];
     g.fillRect(74, 16, 1, 29);
     for (const [i, entry] of [f.left, f.right].entries()) {
-      const chosen = (i === 0 ? -1 : 1) === f.choose,
+      const chosen = (i === 0 ? -1 : 1) === f.highlight,
         ox = i * 75;
       if (chosen) {
         g.fillStyle = '#447755';
@@ -926,7 +982,7 @@ async function makeRenderer(canvas) {
         g.fillRect(ox + 7, 42, 60, 1);
       }
     }
-    signCache.set(f.name, c);
+    signCache.set(f.name + f.highlight, c);
     return c;
   }
   const fixtureCache = new Map();
@@ -1304,14 +1360,16 @@ async function makeRenderer(canvas) {
     ctx.fillRect(0, 282, 320, 2);
     text(ctx, 'GYARUINTHEMIX', 8, 5, 20);
     text(ctx, 'HAPPY RETRO BOUNCE REACTOR', 8, 17, 9);
-    const name = NAV.cityAt(t, m.scene.name),
-      seconds = Math.min(SECONDS, Math.round(t)),
+    const name = activeGame?.crash?.fatal
+        ? R.SCENES[activeGame.checkpoint].name
+        : NAV.cityAt(t, m.scene.name),
+      seconds = Math.floor(activeGame?.elapsed ?? t),
       clock =
         String(Math.floor(seconds / 60)).padStart(2, '0') +
         ':' +
         String(seconds % 60).padStart(2, '0');
     text(ctx, name, 314 - name.length * 6, 5, 10);
-    text(ctx, clock, 284, 17, 21);
+    text(ctx, clock, 314 - clock.length * 6, 17, 21);
     ctx.drawImage(a.portraits[0], 6, 287, 28, 28);
     ctx.drawImage(a.portraits[1], 286, 287, 28, 28);
     ctx.strokeStyle = PALETTE[18];
@@ -1402,16 +1460,28 @@ async function makeRenderer(canvas) {
     } = {},
   ) {
     const t = Math.min(SECONDS - 0.02, Math.max(0, n / FPS)),
-      m = motion(t);
+      m = motion(t, activeGame ? NAV.routeChoicesAt(activeGame) : undefined);
     if (activeGame) {
       Object.assign(m, music(activeGame.musicTime ?? activeGame.elapsed));
-      if (!m.port) m.speed = Math.round(activeGame.speed);
+      if (m.port) {
+        m.port = PORTS.viewAt(t, activeGame);
+        m.boat = m.port.b;
+        if (activeGame.control === 'boat' || controlAt(t).phase === 'docking')
+          m.boat.speed = activeGame.speed;
+        if (activeGame.control === 'car')
+          m.speed = Math.round(activeGame.speed);
+        m.hidePortCar = Boolean(activeGame.crash);
+      } else m.speed = Math.round(activeGame.speed);
       m.player = activeGame;
       const follow = activeGame.cameraLane || 0;
       m.cameraOffset =
         Math.sign(follow) * Math.max(0, Math.abs(follow) - 1) * 72;
       PLAYER[n] = { lane: activeGame.lane, velocity: activeGame.velocity };
     }
+    m.tunnel = tunnelAt(t, m.routeChoices);
+    m.shelter = tunnelCover(t, m.routeChoices);
+    if (m.shelter)
+      m.weather = { ...m.weather, rain: m.weather.rain * (1 - m.shelter) };
     m.noIndicators = noIndicators;
     m.noOpenDoor = noOpenDoor;
     if (!m.port) m.geometry = R.geometry(m);
@@ -1425,23 +1495,36 @@ async function makeRenderer(canvas) {
     distant(m);
     if (m.port) {
       sea(m);
+      if (activeGame?.crash) {
+        const position = PORTS.project({ ...m.port.car, y: 0 }, m.port);
+        if (position)
+          accident(n, {
+            ...m,
+            ship: 0,
+            park: 0,
+            curve: 0,
+            crashPosition: position,
+          });
+      }
     } else {
       ground(m);
       const roadOcclusion = createRoadOcclusion(m);
+      const tunnelOcclusion = createTunnelOcclusion(m);
       const objects = WORLD.objects(m.travel);
       objects.push(
         ...trafficAt(t, activeGame?.traffic).map((o) => ({
           ...o,
           type: 'traffic',
         })),
-        ...NAV.objects(m.travel),
+        ...NAV.objects(m.travel, m.routeChoices),
+        ...tunnelObjects(m.travel),
       );
       if (!activeGame?.crash) objects.push({ type: 'player', z: R.PLAYER_Z });
       objects.sort((a, b) => b.z - a.z);
       if (m.ship < 0.99 && m.park < 0.99)
         for (const o of objects) {
           const outside = o.type === 'prop' || o.type === 'landmark',
-            limit = m.geometry.clipAt(o.z, outside);
+            limit = o.type === 'tunnel' ? 282 : m.geometry.clipAt(o.z, outside);
           if (limit <= 32) continue;
           const bounds = outside ? sceneryBounds(o, m) : null;
           if (
@@ -1457,6 +1540,8 @@ async function makeRenderer(canvas) {
           ctx.beginPath();
           ctx.rect(0, 32, 320, Math.min(282, limit + 1) - 32);
           ctx.clip();
+          if (o.type !== 'tunnel' && o.type !== 'player')
+            tunnelOcclusion(ctx, o.z);
           if (outside) {
             ctx.beginPath();
             ctx.rect(
@@ -1479,7 +1564,8 @@ async function makeRenderer(canvas) {
             ].includes(o.type)
           )
             roadOcclusion.clip(ctx, Math.max(8, o.z - 20));
-          if (o.type === 'player') player(n, m, freezePeople);
+          if (o.type === 'tunnel') drawTunnel(o, m);
+          else if (o.type === 'player') player(n, m, freezePeople);
           else if (o.type === 'landmark') landmark(o, m);
           else if (o.type === 'traffic') traffic(o, m);
           else if (o.type === 'rail' || o.type === 'forkRail') rail(o, m);
@@ -1523,13 +1609,27 @@ async function makeRenderer(canvas) {
     ctx.putImageData(imageData, 0, 0);
     return pixels;
   }
+  let endingBackground = null,
+    endingRun = null,
+    endingMotion = false;
   return {
     draw(game) {
       activeGame = game;
-      return frame(
-        Math.min(SECONDS * FPS - 1, Math.round(game.progress * FPS)),
-        { noSmoke: game.reducedMotion },
-      );
+      const n = Math.min(SECONDS * FPS - 1, Math.round(game.progress * FPS));
+      if (game.status !== 'finished') {
+        endingBackground = null;
+        endingRun = null;
+        return frame(n, { noSmoke: game.reducedMotion });
+      }
+      if (endingRun !== game || endingMotion !== game.reducedMotion) {
+        frame(n, { noSmoke: game.reducedMotion });
+        endingBackground = ctx.getImageData(0, 0, SIZE, SIZE);
+        endingRun = game;
+        endingMotion = game.reducedMotion;
+      }
+      ctx.putImageData(endingBackground, 0, 0);
+      drawEndingResults(ctx, game, text);
+      return ctx.getImageData(0, 0, SIZE, SIZE).data;
     },
   };
 }

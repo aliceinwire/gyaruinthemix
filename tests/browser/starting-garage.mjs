@@ -7,13 +7,13 @@ import {
   chooseStartingWeapon,
   exportNightfallSave,
   update,
-} from '../../public/game/src/simulation.js';
-import { createMetaProgress } from '../../public/game/src/garage.js';
-import { buyRunMod } from '../../public/game/src/run-build.js';
+} from '../../public/game-nightfall/src/simulation.js';
+import { createMetaProgress } from '../../public/game-nightfall/src/garage.js';
+import { buyRunMod } from '../../public/game-nightfall/src/run-build.js';
 import {
   META_KEY,
   NIGHTFALL_SAVE_KEY,
-} from '../../public/game/src/save-store.js';
+} from '../../public/game-nightfall/src/save-store.js';
 
 export async function checkStartingGarage(browser, { root, csp, checkLanguages }) {
   const context = await browser.newContext({
@@ -88,7 +88,7 @@ export async function checkStartingGarage(browser, { root, csp, checkLanguages }
     });
   };
   try {
-    await page.goto(`${origin}/game/`);
+    await page.goto(`${origin}/game-nightfall/`);
     await page.waitForFunction(
       () => globalThis.__HYPERDRIVE__?.snapshot().ready,
     );

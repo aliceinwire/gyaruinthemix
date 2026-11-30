@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   randomStartingWeapon,
   SURVIVAL_STARTERS,
-} from '../public/game/src/survival.js';
+} from '../public/game-nightfall/src/survival.js';
 import {
   createState,
   exportNightfallSave,
@@ -11,8 +11,8 @@ import {
   chooseStartingWeapon,
   beginCampaign,
   changeRouteBeforeStart,
-} from '../public/game/src/simulation.js';
-import { createMetaProgress } from '../public/game/src/garage.js';
+} from '../public/game-nightfall/src/simulation.js';
+import { createMetaProgress } from '../public/game-nightfall/src/garage.js';
 
 test('random starters cover every weapon with equal intervals, including hearts', () => {
   const choices = SURVIVAL_STARTERS.map((item) => item.id);

@@ -8,7 +8,7 @@ export default [
       '.astro/**',
       'artifacts/**',
       'public/assets/**',
-      'public/game/src/vendor/**',
+      'public/game-nightfall/src/vendor/**',
     ],
   },
   {

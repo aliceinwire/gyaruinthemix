@@ -4,7 +4,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import {
   STREET_ROLES,
   ROUTINE_HAZARDS,
-} from '../public/game/src/street-culture.js';
+} from '../public/game-nightfall/src/street-culture.js';
 
 const workplace =
   /会社|企業|会議|残業|締切|承認待ち|監査官|ノルマ|肩書き|コピペ|サラリーマン|通勤|未読メール|無限コピー機|会社の許可/;
@@ -19,7 +19,7 @@ test('street encounters use welcoming music and festival themes', () => {
   }
 });
 test('runtime story and every public catalog omit corporate satire including stale entries', async () => {
-  const base = new URL('../public/game/', import.meta.url);
+  const base = new URL('../public/game-nightfall/', import.meta.url);
   const paths = [
     'src/tour-story.js',
     'src/crew-dialogue.js',
@@ -47,7 +47,7 @@ test('runtime story and every public catalog omit corporate satire including sta
 test('new music-box artwork labels preserve the existing Japanese stereo format', async () => {
   const ja = JSON.parse(
     await readFile(
-      new URL('../public/game/locales/ja.json', import.meta.url),
+      new URL('../public/game-nightfall/locales/ja.json', import.meta.url),
       'utf8',
     ),
   );

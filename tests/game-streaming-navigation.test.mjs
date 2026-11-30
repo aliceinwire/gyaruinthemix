@@ -19,11 +19,11 @@ test('streaming rules are not discoverable from normal website navigation or sit
 
 test('game keeps the existing streaming rules page and bilingual destination', async () => {
   assert.match(
-    await read('public/game/index.html'),
+    await read('public/game-nightfall/index.html'),
     /id="streaming-guidelines" href="\/streaming-guidelines\/"/,
   );
   assert.match(
-    await read('public/game/main.js'),
+    await read('public/game-nightfall/main.js'),
     /i18n.language === 'ja' \? '\/streaming-guidelines\/' : '\/en\/streaming-guidelines\/'/,
   );
   assert.match(

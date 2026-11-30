@@ -22,10 +22,10 @@ function section(row, fork, offset) {
     const center = row.center + offset;
     roads.push({
       id: 'branch',
-      left: center - row.half * 0.68,
-      right: center + row.half * 0.68,
+      left: center - row.half,
+      right: center + row.half,
       center,
-      half: row.half * 0.68,
+      half: row.half,
     });
   }
   const union = mergeIntervals(roads),

@@ -1,160 +1,108 @@
-const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
-const smooth = (a, b, t) => {
-  const q = clamp((t - a) / (b - a));
-  return q * q * (3 - 2 * q);
-};
-// The time-compressed journey uses these connected road corridors.
-const FORKS = [
-  {
-    time: 85,
-    name: 'ATSUGI IC',
-    left: ['E85', 'ODAWARA'],
-    right: ['E1', 'NAGOYA'],
-    choose: -1,
-  },
-  {
-    time: 135,
-    name: 'MIYANOSHITA',
-    left: ['R1', 'MISHIMA'],
-    right: ['R138', 'GOTEMBA'],
-    choose: -1,
-  },
-  {
-    time: 288,
-    name: 'KOMAKI JCT',
-    left: ['E1', 'KYOTO'],
-    right: ['E19', 'NAGANO'],
-    choose: -1,
-  },
-  {
-    time: 348,
-    name: 'SUITA JCT',
-    left: ['E26', 'WAKAYAMA'],
-    right: ['E2A', 'KOBE'],
-    choose: 1,
-  },
-  {
-    time: 389,
-    name: 'KOBE JCT',
-    left: ['E2', 'HIMEJI'],
-    right: ['E2A', 'TSUYAMA'],
-    choose: -1,
-  },
-  {
-    time: 448,
-    name: 'OKAYAMA JCT',
-    left: ['E2', 'HIROSHIMA'],
-    right: ['E73', 'YONAGO'],
-    choose: -1,
-  },
-  {
-    time: 512,
-    name: 'SHIMONOSEKI IC',
-    left: ['R2', 'CITY'],
-    right: ['E2A', 'KITAKYUSHU'],
-    choose: 1,
-  },
-  {
-    time: 562,
-    name: 'KITAKYUSHU JCT',
-    left: ['E10', 'OITA'],
-    right: ['E3', 'FUKUOKA'],
-    choose: 1,
-  },
-  {
-    time: 593,
-    name: 'TOSU JCT',
-    left: ['E3', 'KUMAMOTO'],
-    right: ['E34', 'NAGASAKI'],
-    choose: -1,
-  },
-  {
-    time: 624,
-    name: 'KUMAMOTO IC',
-    left: ['R57', 'ASO'],
-    right: ['E3', 'KAGOSHIMA'],
-    choose: 1,
-  },
+import { SCENES, sceneAt, cityNamed } from './itinerary.js';
+
+const corridors = [
+  ['KAWASAKI', 'KAWASAKI', ['R1', 'TOWN'], ['K1', 'BYPASS']],
+  ['ATSUGI', 'ATSUGI IC', ['R271', 'ODAWARA'], ['E85', 'ODAWARA']],
+  ['HAKONE', 'HAKONE', ['P732', 'OLD ROAD'], ['R1', 'BYPASS']],
+  ['NUMAZU', 'NUMAZU IC', ['R1', 'COAST'], ['E1', 'EXPRESS']],
+  ['NAGOYA', 'NAGOYA JCT', ['E1A', 'SHINMEI'], ['E1', 'MEISHIN']],
+  ['KYOTO', 'KYOTO', ['R1', 'RIVERSIDE'], ['E1', 'EXPRESS']],
+  ['KOBE', 'KOBE JCT', ['R2', 'COAST'], ['E2', 'SANYO']],
+  ['HIROSHIMA', 'HIROSHIMA', ['R2', 'SEASIDE'], ['E2', 'EXPRESS']],
+  ['YAMAGUCHI', 'YAMAGUCHI', ['R2', 'COAST'], ['E2A', 'EXPRESS']],
+  ['FUKUOKA', 'FUKUOKA IC', ['R3', 'TOWN'], ['E3', 'KYUSHU']],
+  ['KUMAMOTO', 'KUMAMOTO', ['R3', 'SCENIC'], ['E3', 'EXPRESS']],
 ];
-const SIGNALS = [
-  12, 24, 40, 54, 100, 116, 159, 171, 252, 328, 402, 416, 577, 637, 678, 697,
-].map((time, i) => ({ time, id: i }));
-const ROAD_ROUTES = [
-  ['LOCAL', 'SHINJUKU'],
-  ['R246', 'YOKOHAMA'],
-  ['E1', 'ODAWARA'],
-  ['R1', 'HAKONE'],
-  ['R1', 'MISHIMA'],
-  ['R1', 'SHIZUOKA'],
-  ['E1', 'HAMAMATSU'],
-  ['E1', 'TOYOHASHI'],
-  ['R1', 'NAGOYA'],
-  ['E1', 'KYOTO'],
-  ['R1', 'OSAKA'],
-  ['E2A', 'KOBE'],
-  ['E2', 'HIMEJI'],
-  ['R2', 'OKAYAMA'],
-  ['E2', 'HIROSHIMA'],
-  ['E2', 'IWAKUNI'],
-  ['E2', 'SHIMONOSEKI'],
-  ['E2A', 'KITAKYUSHU'],
-  ['E3', 'FUKUOKA'],
-  ['R3', 'KUMAMOTO'],
-  ['E3', 'KAGOSHIMA'],
-  ['LOCAL', 'PORT'],
-  ['R58', 'PORT'],
-  ['P79', 'WEST COAST'],
-];
+const FORKS = corridors.map(([city, name, left, right]) => {
+  const stage = cityNamed(city);
+  return {
+    id: city.toLowerCase(),
+    city,
+    name,
+    left,
+    right,
+    choose: -1,
+    time: stage.start + 6,
+    endTime: Math.min(stage.end - 1, stage.start + 15),
+    world: 0,
+    endWorld: 0,
+  };
+});
+const SIGNALS = SCENES.filter(
+  (s) => ['local', 'city', 'traditional'].includes(s.type) && s.start < 630,
+).map((s, id) => ({ time: s.start + 3.5, id, world: 0 }));
+const ROAD_ROUTES = SCENES.map((s, i) => [
+  s.road,
+  SCENES[i + 1]?.name || 'WEST COAST',
+]);
 let ready = false;
 function configure(distanceAt, playerZ) {
   if (ready) return;
   for (const f of FORKS) {
     f.world = distanceAt(f.time) + playerZ;
-    f.selected = f.choose < 0 ? f.left : f.right;
+    f.endWorld = distanceAt(f.endTime) + playerZ;
+    f.selected = f.left;
   }
   for (const s of SIGNALS) s.world = distanceAt(s.time) + playerZ;
   ready = true;
 }
-function upcoming(t) {
-  return FORKS.find((f) => t >= f.time - 7 && t < f.time + 1.5) || null;
+export function selectedSide(f, choices) {
+  return choices?.[f.id] === 1 ? 1 : choices?.[f.id] === -1 ? -1 : f.choose;
 }
-function around(travel) {
+function resolved(f, choices) {
+  const choose = selectedSide(f, choices);
+  return {
+    ...f,
+    choose,
+    selected: choose < 0 ? f.left : f.right,
+    highlight: choices?.[f.id] ? choose : 0,
+  };
+}
+function upcoming(t, choices) {
+  const f = FORKS.find((f) => t >= f.time - 6 && t < f.time + 2.5);
+  return f ? resolved(f, choices) : null;
+}
+function around(travel, choices) {
   return FORKS.filter(
-    (f) => f.world > travel - 8000 && f.world < travel + 8000,
-  );
+    (f) => f.endWorld > travel - 100 && f.world < travel + 8000,
+  ).map((f) => resolved(f, choices));
 }
 function forkAt(world, nearby) {
   return (
-    (nearby || FORKS).find((f) => world >= f.world && world < f.world + 8000) ||
+    (nearby || FORKS).find((f) => world >= f.world && world < f.endWorld) ||
     null
   );
 }
-function branchOffset(f, world, scale) {
-  const d = world - f.world,
-    q = Math.max(0, d - 1600);
-  return -f.choose * (d * 3.4 + (q * q) / 350) * scale;
+export function separation(f, world) {
+  const u = (world - f.world) / (f.endWorld - f.world);
+  return u <= 0 || u >= 1 ? 0 : 850 * Math.sin(Math.PI * u) ** 2;
 }
-function routeAtTime(t) {
-  if (t >= 85 && t < 90) return ['E85', 'ODAWARA'];
-  if (t >= 593 && t < 600) return ['E3', 'KUMAMOTO'];
-  return ROAD_ROUTES[Math.max(0, Math.min(23, Math.floor(t / 30)))];
+function branchOffset(f, world, scale, choices) {
+  return -selectedSide(f, choices) * 2 * separation(f, world) * scale;
 }
-function onBranchSide(world, side) {
-  return FORKS.some(
-    (f) => world > f.world - 30 && world < f.world + 1400 && side === -f.choose,
-  );
+function routeAtTime(t, choices) {
+  const f = FORKS.find((f) => t >= f.time && t < f.endTime);
+  if (f) return selectedSide(f, choices) < 0 ? f.left : f.right;
+  return ROAD_ROUTES[sceneAt(t).index];
 }
-function turnOffset(travel, z) {
-  let x = 0;
-  for (const f of around(travel)) {
-    const d = f.world - travel;
-    x +=
-      f.choose *
-      85 *
-      (smooth(-1050, 520, z - d) - smooth(-1050, 520, 23.75 - d)) *
-      Math.pow(clamp(1 - 22 / z), 1.2);
+function onBranchSide(world) {
+  return FORKS.some((f) => world > f.world - 60 && world < f.endWorld + 60);
+}
+function turnOffset(travel, z, choices) {
+  const anchor = travel + 23.75;
+  let offset = 0;
+  for (const f of FORKS) {
+    if (f.world > travel + 8000 || f.endWorld < travel - 100) continue;
+    const heading = (separation(f, anchor + 1) - separation(f, anchor - 1)) / 2;
+    offset +=
+      (selectedSide(f, choices) *
+        (separation(f, travel + z) -
+          separation(f, anchor) -
+          heading * (z - 23.75)) *
+        22) /
+      z;
   }
-  return x;
+  return 95 * Math.tanh(offset / 95);
 }
 function signalColor(s, t) {
   const dt = t - s.time;
@@ -168,45 +116,85 @@ function signalColor(s, t) {
           ? 'amber'
           : 'red';
 }
-function cityAt(t, fallback) {
-  for (const [a, b, name] of [
-    [80, 90, 'ATSUGI'],
-    [280, 294, 'KOMAKI'],
-    [340, 354, 'SUITA'],
-    [586, 600, 'TOSU'],
-  ])
-    if (t >= a && t < b) return name;
-  return fallback;
-}
-function objects(travel) {
+const cityAt = (_t, fallback) => fallback;
+function objects(travel, choices) {
   const out = [];
-  for (const f of FORKS) {
+  for (const raw of FORKS) {
+    const f = resolved(raw, choices);
     for (const lead of [800, 235]) {
       const z = f.world - lead - travel;
       if (z > 3 && z < 1400)
         out.push({ type: 'sign', world: f.world - lead, z, f, lead });
     }
-    const a = Math.max(0, Math.ceil((travel + 10 - f.world) / 39)),
-      b = Math.min(205, Math.floor((travel + 1500 - f.world) / 39));
-    for (let k = a; k <= b; k++) {
-      const world = f.world + k * 39;
-      if (world >= f.world && world < f.world + 8000)
-        out.push({ type: 'forkRail', z: world - travel, f, world });
-    }
+    const a = Math.max(0, Math.ceil((travel + 10 - f.world) / 39));
+    for (
+      let world = f.world + a * 39;
+      world < Math.min(f.endWorld, travel + 1500);
+      world += 39
+    )
+      out.push({ type: 'forkRail', z: world - travel, f, world });
   }
   for (const s of SIGNALS) {
     const z = s.world - travel;
     if (z > 3 && z < 900) out.push({ type: 'signal', world: s.world, z, s });
   }
-  for (let k = Math.ceil(travel / 1250); k * 1250 < travel + 1200; k++) {
-    const z = k * 1250 - travel;
-    if (z > 3) out.push({ type: 'routeSign', world: k * 1250, z });
-  }
-  for (let k = Math.ceil(travel / 1900); k * 1900 < travel + 900; k++) {
-    const z = k * 1900 - travel;
-    if (z > 3) out.push({ type: 'curveSign', world: k * 1900, z });
-  }
+  for (const [step, far, type] of [
+    [1250, 1200, 'routeSign'],
+    [1900, 900, 'curveSign'],
+  ])
+    for (let k = Math.ceil(travel / step); k * step < travel + far; k++) {
+      const z = k * step - travel;
+      if (z > 3) out.push({ type, world: k * step, z });
+    }
   return out;
+}
+export function routeChoicesAt(run) {
+  return run.routePreview
+    ? { ...run.routeChoices, [run.routePreview.id]: run.routePreview.side }
+    : run.routeChoices;
+}
+export function updateRouteChoice(run, previous, steer) {
+  const f = FORKS.find(
+    (f) =>
+      previous < f.time &&
+      run.progress >= f.time - 6 &&
+      !run.routeChoices[f.id],
+  );
+  if (!f) {
+    run.routePreview = null;
+    return;
+  }
+  const side =
+    Math.abs(steer) > 0.15
+      ? Math.sign(steer)
+      : Math.abs(run.lane) > 0.24
+        ? Math.sign(run.lane)
+        : run.routePreview?.id === f.id
+          ? run.routePreview.side
+          : 0;
+  run.routePreview = side ? { id: f.id, side } : null;
+  if (run.progress >= f.time) {
+    run.routeChoices[f.id] = side || f.choose;
+    run.routePreview = null;
+    run.routeEvent = {
+      id: f.id,
+      side: run.routeChoices[f.id],
+      at: run.elapsed,
+    };
+  }
+}
+export function routePace(t, choices) {
+  const f = FORKS.find((f) => t >= f.time && t < f.endTime);
+  if (!f || !choices?.[f.id]) return 1;
+  const code = routeAtTime(t, choices)[0];
+  return code.startsWith('E') || code === 'K1' ? 1.08 : 0.96;
+}
+export function savedChoices(choices, before) {
+  return Object.fromEntries(
+    FORKS.filter(
+      (f) => f.time < before && [-1, 1].includes(choices?.[f.id]),
+    ).map((f) => [f.id, choices[f.id]]),
+  );
 }
 export {
   FORKS,

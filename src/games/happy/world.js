@@ -1,3 +1,5 @@
+import { landmarksFor } from './landmarks.js';
+import { TUNNELS } from './tunnels.js';
 import * as dep0 from './route.js';
 const R = dep0;
 function random(seed) {
@@ -21,6 +23,26 @@ function add(o) {
 function choice(a) {
   return a[Math.floor(rand() * a.length)];
 }
+const heritageZones = R.SCENES.flatMap((scene) =>
+  landmarksFor(scene.name).map((site) => {
+    const end = Math.min(scene.end, scene.start < 630 ? 630 : scene.end);
+    return {
+      world:
+        R.distanceAt(
+          scene.start + (end - scene.start) * (site.order ? 0.76 : 0.38),
+        ) + R.PLAYER_Z,
+      side: scene.shore && site.kind !== 'volcano' ? 1 : site.order ? 1 : -1,
+      radius: Math.max(260, site.width * 0.7 + 180),
+    };
+  }),
+);
+function heritagePlaza(world, side) {
+  return heritageZones.some(
+    (zone) => zone.side === side && Math.abs(zone.world - world) < zone.radius,
+  );
+}
+const inTunnel = (world) =>
+  TUNNELS.some((tunnel) => world >= tunnel.start && world <= tunnel.end);
 const end = R.distanceAt(718) + 7000;
 for (let world = 40; world < end; world += 31)
   for (const side of [-1, 1]) {
@@ -30,8 +52,9 @@ for (let world = 40; world < end; world += 31)
       type = scene.name === 'KAGOSHIMA' ? 'country' : scene.type;
     if (
       R.bridgeAt(pos) ||
+      inTunnel(pos) ||
       (side < 0 && p.shore > 0.5) ||
-      R.NAV.onBranchSide(pos, side)
+      heritagePlaza(pos, side)
     )
       continue;
     let family,
@@ -85,8 +108,9 @@ for (let world = 20; world < end; world += 69)
       p = R.profileAt(pos);
     if (
       R.bridgeAt(pos) ||
+      inTunnel(pos) ||
       (side < 0 && p.shore > 0.5) ||
-      R.NAV.onBranchSide(pos, side)
+      heritagePlaza(pos, side)
     )
       continue;
     if (p.urban > 0.45)
@@ -121,7 +145,7 @@ for (let world = 25; world < end; world += 63)
       if (
         (bridge && bridge.kind !== 'flyover') ||
         (side < 0 && p.shore > 0.5) ||
-        R.NAV.onBranchSide(pos, side)
+        heritagePlaza(pos, side)
       )
         continue;
       const scene = rand() < p.mix ? p.to : p.from,
@@ -157,48 +181,25 @@ for (let world = 25; world < end; world += 63)
       });
     }
 for (const scene of R.SCENES) {
-  let family = 'regionalLandmarks',
-    kind = null,
-    size = 2200;
-  if (scene.index === 0) {
-    family = 'landmarks';
-    kind = 0;
-    size = 1800;
-  }
-  if (scene.index === 1) {
-    family = 'landmarks';
-    kind = 1;
-    size = 2800;
-  }
-  if (scene.name === 'MISHIMA') {
-    kind = 0;
-    size = 6500;
-  }
-  if (scene.name === 'KYOTO') {
-    kind = 3;
-    size = 1700;
-  }
-  if (scene.name === 'KOBE') {
-    kind = 1;
-    size = 1500;
-  }
-  if (['HIMEJI', 'HIROSHIMA', 'KUMAMOTO'].includes(scene.name)) {
-    kind = 2;
-    size = 2400;
-  }
-  if (kind !== null)
+  const roadEnd = Math.min(scene.end, scene.start < 630 ? 630 : scene.end);
+  for (const site of landmarksFor(scene.name)) {
+    const time =
+      scene.start + (roadEnd - scene.start) * (site.order ? 0.76 : 0.38);
+    const side =
+      scene.shore && site.kind !== 'volcano' ? 1 : site.order ? 1 : -1;
     add({
-      world: R.distanceAt(scene.start + 18) + 2700,
-      lateral:
-        (scene.shore || scene.index % 2 ? 1 : -1) * (6100 + rand() * 1300),
-      family,
-      kind,
-      size,
+      world: R.distanceAt(time) + R.PLAYER_Z,
+      lateral: side * (scene.width + site.width / 2 + 180 + site.order * 130),
+      family: 'cityLandmarks',
+      kind: site.index,
+      size: site.width,
       type: 'landmark',
+      sceneIndex: scene.index,
+      far: site.tall ? 8500 : site.kind === 'dog' ? 650 : 1800,
     });
+  }
   if (scene.bridge) {
-    const start = R.distanceAt(scene.start + 4),
-      stop = R.distanceAt(scene.name === 'YOKOHAMA' ? 78 : scene.end - 3);
+    const { start, end: stop } = R.bridgeRange(scene);
     for (let world = start + 12; world < stop; world += 31)
       add({ world, start, stop, kind: scene.bridge, type: 'rail' });
     if (scene.bridge === 'suspension')
@@ -230,7 +231,7 @@ function objects(travel) {
       const z = o.world - travel,
         max =
           o.type === 'landmark'
-            ? 9000
+            ? o.far || 9000
             : o.type === 'rail' || o.type === 'tower'
               ? 1900
               : o.category === 'background'

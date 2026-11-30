@@ -9,7 +9,7 @@ import {
   equipStartingCar,
   buyStartingUpgrade,
   customizeStartingCar,
-} from '../public/game/src/garage.js';
+} from '../public/game-nightfall/src/garage.js';
 import {
   createState,
   update,
@@ -21,20 +21,20 @@ import {
   exportCampaignSave,
   restoreCampaignSave,
   retryRoute,
-} from '../public/game/src/simulation.js';
+} from '../public/game-nightfall/src/simulation.js';
 import {
   buyRunMod,
   removeStartingRunMod,
   getBuildModifiers,
-} from '../public/game/src/run-build.js';
+} from '../public/game-nightfall/src/run-build.js';
 import {
   survivalOffers,
   chooseSurvivalUpgrade,
   SURVIVAL_UPGRADES,
   SURVIVAL_MAX_LEVEL,
   survivalXpCost,
-} from '../public/game/src/survival.js';
-import { createSaveStore } from '../public/game/src/save-store.js';
+} from '../public/game-nightfall/src/survival.js';
+import { createSaveStore } from '../public/game-nightfall/src/save-store.js';
 
 const fresh = () =>
   createState({ mode: 'survival', survivalDay: '2026-11-15' });

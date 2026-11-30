@@ -15,7 +15,7 @@ COPY src ./src
 COPY config ./config
 COPY assets/originals ./assets/originals
 COPY public/favicon.svg public/leopard.svg ./public/
-COPY public/game-happy ./public/game-happy
+COPY public/game ./public/game
 COPY public/podcast/photos ./public/podcast/photos
 COPY --from=site-images /build/public/assets ./public/assets
 COPY scripts/images.mjs scripts/check-site-build.mjs scripts/release-version.mjs ./scripts/
@@ -33,20 +33,20 @@ COPY scripts/podcast-index.mjs scripts/podcast-media.mjs scripts/build-podcast-i
 RUN node scripts/build-podcast-index.mjs /build/podcast/index.mjs
 
 FROM dependencies AS game-images
-COPY public/game/assets ./public/game/assets
-COPY public/game/src/club-art.js ./public/game/src/club-art.js
+COPY public/game-nightfall/assets ./public/game-nightfall/assets
+COPY public/game-nightfall/src/club-art.js ./public/game-nightfall/src/club-art.js
 COPY scripts/optimize-game-images.mjs scripts/build-cache.mjs ./scripts/
 RUN node scripts/optimize-game-images.mjs --artwork-only
 
 FROM dependencies AS game-build
-COPY public/game ./public/game
+COPY public/game-nightfall ./public/game-nightfall
 COPY src/data/release.mjs ./src/data/release.mjs
 COPY scripts/build-game.mjs scripts/release-version.mjs scripts/optimize-game-images.mjs scripts/build-cache.mjs ./scripts/
 COPY --from=game-images /build/generated-game ./generated-game
 RUN node scripts/build-game.mjs --artwork generated-game
 
 FROM site-build AS build
-COPY --from=game-build /build/dist/game ./dist/game
+COPY --from=game-build /build/dist/game-nightfall ./dist/game-nightfall
 RUN node scripts/check-site-build.mjs
 
 FROM nginx:1.30.5-alpine3.24-slim AS production

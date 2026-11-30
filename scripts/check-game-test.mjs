@@ -29,20 +29,25 @@ export async function checkGameTest(origin) {
       signal: AbortSignal.timeout(15000),
     });
   for (const [from, to] of [
+    ['/game-nightfall', '/game-nightfall/'],
+    ['/game-nightfall?lang=en', '/game-nightfall/?lang=en'],
     ['/game', '/game/'],
     ['/game?lang=en', '/game/?lang=en'],
-    ['/game-test', '/game/'],
-    ['/game-test?lang=en', '/game/?lang=en'],
-    ['/game-test/', '/game/'],
-    ['/game-test/?lang=en', '/game/?lang=en'],
-    ['/game-test/index.html?lang=it', '/game/index.html?lang=it'],
+    ['/game-happy', '/game/'],
+    ['/game-happy/?lang=it', '/game/?lang=it'],
+    ['/game-happy/art/sprites.png', '/game/art/sprites.png'],
+    ['/game-test', '/game-nightfall/'],
+    ['/game-test?lang=en', '/game-nightfall/?lang=en'],
+    ['/game-test/', '/game-nightfall/'],
+    ['/game-test/?lang=en', '/game-nightfall/?lang=en'],
+    ['/game-test/index.html?lang=it', '/game-nightfall/index.html?lang=it'],
     [
       '/game-test/src/stream-audio.js?v=1%202',
-      '/game/src/stream-audio.js?v=1%202',
+      '/game-nightfall/src/stream-audio.js?v=1%202',
     ],
     [
       '/game-test/assets/brand/gyaruinthemix-logo.png',
-      '/game/assets/brand/gyaruinthemix-logo.png',
+      '/game-nightfall/assets/brand/gyaruinthemix-logo.png',
     ],
   ]) {
     const redirect = await get(from);
@@ -50,7 +55,7 @@ export async function checkGameTest(origin) {
     assert.equal(redirect.headers.get('location'), to, from);
     assert.equal((await get(to)).status, 200, to);
   }
-  const page = await get('/game/');
+  const page = await get('/game-nightfall/');
   assert.equal(page.status, 200);
   assert.equal(
     page.headers.get('x-robots-tag'),
@@ -73,49 +78,55 @@ export async function checkGameTest(origin) {
     /name="robots" content="noindex, nofollow, noarchive"/,
   );
   for (const path of [
-    '/game/main.js',
-    '/game/style.css',
-    '/game/frame.css',
-    '/game/car-stereo.css',
-    '/game/src/audio.js',
-    '/game/src/game-audio-config.js',
-    '/game/src/car-stereo.js',
-    '/game/src/stream-audio.js',
-    '/game/src/journey.js',
-    '/game/src/frame.js',
-    '/game/src/pace.js',
-    '/game/src/street-culture.js',
-    '/game/src/street-culture-art.js',
-    '/game/src/encounter-director.js',
-    '/game/src/run-build.js',
-    '/game/src/tour-rpg.js',
-    '/game/src/tour-story.js',
-    '/game/src/tour-director.js',
-    '/game/src/tour-settings.js',
-    '/game/src/performance.js',
-    '/game/src/road-feedback.js',
-    '/game/src/road-surface.js',
-    '/game/src/umbrella-art.js',
-    '/game/assets/brand/gyaruinthemix-logo.png',
-    '/game/build-info.json',
+    '/game-nightfall/main.js',
+    '/game-nightfall/style.css',
+    '/game-nightfall/frame.css',
+    '/game-nightfall/car-stereo.css',
+    '/game-nightfall/src/audio.js',
+    '/game-nightfall/src/game-audio-config.js',
+    '/game-nightfall/src/car-stereo.js',
+    '/game-nightfall/src/stream-audio.js',
+    '/game-nightfall/src/journey.js',
+    '/game-nightfall/src/frame.js',
+    '/game-nightfall/src/pace.js',
+    '/game-nightfall/src/street-culture.js',
+    '/game-nightfall/src/street-culture-art.js',
+    '/game-nightfall/src/encounter-director.js',
+    '/game-nightfall/src/run-build.js',
+    '/game-nightfall/src/tour-rpg.js',
+    '/game-nightfall/src/tour-story.js',
+    '/game-nightfall/src/tour-director.js',
+    '/game-nightfall/src/tour-settings.js',
+    '/game-nightfall/src/performance.js',
+    '/game-nightfall/src/road-feedback.js',
+    '/game-nightfall/src/road-surface.js',
+    '/game-nightfall/src/umbrella-art.js',
+    '/game-nightfall/assets/brand/gyaruinthemix-logo.png',
+    '/game-nightfall/build-info.json',
   ]) {
     const resource = await get(path);
     assert.equal(resource.status, 200, path);
     assert.equal(resource.headers.get('x-content-type-options'), 'nosniff');
   }
-  await checkServedHlsModule(await get('/game/src/vendor/hls.light.min.mjs'));
+  await checkServedHlsModule(
+    await get('/game-nightfall/src/vendor/hls.light.min.mjs'),
+  );
   const main = await get('/');
   assert.doesNotMatch(
     main.headers.get('content-security-policy'),
     /soundcloud|media-src|blob:/,
   );
-  assert.doesNotMatch(await main.text(), /\/game(?:\/|["\s<>])/);
+  assert.doesNotMatch(await main.text(), /\/game(?:-nightfall)?(?:\/|["\s<>])/);
   assert.doesNotMatch(
     await (await get('/sitemap.xml')).text(),
-    /\/game(?:\/|["\s<>])/,
+    /\/game(?:-happy|-nightfall)?(?:\/|["\s<>])/,
   );
   assert.match(await (await get('/robots.txt')).text(), /Disallow: \/game\//);
-  assert.equal((await get('/game/not-a-real-asset.png')).status, 404);
+  assert.match(
+    await (await get('/robots.txt')).text(),
+    /Disallow: \/game-nightfall\//,
+  );
+  assert.equal((await get('/game-nightfall/not-a-real-asset.png')).status, 404);
   console.log(
     'PASS unlisted game route, subpath assets, scoped CSP and existing home isolation',
   );

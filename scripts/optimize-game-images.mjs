@@ -2,10 +2,12 @@ import sharp from 'sharp';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { CLUB_ART } from '../public/game/src/club-art.js';
+import { CLUB_ART } from '../public/game-nightfall/src/club-art.js';
 import { cachedImage } from './build-cache.mjs';
 
-const sourceRoot = fileURLToPath(new URL('../public/game/', import.meta.url));
+const sourceRoot = fileURLToPath(
+  new URL('../public/game-nightfall/', import.meta.url),
+);
 const replacements = [
   ['src/club-art.js', '../assets/clubs/${venue.id}.png'],
   [
@@ -27,7 +29,7 @@ const images = [
 // Optimize the production copy. Keep the original PNGs available for editing
 // and local development, and keep sprite dimensions and alpha unchanged.
 export async function optimizeGameImages(
-  outputRoot = resolve('dist/game'),
+  outputRoot = resolve('dist/game-nightfall'),
   { artwork, artworkOnly = false } = {},
 ) {
   const modules = await Promise.all(

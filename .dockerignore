@@ -28,8 +28,8 @@
 !deploy/nginx-payment-links.conf
 !deploy/security-headers.conf
 !deploy/api-healthcheck.mjs
+!public/game-nightfall/**
 !public/game/**
-!public/game-happy/**
 !deploy/game-security-headers.conf
 !deploy/game-audio.conf
 !deploy/game-audio-proxy.conf
@@ -40,4 +40,4 @@
 !game-audio/scripts/package-library.mjs
 
 assets/music/**
-public/game/assets/music/**
+public/game-nightfall/assets/music/**

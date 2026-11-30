@@ -71,7 +71,7 @@ test('each HTTP phase has a fresh process across restart, audio stop and recover
   );
   const tracks = await loadCatalog(output);
   const moduleSource = await readFile(
-    join(root, 'public/game/src/vendor/hls.light.min.mjs'),
+    join(root, 'public/game-nightfall/src/vendor/hls.light.min.mjs'),
     'utf8',
   );
   const csp = (
@@ -117,15 +117,26 @@ test('each HTTP phase has a fresh process across restart, audio stop and recover
         await handler(request, response);
       } else if (path.includes('/assets/music/')) {
         response.writeHead(path.includes('/.hls/') ? 403 : 404).end();
-      } else if (path === '/game' || path === '/game-test') {
+      } else if (path === '/game-nightfall' || path === '/game-test') {
+        response
+          .writeHead(308, { Location: '/game-nightfall/' + url.search })
+          .end();
+      } else if (path === '/game' || path === '/game-happy') {
         response.writeHead(308, { Location: '/game/' + url.search }).end();
+      } else if (path.startsWith('/game-happy/')) {
+        response
+          .writeHead(308, {
+            Location: path.replace('/game-happy/', '/game/') + url.search,
+          })
+          .end();
       } else if (path.startsWith('/game-test/')) {
         response
           .writeHead(308, {
-            Location: path.replace('/game-test/', '/game/') + url.search,
+            Location:
+              path.replace('/game-test/', '/game-nightfall/') + url.search,
           })
           .end();
-      } else if (path === '/game/') {
+      } else if (path === '/game-nightfall/') {
         response.setHeader('Content-Security-Policy', csp);
         response.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
         response.end(
@@ -134,10 +145,12 @@ test('each HTTP phase has a fresh process across restart, audio stop and recover
       } else if (path.endsWith('/hls.light.min.mjs')) {
         response.setHeader('Content-Type', 'application/javascript');
         response.end(moduleSource);
-      } else if (path === '/game/not-a-real-asset.png') {
+      } else if (path === '/game-nightfall/not-a-real-asset.png') {
         response.writeHead(404).end();
       } else if (path === '/robots.txt') {
-        response.end('Disallow: /game/\nDisallow: /game-test/');
+        response.end(
+          'Disallow: /game/\nDisallow: /game-nightfall/\nDisallow: /game-test/',
+        );
       } else {
         response.setHeader('Content-Security-Policy', "default-src 'self'");
         response.end('fixture');

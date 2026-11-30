@@ -22,15 +22,21 @@ function project(v, m) {
     scale,
   };
 }
-function fixture(world, kind = 'route') {
-  const key = kind + ':' + world;
+function fixture(world, kind = 'route', choices) {
+  const forkChoice = R.NAV.forkAt(world);
+  const key =
+    kind +
+    ':' +
+    world +
+    ':' +
+    (forkChoice ? R.NAV.selectedSide(forkChoice, choices) : 0);
   if (fixtures.has(key)) return fixtures.get(key);
   const profile = R.profileAt(world),
     fork = R.NAV.forkAt(world),
     cross = M.section(
       { center: 0, half: profile.width },
       fork,
-      fork ? R.NAV.branchOffset(fork, world, 1) : 0,
+      fork ? R.NAV.branchOffset(fork, world, 1, choices) : 0,
     ),
     { width, height, lift } = DIMENSIONS[kind];
   let side = kind === 'curve' ? 1 : -1;
@@ -63,13 +69,13 @@ function fixture(world, kind = 'route') {
       P.corners(centre, FORWARD, width, height).map(Object.freeze),
     ),
     sceneType: profile.scene.type,
-    route: Object.freeze(R.NAV.routeAtTime(world / R.RATE).slice()),
+    route: Object.freeze(R.NAV.routeAtTime(world / R.RATE, choices).slice()),
   });
   fixtures.set(key, value);
   return value;
 }
 function mountAt(world, m, kind = 'route') {
-  const fixed = fixture(world, kind),
+  const fixed = fixture(world, kind, m.routeChoices),
     z = world - m.travel,
     road = R.point(z, m),
     x = (road.center - 160) / road.scale;

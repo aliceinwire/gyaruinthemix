@@ -7,7 +7,7 @@ const mode = process.env.CHECKOUT_MODE || 'payment_links';
 if (!['payment_links', 'api'].includes(mode))
   throw new Error('Invalid checkout mode');
 const publicFiles = (await readdir('public'))
-  .filter((name) => !['game', 'assets'].includes(name))
+  .filter((name) => !['game-nightfall', 'assets'].includes(name))
   .map((name) => `public/${name}`);
 const key = await fingerprint(
   [
