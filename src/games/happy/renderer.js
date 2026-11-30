@@ -1525,7 +1525,6 @@ async function makeRenderer(canvas) {
     }
     rain(m);
     ctx.restore();
-    if (activeGame) drawEndingResults(ctx, activeGame, text);
     interfaceLayer(t, m);
     const raw = ctx.getImageData(0, 0, SIZE, SIZE).data;
     for (let i = 0, j = 0; i < raw.length; i += 4, j++) {
@@ -1547,13 +1546,27 @@ async function makeRenderer(canvas) {
     ctx.putImageData(imageData, 0, 0);
     return pixels;
   }
+  let endingBackground = null,
+    endingRun = null,
+    endingMotion = false;
   return {
     draw(game) {
       activeGame = game;
-      return frame(
-        Math.min(SECONDS * FPS - 1, Math.round(game.progress * FPS)),
-        { noSmoke: game.reducedMotion },
-      );
+      const n = Math.min(SECONDS * FPS - 1, Math.round(game.progress * FPS));
+      if (game.status !== 'finished') {
+        endingBackground = null;
+        endingRun = null;
+        return frame(n, { noSmoke: game.reducedMotion });
+      }
+      if (endingRun !== game || endingMotion !== game.reducedMotion) {
+        frame(n, { noSmoke: game.reducedMotion });
+        endingBackground = ctx.getImageData(0, 0, SIZE, SIZE);
+        endingRun = game;
+        endingMotion = game.reducedMotion;
+      }
+      ctx.putImageData(endingBackground, 0, 0);
+      drawEndingResults(ctx, game, text);
+      return ctx.getImageData(0, 0, SIZE, SIZE).data;
     },
   };
 }

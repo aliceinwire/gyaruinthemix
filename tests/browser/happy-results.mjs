@@ -152,6 +152,15 @@ export async function checkHappyResults(context, page, { output }) {
   assert.equal(await phase(), 'scene');
   assert.equal(await page.locator('#ending-actions').isVisible(), true);
   assert.equal(await page.locator('#drive-controls').isVisible(), false);
+  const posePixels = () =>
+    page
+      .locator('#happy-road')
+      .evaluate((canvas) =>
+        Array.from(
+          canvas.getContext('2d').getImageData(0, 240, 320, 42).data,
+        ).join(','),
+      );
+  const pose = await posePixels();
   const score = await page.locator('#score').innerText();
   await page.clock.runFor(2400);
   assert.equal(
@@ -172,6 +181,11 @@ export async function checkHappyResults(context, page, { output }) {
   );
   await page.clock.runFor(700);
   assert.equal(await phase(), 'total');
+  assert.equal(
+    await posePixels(),
+    pose,
+    'The beach pose stays intact behind the results',
+  );
   assert.equal(
     await page.locator('#score').innerText(),
     score,
@@ -208,6 +222,12 @@ export async function checkHappyResults(context, page, { output }) {
   await page.clock.runFor(10000);
   assert.equal(await phase(), 'sunset');
   assert.equal(await page.locator('#overlay').isVisible(), false);
+  await page.locator('#ending-restart').click();
+  await page.clock.runFor(200);
+  assert.equal(await page.locator('#city').innerText(), 'NAKANO');
+  assert.ok((await progress()) < 1);
+  assert.equal(await page.locator('#ending-actions').isVisible(), false);
+  assert.equal(await page.locator('#drive-controls').isVisible(), true);
   console.log(
     'PASS Happy city checkpoints, playable boats, automatic transfers and beach results',
   );
