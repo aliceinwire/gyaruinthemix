@@ -1,5 +1,6 @@
 import atlas from './sprites.json' with { type: 'json' };
 import { createCanvas } from './canvas.js';
+import { LANDMARK_SHEETS } from './landmark-art.js';
 
 let pending;
 export function assets() {
@@ -12,9 +13,9 @@ export function assets() {
     });
   pending ??= Promise.all([
     load('/game/art/sprites.png'),
-    load('/game/art/landmarks.png'),
+    ...LANDMARK_SHEETS.map((sheet) => load(sheet.src)),
   ])
-    .then(([image, landmarkSheet]) => {
+    .then(([image, ...landmarkSheets]) => {
       function sprite(entry) {
         const canvas = createCanvas(entry.width, entry.height);
         canvas
@@ -45,7 +46,7 @@ export function assets() {
             Array.isArray(value) ? value.map(sprite) : sprite(value),
           ]),
         ),
-        landmarkSheet,
+        landmarkSheets,
       };
     })
     .catch((error) => {

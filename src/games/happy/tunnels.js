@@ -70,10 +70,8 @@ export function tunnelObjects(travel) {
     if (from >= to) continue;
     let near = from;
     while (near < to) {
-      const far = Math.min(
-        to,
-        near + Math.max(2, Math.min(36, (near - travel) * 0.14)),
-      );
+      const index = Math.floor((near - tunnel.start) / 16 + 1e-7),
+        far = Math.min(to, tunnel.start + (index + 1) * 16);
       out.push({
         type: 'tunnel',
         tunnel,
@@ -117,8 +115,12 @@ function vertex(p, world, side, height) {
   };
 }
 const wallMaterial = (side) => (u, v) => {
-  if (v < 13) return 7;
-  if (v < 15 || v > 168) return 8;
+  if (v < 7) return 3;
+  if (v < 10) return 8;
+  if (v < 15) return 6;
+  if (v > 166) return 5;
+  if (u % 120 < 3) return 6;
+  if (v > 20 && v < 24 && u % 72 < 3) return 29;
   const row = Math.floor(v / 25),
     joint = ((u + (row % 2) * 50) % 100) / 100;
   if (v % 25 < 0.8 || joint < 0.008) return 2;
@@ -126,12 +128,99 @@ const wallMaterial = (side) => (u, v) => {
 };
 const roofMaterial = (u, v) => {
   if (u % 120 < 4) return 6;
-  return v > 215 ? 11 : 2;
+  return v > 215 ? 2 : 3;
 };
+
+const outlineFor = (tunnel) =>
+  tunnel.kind === 'closed'
+    ? [
+        [-1, 0],
+        [-1, 175],
+        [-0.72, 230],
+        [0.72, 230],
+        [1, 175],
+        [1, 0],
+      ]
+    : [
+        [-1, 0],
+        [-1, 230],
+        [1, 230],
+        [1, 0],
+      ];
+
+function portal(m, tunnel, world, raster) {
+  const p = tunnelCrossSection(world, tunnel, m),
+    outline = outlineFor(tunnel),
+    outer = ([side, height]) => [side * 1.11, height + (height ? 18 : 0)],
+    stone = (u, v) =>
+      v % 18 < 1 || (u + Math.floor(v / 18) * 16) % 32 < 1 ? 6 : 8;
+  for (let i = 0; i < outline.length - 1; i++) {
+    if (
+      tunnel.kind === 'gallery' &&
+      ((i === 0 && tunnel.openSide === -1) ||
+        (i === 2 && tunnel.openSide === 1))
+    )
+      continue;
+    const a = outline[i],
+      b = outline[i + 1],
+      c = outer(b),
+      d = outer(a);
+    raster.face(
+      [a, b, c, d].map(([side, height]) => ({
+        ...vertex(p, world, side, height),
+        u: side * 150,
+      })),
+      stone,
+    );
+  }
+}
+
+function decorations(m, tunnel, raster) {
+  const from = Math.max(tunnel.start, m.travel + 8),
+    to = Math.min(tunnel.end, m.travel + 3200);
+  for (
+    let world = Math.ceil((from - 8) / 120) * 120;
+    world < to;
+    world += 120
+  ) {
+    const near = Math.max(from, world),
+      far = Math.min(to, world + 8);
+    if (near >= far) continue;
+    const a = tunnelCrossSection(near, tunnel, m),
+      b = tunnelCrossSection(far, tunnel, m),
+      span = (side, low, high, color) =>
+        raster.face(
+          [
+            vertex(a, near, side, low),
+            vertex(a, near, side, high),
+            vertex(b, far, side, high),
+            vertex(b, far, side, low),
+          ],
+          color,
+        );
+    for (const side of [-1, 1]) {
+      if (tunnel.kind === 'closed') span(side * 0.992, 148, 159, 29);
+      else if (side === tunnel.openSide) {
+        raster.face(
+          [
+            vertex(a, near, side, 0),
+            vertex(a, near, side, 230),
+            vertex(a, near, side * 1.07, 230),
+            vertex(a, near, side * 1.07, 0),
+          ],
+          7,
+        );
+        span(side, 0, 230, 5);
+        span(side * 1.07, 0, 230, 6);
+      }
+    }
+  }
+}
 
 export function rasterizeTunnels(m, raster = createDepthRaster()) {
   raster.clear(m.geometry.rows);
-  const sideMaterials = { '-1': wallMaterial(-1), 1: wallMaterial(1) };
+  const sideMaterials = { '-1': wallMaterial(-1), 1: wallMaterial(1) },
+    visible = new Set();
   for (const o of tunnelObjects(m.travel)) {
     const { tunnel } = o,
       a = tunnelCrossSection(o.near, tunnel, m),
@@ -151,7 +240,16 @@ export function rasterizeTunnels(m, raster = createDepthRaster()) {
       span(-1, 175, -0.72, 230, roofMaterial);
       span(-0.72, 230, 0.72, 230, roofMaterial);
       span(0.72, 230, 1, 175, roofMaterial);
-    } else span(-1, 230, 1, 230, (u) => (u % 120 < 5 ? 7 : 4));
+    } else span(-1, 230, 1, 230, (u) => (u % 120 < 5 ? 6 : 3));
+    // The slab and parapet continue over both portal faces.
+    const rim = outlineFor(tunnel);
+    for (let i = 0; i < rim.length - 1; i++) {
+      const [s0, h0] = rim[i],
+        [s1, h1] = rim[i + 1];
+      if (!h0 && !h1) continue;
+      if (tunnel.kind === 'gallery' && (!h0 || !h1)) continue;
+      span(s0 * 1.11, h0 + (h0 ? 18 : 0), s1 * 1.11, h1 + (h1 ? 18 : 0), 6);
+    }
     for (const side of [-1, 1]) {
       if (tunnel.kind === 'closed' || side !== tunnel.openSide) {
         span(
@@ -161,95 +259,15 @@ export function rasterizeTunnels(m, raster = createDepthRaster()) {
           tunnel.kind === 'closed' ? 175 : 230,
           sideMaterials[side],
         );
-        const lampWorld = Math.ceil(o.near / 120) * 120;
-        if (tunnel.kind === 'closed' && lampWorld < o.far) {
-          const p = tunnelCrossSection(lampWorld, tunnel, m);
-          raster.face(
-            [
-              at(p, lampWorld, side * 0.992, 148),
-              at(p, lampWorld, side * 0.992, 159),
-              at(
-                tunnelCrossSection(lampWorld + 8, tunnel, m),
-                lampWorld + 8,
-                side * 0.992,
-                159,
-              ),
-              at(
-                tunnelCrossSection(lampWorld + 8, tunnel, m),
-                lampWorld + 8,
-                side * 0.992,
-                148,
-              ),
-            ],
-            29,
-          );
-        }
-      } else {
-        const world = Math.ceil(o.near / 120) * 120;
-        if (world < o.far) {
-          const p = tunnelCrossSection(world, tunnel, m),
-            q = tunnelCrossSection(world + 8, tunnel, m);
-          raster.face(
-            [
-              at(p, world, side, 0),
-              at(p, world, side, 230),
-              at(p, world, side + side * 0.045, 230),
-              at(p, world, side + side * 0.045, 0),
-            ],
-            8,
-          );
-          raster.face(
-            [
-              at(p, world, side, 0),
-              at(p, world, side, 230),
-              at(q, world + 8, side, 230),
-              at(q, world + 8, side, 0),
-            ],
-            7,
-          );
-        }
       }
     }
-    if (o.portal || o.far === tunnel.end) {
-      const p = o.portal ? a : b,
-        world = o.portal ? o.near : o.far;
-      const outline =
-        tunnel.kind === 'closed'
-          ? [
-              [-1, 0],
-              [-1, 175],
-              [-0.72, 230],
-              [0.72, 230],
-              [1, 175],
-              [1, 0],
-            ]
-          : [
-              [-1, 0],
-              [-1, 230],
-              [1, 230],
-              [1, 0],
-            ];
-      for (let i = 0; i < outline.length - 1; i++) {
-        if (
-          tunnel.kind === 'gallery' &&
-          ((i === 0 && tunnel.openSide === -1) ||
-            (i === 2 && tunnel.openSide === 1))
-        )
-          continue;
-        const [s0, h0] = outline[i],
-          [s1, h1] = outline[i + 1];
-        raster.face(
-          [
-            at(p, world, s0, h0),
-            at(p, world, s1, h1),
-            at(p, world, s1 * 1.075, h1 + (h1 ? 12 : 0)),
-            at(p, world, s0 * 1.075, h0 + (h0 ? 12 : 0)),
-          ],
-          o.portal ? 8 : 6,
-        );
-      }
-    }
+    if (tunnel.kind === 'gallery')
+      for (const side of [-1, 1]) span(side * 1.11, 230, side * 1.11, 248, 7);
+    visible.add(tunnel);
+    if (o.portal) portal(m, tunnel, o.near, raster);
+    if (o.far === tunnel.end) portal(m, tunnel, o.far, raster);
   }
+  for (const tunnel of visible) decorations(m, tunnel, raster);
   return raster;
 }
 

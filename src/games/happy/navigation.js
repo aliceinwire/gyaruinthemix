@@ -35,9 +35,11 @@ const ROAD_ROUTES = SCENES.map((s, i) => [
   s.road,
   SCENES[i + 1]?.name || 'WEST COAST',
 ]);
-let ready = false;
+let ready = false,
+  playerDepth = 23.75;
 function configure(distanceAt, playerZ) {
   if (ready) return;
+  playerDepth = playerZ;
   for (const f of FORKS) {
     f.world = distanceAt(f.time) + playerZ;
     f.endWorld = distanceAt(f.endTime) + playerZ;
@@ -89,7 +91,7 @@ function onBranchSide(world) {
   return FORKS.some((f) => world > f.world - 60 && world < f.endWorld + 60);
 }
 function turnOffset(travel, z, choices) {
-  const anchor = travel + 23.75;
+  const anchor = travel + playerDepth;
   let offset = 0;
   for (const f of FORKS) {
     if (f.world > travel + 8000 || f.endWorld < travel - 100) continue;
@@ -98,11 +100,11 @@ function turnOffset(travel, z, choices) {
       (selectedSide(f, choices) *
         (separation(f, travel + z) -
           separation(f, anchor) -
-          heading * (z - 23.75)) *
+          heading * (z - playerDepth)) *
         22) /
       z;
   }
-  return 95 * Math.tanh(offset / 95);
+  return offset;
 }
 function signalColor(s, t) {
   const dt = t - s.time;
@@ -117,14 +119,23 @@ function signalColor(s, t) {
           : 'red';
 }
 const cityAt = (_t, fallback) => fallback;
-function objects(travel, choices) {
+function objects(travel, choices, preview) {
   const out = [];
   for (const raw of FORKS) {
     const f = resolved(raw, choices);
     for (const lead of [800, 235]) {
       const z = f.world - lead - travel;
       if (z > 3 && z < 1400)
-        out.push({ type: 'sign', world: f.world - lead, z, f, lead });
+        out.push({
+          type: 'sign',
+          world: f.world - lead,
+          z,
+          lead,
+          f:
+            preview?.id === f.id
+              ? resolved(raw, { ...choices, [f.id]: preview.side })
+              : f,
+        });
     }
     const a = Math.max(0, Math.ceil((travel + 8 - 19.5 - f.world) / 39));
     for (

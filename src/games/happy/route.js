@@ -136,8 +136,8 @@ function lateralAt(travel, z, choices) {
     const local =
       scene.name === 'HAMAMATSU'
         ? 4500 * Math.sin(u * Math.PI * 2)
-        : scene.name === 'HAKONE' && choices?.hakone !== 1
-          ? 11500 * Math.sin(u * Math.PI * 6)
+        : scene.name === 'HAKONE'
+          ? 1800 * Math.sin(u * Math.PI * 2)
           : 0;
     return (
       22000 * Math.sin(x / 2200) +
