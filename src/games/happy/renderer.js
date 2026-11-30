@@ -594,7 +594,7 @@ async function makeRenderer(canvas) {
         cross = MARK.section(
           r,
           fork,
-          fork ? NAV.branchOffset(fork, world, p) : 0,
+          fork ? NAV.branchOffset(fork, world, p, m.routeChoices) : 0,
         );
       const curb = Math.max(1, Math.round(3 * p)),
         walk = Math.max(1, Math.round(23 * p));

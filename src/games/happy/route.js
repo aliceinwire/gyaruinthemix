@@ -56,11 +56,16 @@ function profileAtTime(t) {
   };
 }
 const profileAt = (w) => profileAtTime(w / RATE);
+export function bridgeRange(scene) {
+  const stop = ['river', 'arch'].includes(scene.bridge)
+    ? Math.min(scene.end - 3, scene.start + 6.5)
+    : scene.end - 3;
+  return { start: distanceAt(scene.start + 4), end: distanceAt(stop) };
+}
 function bridgeAt(w) {
   const s = atTime(w / RATE);
   if (!s.bridge) return null;
-  const start = distanceAt(s.start + 4),
-    end = distanceAt(s.end - 3);
+  const { start, end } = bridgeRange(s);
   if (w < start || w > end) return null;
   return {
     scene: s,

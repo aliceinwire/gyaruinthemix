@@ -25,6 +25,9 @@ import {
   camera,
   point,
   geometry,
+  bridgeAt,
+  bridgeRange,
+  RATE,
 } from '../src/games/happy/route.js';
 import {
   TUNNELS,
@@ -212,6 +215,34 @@ test('both junction choices keep hills, road rows and sign projection finite', (
         const g = geometry(m);
         assert.ok(g.rows.filter(Boolean).length > 20);
       }
+});
+test('river crossings return to city streets and their rails end at the abutment', () => {
+  for (const scene of SCENES.filter((s) =>
+    ['river', 'arch'].includes(s.bridge),
+  )) {
+    const range = bridgeRange(scene);
+    assert.ok(range.end - range.start < RATE * 3, scene.name);
+    assert.equal(bridgeAt(distanceAt(scene.start + 5))?.kind, scene.bridge);
+    assert.equal(bridgeAt(distanceAt(scene.start + 8)), null, scene.name);
+    const rails = worldObjects(range.start - 1).filter(
+      (o) =>
+        o.type === 'rail' &&
+        o.kind === scene.bridge &&
+        o.world < distanceAt(scene.end),
+    );
+    assert.ok(rails.length > 0);
+    assert.ok(
+      rails.every((o) => o.world >= range.start && o.world < range.end),
+    );
+  }
+  for (const tunnel of TUNNELS) {
+    const bridge = bridgeAt(
+      distanceAt((tunnel.startTime + tunnel.endTime) / 2),
+    );
+    assert.ok(!bridge || bridge.kind === 'flyover', tunnel.city);
+  }
+  const street = worldObjects(distanceAt(cityNamed('KAWASAKI').start + 8));
+  assert.ok(street.some((o) => o.type === 'prop' && o.category === 'building'));
 });
 test('enclosed and open-sided tunnels follow the chosen road and keep open views', () => {
   assert.ok(TUNNELS.length >= 10);

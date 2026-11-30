@@ -199,8 +199,7 @@ for (const scene of R.SCENES) {
     });
   }
   if (scene.bridge) {
-    const start = R.distanceAt(scene.start + 4),
-      stop = R.distanceAt(scene.end - 3);
+    const { start, end: stop } = R.bridgeRange(scene);
     for (let world = start + 12; world < stop; world += 31)
       add({ world, start, stop, kind: scene.bridge, type: 'rail' });
     if (scene.bridge === 'suspension')
