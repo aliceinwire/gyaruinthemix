@@ -86,18 +86,10 @@ export async function checkHappyGame(browser, { root, csp }) {
         const controls = document
           .querySelector('#drive-controls')
           .getBoundingClientRect();
-        const radio = document
-          .querySelector('.happy-radio-dock')
-          .getBoundingClientRect();
-        const footer = document
-          .querySelector('.game-copyright')
-          .getBoundingClientRect();
         return (
-          canvas.width > 140 &&
+          canvas.width > 160 &&
           canvas.right <= innerWidth &&
-          controls.bottom <= innerHeight + 2 &&
-          radio.bottom <= innerHeight + 2 &&
-          footer.bottom <= innerHeight + 2 &&
+          controls.top >= canvas.bottom &&
           document.documentElement.scrollWidth <= innerWidth
         );
       });

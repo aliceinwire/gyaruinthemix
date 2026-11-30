@@ -13,12 +13,7 @@ import { SCENES, NAV } from './route.js';
 import { cityIndexAt } from './itinerary.js';
 import { COPY } from './i18n.js';
 import { controlAt } from './controls.js';
-import {
-  currentCityResult,
-  formatDuration,
-  resultsRows,
-  endingPresentation,
-} from './results.js';
+import { formatDuration, resultsRows, endingPresentation } from './results.js';
 import { createSound } from './sound.js';
 import { createPickupSound } from './pickup-sound.js';
 import {
@@ -40,6 +35,18 @@ try {
 } catch {}
 if (!COPY[language]) language = 'ja';
 const t = (key) => COPY[language][key] || COPY.en[key] || key;
+let radioHidden = false;
+try {
+  radioHidden = storage?.getItem('gyaruinthemix.happy.radio.hidden') === 'true';
+} catch {}
+function updateRadioVisibility() {
+  $('car-stereo').hidden = radioHidden;
+  const button = $('radio-toggle');
+  button.dataset.copyLabel = radioHidden ? 'showRadio' : 'hideRadio';
+  button.setAttribute('aria-label', t(button.dataset.copyLabel));
+  button.title = t(button.dataset.copyLabel);
+  button.setAttribute('aria-expanded', String(!radioHidden));
+}
 let saved = loadSave(storage);
 let best = 0;
 try {
@@ -91,6 +98,7 @@ function localize() {
   for (const element of document.querySelectorAll('[data-copy-label]'))
     element.setAttribute('aria-label', t(element.dataset.copyLabel));
   $('language').value = language;
+  updateRadioVisibility();
   updateControlMode();
   sound.setLanguage(language);
   $('streaming-guidelines').href =
@@ -264,11 +272,8 @@ function updateUI() {
     index = run.crash?.fatal ? run.checkpoint : cityIndexAt(run.progress),
     control = controlAt(run.progress),
     playable =
-      run.status === 'running' && !run.crash && control.kind !== 'automatic',
-    split = currentCityResult(run);
+      run.status === 'running' && !run.crash && control.kind !== 'automatic';
   document.body.dataset.control = control.kind;
-  $('city-score').textContent = split.score.toLocaleString();
-  $('city-time').textContent = formatDuration(split.time);
   const checkpoint = run.checkpointResult;
   $('checkpoint-result').hidden =
     !checkpoint ||
@@ -507,6 +512,13 @@ $('language').addEventListener('change', (event) => {
     storage?.setItem('gyaruinthemix.happy.language', language);
   } catch {}
   localize();
+});
+$('radio-toggle').addEventListener('click', () => {
+  radioHidden = !radioHidden;
+  updateRadioVisibility();
+  try {
+    storage?.setItem('gyaruinthemix.happy.radio.hidden', String(radioHidden));
+  } catch {}
 });
 reduced.addEventListener('change', () => {
   run.reducedMotion = reduced.checked;

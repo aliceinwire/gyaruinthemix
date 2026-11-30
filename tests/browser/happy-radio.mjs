@@ -29,16 +29,33 @@ function tone() {
 function bounds() {
   const rect = (s) => document.querySelector(s).getBoundingClientRect();
   const road = rect('#happy-road'),
+    viewport = rect('.viewport'),
+    column = rect('.play-column'),
+    mode = rect('.control-mode-label'),
+    actions = rect('.play-actions'),
     controls = rect('#drive-controls'),
-    radio = rect('.happy-radio-dock'),
-    footer = rect('.game-copyright');
+    radio = rect('#car-stereo'),
+    scores = [...document.querySelectorAll('.score-panel strong')].map(
+      (el) => ({
+        id: el.id,
+        top: el.getBoundingClientRect().top,
+      }),
+    );
   return {
     width: innerWidth,
     height: innerHeight,
     roadWidth: road.width,
+    roadBottom: road.bottom,
+    viewportWidth: viewport.width,
+    columnWidth: column.width,
+    radioWidth: radio.width,
+    radioHeight: radio.height,
+    radioTop: radio.top,
+    modeRight: mode.right,
+    actionsLeft: actions.left,
     controlsBottom: controls.bottom,
-    radioBottom: radio.bottom,
-    footerBottom: footer.bottom,
+    controlsTop: controls.top,
+    scores,
     scrollWidth: document.documentElement.scrollWidth,
   };
 }
@@ -169,6 +186,36 @@ export async function checkHappyRadio(browser, { root, csp }) {
         !document.querySelector('#soundtrack').paused &&
         document.querySelector('#soundtrack').currentTime > 0.1,
     );
+    const toggle = page.locator('#radio-toggle');
+    const gameWidth = (await page.locator('#happy-road').boundingBox()).width;
+    await toggle.click();
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+    assert.equal(await toggle.getAttribute('aria-label'), 'Show radio');
+    assert.equal(await radio.isVisible(), false);
+    const hiddenTime = await media.evaluate((el) => el.currentTime);
+    await page.waitForFunction(
+      (time) =>
+        !document.querySelector('#soundtrack').paused &&
+        document.querySelector('#soundtrack').currentTime > time + 0.15,
+      hiddenTime,
+    );
+    assert.equal(
+      (await page.locator('#happy-road').boundingBox()).width,
+      gameWidth,
+    );
+    await page.locator('#language').selectOption('ja');
+    assert.equal(await toggle.getAttribute('aria-label'), 'ラジオを表示');
+    await page.locator('#language').selectOption('it');
+    assert.equal(await toggle.getAttribute('aria-label'), 'Mostra radio');
+    await page.locator('#language').selectOption('en');
+    await toggle.click();
+    assert.equal(await radio.isVisible(), true);
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+    assert.equal(await toggle.getAttribute('aria-label'), 'Hide radio');
+    assert.equal(
+      await media.evaluate((el, previous) => el === previous, originalMedia),
+      true,
+    );
     await radio.locator('[data-action=list]').click();
     assert.equal(await radio.locator('select option').count(), 2);
     await radio.locator('select').selectOption(other);
@@ -282,26 +329,85 @@ export async function checkHappyRadio(browser, { root, csp }) {
     for (const [width, height] of [
       [320, 640],
       [390, 844],
+      [375, 667],
+      [430, 740],
+      [768, 1024],
       [568, 320],
       [1440, 1000],
       [1366, 768],
       [1024, 768],
+      [1920, 1080],
     ]) {
       await page.setViewportSize({ width, height });
       const b = await page.evaluate(bounds);
+      const reserve =
+        height <= 620 && width > height
+          ? 152
+          : width <= 850
+            ? height >= width
+              ? 322
+              : 287
+            : 260;
       assert.ok(
-        b.roadWidth > 140 &&
-          b.controlsBottom <= height + 2 &&
-          b.radioBottom <= height + 2 &&
-          b.footerBottom <= height + 2 &&
+        b.roadWidth > 160 &&
+          b.controlsTop >= b.roadBottom &&
+          b.radioWidth <= 640 &&
+          b.radioHeight <= (width <= 480 ? 110 : 72) &&
+          b.radioTop >= b.controlsBottom &&
+          b.modeRight < b.actionsLeft &&
+          Math.abs(
+            b.viewportWidth - Math.min(b.columnWidth, height - reserve),
+          ) < 1 &&
           b.scrollWidth <= width,
         JSON.stringify(b),
+      );
+      assert.deepEqual(
+        b.scores.map((s) => s.id),
+        ['score', 'best', 'combo'],
+      );
+      assert.ok(b.scores.every((s) => Math.abs(s.top - b.scores[0].top) < 1));
+      assert.equal(await page.locator('#city-score, #city-time').count(), 0);
+      await page.locator('#control-mode').selectOption('gestures');
+      assert.equal(
+        await page.evaluate(
+          () =>
+            document
+              .querySelector('.control-mode-label')
+              .getBoundingClientRect().right <
+            document.querySelector('.play-actions').getBoundingClientRect()
+              .left,
+        ),
+        true,
+        'The radio toggle fits beside gesture controls',
+      );
+      await page.locator('#control-mode').selectOption('buttons');
+      await toggle.click();
+      assert.equal(
+        (await page.locator('#happy-road').boundingBox()).width,
+        b.roadWidth,
+      );
+      await toggle.click();
+      assert.equal(
+        (await page.locator('#happy-road').boundingBox()).width,
+        b.roadWidth,
       );
       await page.screenshot({
         path: resolve(output, `${width}-radio.png`),
         fullPage: true,
       });
     }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await toggle.click();
+    await page.reload();
+    await page.locator('#start:not([disabled])').waitFor();
+    assert.equal(
+      await radio.isVisible(),
+      false,
+      'Radio visibility survives reloads',
+    );
+    assert.equal(await toggle.getAttribute('aria-label'), 'ラジオを表示');
+    await toggle.press('Enter');
+    assert.equal(await radio.isVisible(), true);
     assert.deepEqual(await page.evaluate(() => window.happyRadioCsp), []);
     assert.deepEqual(errors, []);
   } finally {

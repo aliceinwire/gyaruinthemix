@@ -8,11 +8,12 @@
   color: #fff4e6;
   background: #100817;
   color-scheme: dark;
+  scrollbar-gutter: stable;
   --pink: #ff5ca6;
   --muted: #baabc7;
   --line: #4b2849;
   --cyan: #86d5df;
-  --play-space: calc(100dvh - 410px);
+  --play-space: calc(100dvh - 260px);
 }
 * {
   box-sizing: border-box;
@@ -374,12 +375,17 @@ progress::-moz-progress-bar {
 }
 .score-panel {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
 }
+.score-panel > div {
+  min-width: 0;
+}
 .score-panel strong {
+  display: block;
+  overflow-wrap: anywhere;
   font:
-    19px ArcadeMono,
+    clamp(12px, 1.3vw, 17px) ArcadeMono,
     monospace;
 }
 .score-panel .label {
@@ -498,7 +504,7 @@ kbd {
 }
 @media (max-width: 850px) {
   :root {
-    --play-space: calc(100dvh - 470px);
+    --play-space: calc(100dvh - 287px);
   }
   .arcade-header {
     padding: 12px 16px;
@@ -547,6 +553,7 @@ kbd {
     font-size: 10px;
   }
   .dashboard .score-panel {
+    grid-column: 1 / -1;
     margin: 0;
     padding: 0;
     border: 0;
@@ -560,6 +567,7 @@ kbd {
     margin-bottom: 4px;
   }
   .dashboard .meters {
+    grid-column: 1 / -1;
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 3px 10px;
@@ -655,7 +663,7 @@ kbd {
 }
 @media (max-height: 620px) and (orientation: landscape) {
   :root {
-    --play-space: calc(100dvh - 176px);
+    --play-space: calc(100dvh - 152px);
   }
   .arcade-header {
     padding: 7px 18px;
@@ -894,24 +902,6 @@ body[data-controls='gestures'][data-screen='running'] #happy-road {
   color: #ffeeaa;
 }
 
-.city-metrics {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 7px;
-  margin-top: 12px;
-  font:
-    12px ArcadeMono,
-    monospace;
-}
-.city-metrics .label {
-  font-size: 9px;
-  letter-spacing: 0;
-  margin-bottom: 5px;
-}
-.city-metrics b {
-  font-weight: normal;
-  white-space: nowrap;
-}
 .checkpoint-result {
   position: absolute;
   top: 13%;
@@ -991,14 +981,6 @@ body[data-screen='finished'] .start-panel {
   color: #ffeeaa;
 }
 @media (max-width: 850px) {
-  .city-metrics {
-    margin-top: 9px;
-    font-size: 11px;
-  }
-  .city-metrics .label {
-    font-size: 8px;
-    margin-bottom: 4px;
-  }
   .score-panel strong {
     font-size: clamp(10px, 3.3vw, 15px);
   }
@@ -1019,18 +1001,17 @@ body[data-screen='finished'] .start-panel {
   }
 }
 @media (max-width: 850px) and (orientation: portrait) {
-  .viewport {
+  :root {
+    --play-space: calc(100dvh - 322px);
+  }
+  .viewport,
+  .drive-controls,
+  .gesture-guide,
+  .ending-actions {
     width: min(100%, var(--play-space));
   }
 }
 @media (max-height: 620px) and (orientation: landscape) {
-  .city-metrics {
-    font-size: 10px;
-    gap: 4px;
-  }
-  .city-metrics .label {
-    font-size: 7px;
-  }
   .ending-actions {
     width: var(--play-space);
     margin-top: 8px;

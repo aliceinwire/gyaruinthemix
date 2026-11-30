@@ -2,6 +2,8 @@ export const COPY = {
   ja: {
     radio: 'カーステレオ',
     radioPlayer: 'ギャルインザミックス 音楽プレイヤー',
+    showRadio: 'ラジオを表示',
+    hideRadio: 'ラジオを隠す',
     streamingRules: '実況・配信ルール',
     chooseRoad: '行きたい道へ',
     cityScore: '街のスコア',
@@ -93,6 +95,8 @@ export const COPY = {
   en: {
     radio: 'Car stereo',
     radioPlayer: 'GYARUINTHEMIX music player',
+    showRadio: 'Show radio',
+    hideRadio: 'Hide radio',
     streamingRules: 'Gameplay streaming rules',
     chooseRoad: 'Choose your road',
     cityScore: 'City score',
@@ -186,6 +190,8 @@ export const COPY = {
   it: {
     radio: 'Autoradio',
     radioPlayer: 'Lettore musicale GYARUINTHEMIX',
+    showRadio: 'Mostra radio',
+    hideRadio: 'Nascondi radio',
     streamingRules: 'Regole per lo streaming',
     chooseRoad: 'Scegli la strada',
     cityScore: 'Punti città',

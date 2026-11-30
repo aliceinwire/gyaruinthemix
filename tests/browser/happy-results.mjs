@@ -52,9 +52,9 @@ export async function checkHappyResults(context, page, { output }) {
     /^00:1[0-9]\./,
   );
   await page.locator('#pause').click();
-  const frozen = await page.locator('#city-time').innerText();
+  const frozen = await progress();
   await page.clock.runFor(1000);
-  assert.equal(await page.locator('#city-time').innerText(), frozen);
+  assert.equal(await progress(), frozen);
   await page.screenshot({ path: resolve(output, 'city-checkpoint.png') });
 
   await loadCity(cityNamed('KAGOSHIMA').index);
