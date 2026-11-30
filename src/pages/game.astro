@@ -20,7 +20,7 @@ import { releaseVersion } from '../data/release.mjs';
     />
     <title>HAPPY RETRO BOUNCE REACTOR | GYARUINTHEMIX</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="/game-nightfall/car-stereo.css" />
+    <link rel="stylesheet" href="/game/radio/car-stereo.css" />
   </head>
   <body data-screen="menu">
     <header class="arcade-header">
@@ -56,10 +56,10 @@ import { releaseVersion } from '../data/release.mjs';
               class="radio-toggle"
               type="button"
               aria-controls="car-stereo"
-              aria-expanded="true"
-              aria-label="ラジオを隠す"
-              title="ラジオを隠す"
-              data-copy-label="hideRadio"
+              aria-expanded="false"
+              aria-label="ラジオを表示"
+              title="ラジオを表示"
+              data-copy-label="showRadio"
               ><span aria-hidden="true">RADIO</span></button
             >
             <button id="pause" disabled data-copy="pause">ひと休み</button>
@@ -240,16 +240,24 @@ import { releaseVersion } from '../data/release.mjs';
               >×0</strong
             >
           </div>
-        </section>
-        <section class="meters">
-          <label for="health"
-            ><span data-copy="health">くるま</span><b id="health-value">100</b
-            ></label
-          ><progress id="health" max="100" value="100"></progress><label
-            for="boost"
-            ><span data-copy="boost">ブースト</span><b id="boost-value">100</b
-            ></label
-          ><progress id="boost" max="100" value="100"></progress>
+          <div class="meters">
+            <div class="meter">
+              <label for="health"
+                ><span data-copy="health">くるま</span><b id="health-value"
+                  >100</b
+                ></label
+              >
+              <progress id="health" max="100" value="100"></progress>
+            </div>
+            <div class="meter">
+              <label for="boost"
+                ><span data-copy="boost">ブースト</span><b id="boost-value"
+                  >100</b
+                ></label
+              >
+              <progress id="boost" max="100" value="100"></progress>
+            </div>
+          </div>
         </section>
         <section class="drive-guide">
           <h2 class="label" data-copy="guide">HOW TO DRIVE</h2><p
@@ -290,6 +298,7 @@ import { releaseVersion } from '../data/release.mjs';
       <div
         id="car-stereo"
         class="happy-radio"
+        hidden
         aria-label="ギャルインザミックス 音楽プレイヤー"
         data-copy-label="radioPlayer"
       >

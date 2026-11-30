@@ -35,10 +35,7 @@ try {
 } catch {}
 if (!COPY[language]) language = 'ja';
 const t = (key) => COPY[language][key] || COPY.en[key] || key;
-let radioHidden = false;
-try {
-  radioHidden = storage?.getItem('gyaruinthemix.happy.radio.hidden') === 'true';
-} catch {}
+let radioHidden = true;
 function updateRadioVisibility() {
   $('car-stereo').hidden = radioHidden;
   const button = $('radio-toggle');
@@ -516,9 +513,6 @@ $('language').addEventListener('change', (event) => {
 $('radio-toggle').addEventListener('click', () => {
   radioHidden = !radioHidden;
   updateRadioVisibility();
-  try {
-    storage?.setItem('gyaruinthemix.happy.radio.hidden', String(radioHidden));
-  } catch {}
 });
 reduced.addEventListener('change', () => {
   run.reducedMotion = reduced.checked;

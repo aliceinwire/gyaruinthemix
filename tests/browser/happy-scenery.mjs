@@ -60,6 +60,7 @@ export async function checkHappyScenery(browser, { root, csp }) {
         { createLandmarkSprites, LANDMARKS },
         T,
         { landmarkTime },
+        { assets },
       ] = await Promise.all([
         import('/__scenery/renderer.js'),
         import('/__scenery/route.js'),
@@ -67,6 +68,7 @@ export async function checkHappyScenery(browser, { root, csp }) {
         import('/__scenery/landmarks.js'),
         import('/__scenery/tunnels.js'),
         import('/__scenery/world.js'),
+        import('/__scenery/assets.js'),
       ]);
       const canvas = document.createElement('canvas');
       canvas.width = canvas.height = 320;
@@ -74,8 +76,9 @@ export async function checkHappyScenery(browser, { root, csp }) {
         frames = [],
         textCalls = [],
         nativeErrors = [];
-      const spriteArt = createLandmarkSprites(PALETTE, (_ctx, text) =>
-        textCalls.push(text),
+      const spriteArt = createLandmarkSprites(
+        PALETTE,
+        (await assets()).landmarkSheet,
       );
       const sprites = spriteArt.map((art, index) => {
         const image = art

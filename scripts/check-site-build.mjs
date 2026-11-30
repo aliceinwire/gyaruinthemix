@@ -173,14 +173,8 @@ console.log(
   `PASS canonical URLs, Open Graph, sitemap, robots and ${publicPaths.length} public pages; test shop removed and returns remain noindex`,
 );
 
-assert.match(
-  await read('game-nightfall/index.html'),
-  /name="robots" content="noindex, nofollow, noarchive"/,
-);
-assertReleaseFooter(
-  await read('game-nightfall/index.html'),
-  'game-nightfall/index.html',
-);
+await assert.rejects(read('game-nightfall/index.html'), { code: 'ENOENT' });
+await assert.rejects(read('game-nightfall/main.js'), { code: 'ENOENT' });
 assert.doesNotMatch(sitemap, /\/game(?:-happy|-nightfall)?(?:\/|["\s<>])/);
 assert.match(await read('robots.txt'), /Disallow: \/game\//);
 assert.match(await read('game/index.html'), /id="happy-road"/);

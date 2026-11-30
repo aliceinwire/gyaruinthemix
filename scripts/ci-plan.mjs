@@ -57,6 +57,8 @@ export function classify(path) {
       return affected([], [path.endsWith('/check.mjs') ? 'site' : 'game']);
     return affected([], testScopes(path));
   }
+  if (path.startsWith('public/game/radio/'))
+    return affected(web, ['site', 'game', 'audio']);
   if (
     path.startsWith('public/game/') ||
     path.startsWith('src/games/happy/') ||

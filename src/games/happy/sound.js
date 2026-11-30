@@ -1,9 +1,9 @@
 export const TRACK_ID = 't-b2254a27045ff97ea1c217a0';
 const sharedModules = [
-  '/game-nightfall/src/car-stereo.js',
-  '/game-nightfall/src/stream-audio.js',
-  '/game-nightfall/src/game-audio-config.js',
-  '/game-nightfall/src/i18n.js',
+  '/game/radio/src/car-stereo.js',
+  '/game/radio/src/stream-audio.js',
+  '/game/radio/src/game-audio-config.js',
+  '/game/radio/src/i18n.js',
 ];
 const loadSharedClient = () =>
   Promise.all(
