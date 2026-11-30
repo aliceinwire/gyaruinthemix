@@ -6,11 +6,13 @@ import { checkHappyCrashes } from './happy-crashes.mjs';
 import { checkHappyResults } from './happy-results.mjs';
 import { checkHappyRoutes } from './happy-routes.mjs';
 import { checkHappyRadio } from './happy-radio.mjs';
+import { checkHappyScenery } from './happy-scenery.mjs';
 import { cityNamed } from '../../src/games/happy/itinerary.js';
 import { citySave } from './happy-save.mjs';
 
 export async function checkHappyGame(browser, { root, csp }) {
   await checkHappyRadio(browser, { root, csp });
+  await checkHappyScenery(browser, { root, csp });
   const origin = 'http://happy-game.local';
   const mime = {
     '.html': 'text/html',

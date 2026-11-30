@@ -25,7 +25,7 @@ const itinerary = [
   ['OKAYAMA', 19, 'country', 490, 0.25, 'river', 0, 'hills', 'R2'],
   ['FUKUYAMA', 17, 'traditional', 380, 0.3, null, 0, 'hills', 'R2'],
   ['HIROSHIMA', 23, 'city', 280, 0.8, 'river', 1, 'hills', 'E2'],
-  ['IWAKUNI', 21, 'country', 720, 0.15, 'arch', 0, 'mountains', 'R2'],
+  ['IWAKUNI', 21, 'country', 720, 0.15, 'river', 0, 'mountains', 'R2'],
   ['YAMAGUCHI', 22, 'mountain', 900, 0.15, null, 0, 'mountains', 'E2A'],
   ['SHIMONOSEKI', 22, 'coast', 310, 0.5, 'suspension', 1, 'bay', 'E2A'],
   ['KITAKYUSHU', 20, 'city', 260, 0.8, 'flyover', 1, 'bay', 'E3'],

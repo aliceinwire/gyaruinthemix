@@ -1,0 +1,299 @@
+import assert from 'node:assert/strict';
+import { readFile, mkdir, writeFile } from 'node:fs/promises';
+import { extname, resolve } from 'node:path';
+
+export async function checkHappyScenery(browser, { root, csp }) {
+  const origin = 'http://happy-scenery.local';
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 1000 },
+    reducedMotion: 'reduce',
+  });
+  context.setDefaultTimeout(10000);
+  const errors = [];
+  const mime = {
+    '.html': 'text/html',
+    '.js': 'application/javascript',
+    '.json': 'application/json',
+    '.css': 'text/css',
+    '.png': 'image/png',
+    '.svg': 'image/svg+xml',
+  };
+  await context.route('**/*', async (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin !== origin) return route.abort();
+    if (url.pathname === '/game-audio/v1/config')
+      return route.fulfill({ json: { enabled: false } });
+    const source = url.pathname.match(
+      /^\/__scenery\/([a-z][a-z0-9-]*\.(?:js|json))$/,
+    );
+    const path = url.pathname.endsWith('/')
+      ? url.pathname + 'index.html'
+      : url.pathname;
+    try {
+      await route.fulfill({
+        body: await readFile(
+          source
+            ? resolve(root, 'src/games/happy', source[1])
+            : resolve(root, 'dist', path.slice(1)),
+        ),
+        contentType: mime[extname(path)] || 'application/octet-stream',
+        headers: {
+          'content-security-policy': csp,
+          'x-content-type-options': 'nosniff',
+        },
+      });
+    } catch {
+      errors.push(`Missing scenery asset: ${path}`);
+      await route.fulfill({ status: 404, body: 'Not found' });
+    }
+  });
+  try {
+    const page = await context.newPage();
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.goto(origin + '/game/');
+    await page.locator('#start:not([disabled])').waitFor();
+    const result = await page.evaluate(async () => {
+      const [
+        { makeRenderer, motion, PALETTE },
+        R,
+        { createRun, visiblePickups },
+        { createLandmarkSprites, LANDMARKS },
+        T,
+        { landmarkTime },
+      ] = await Promise.all([
+        import('/__scenery/renderer.js'),
+        import('/__scenery/route.js'),
+        import('/__scenery/simulation.js'),
+        import('/__scenery/landmarks.js'),
+        import('/__scenery/tunnels.js'),
+        import('/__scenery/world.js'),
+      ]);
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 320;
+      const renderer = await makeRenderer(canvas),
+        frames = [],
+        textCalls = [],
+        nativeErrors = [];
+      const spriteArt = createLandmarkSprites(PALETTE, (_ctx, text) =>
+        textCalls.push(text),
+      );
+      const sprites = spriteArt.map((art, index) => {
+        const image = art
+          .getContext('2d')
+          .getImageData(0, 0, art.width, art.height).data;
+        let opaque = 0;
+        const colors = new Set();
+        for (let i = 0; i < image.length; i += 4)
+          if (image[i + 3] > 128) {
+            opaque++;
+            colors.add(`${image[i]},${image[i + 1]},${image[i + 2]}`);
+          }
+        return {
+          name: LANDMARKS[index].name,
+          width: art.width,
+          height: art.height,
+          opaque,
+          colors: colors.size,
+        };
+      });
+      const atlas = document.createElement('canvas');
+      atlas.width = 8 * 144;
+      atlas.height = Math.ceil(spriteArt.length / 8) * 176;
+      const ag = atlas.getContext('2d');
+      ag.imageSmoothingEnabled = false;
+      for (let i = 0; i < spriteArt.length; i++) {
+        const s = spriteArt[i],
+          scale = Math.min(128 / s.width, 160 / s.height);
+        ag.drawImage(
+          s,
+          (i % 8) * 144 + (144 - s.width * scale) / 2,
+          Math.floor(i / 8) * 176 + 8,
+          s.width * scale,
+          s.height * scale,
+        );
+      }
+      const runAt = (city, offset, side) => {
+        const scene = R.SCENES.find((s) => s.name === city),
+          t = scene.start + offset;
+        return Object.assign(createRun(), {
+          status: 'paused',
+          progress: t,
+          elapsed: t,
+          speed: 340,
+          lane: 0,
+          health: 100,
+          reducedMotion: true,
+          routeChoices: { [city.toLowerCase()]: side },
+        });
+      };
+      const capture = (run, name) => {
+        renderer.draw(run);
+        frames.push({ name, png: canvas.toDataURL() });
+      };
+      let clippedPixels = 0,
+        occludedHearts = 0;
+      for (const city of ['HAKONE', 'NUMAZU', 'YAMAGUCHI', 'KUMAMOTO'])
+        for (const side of [-1, 1])
+          for (const offset of [7.8, 10.2, 13.2]) {
+            const run = runAt(city, offset, side),
+              m = motion(run.progress, run.routeChoices);
+            m.geometry = R.geometry(m);
+            const raster = T.rasterizeTunnels(m),
+              probe = document.createElement('canvas');
+            probe.width = probe.height = 320;
+            const g = probe.getContext('2d');
+            g.fillStyle = '#ff0000';
+            if (raster.clip(g, Infinity)) g.fillRect(0, 32, 320, 250);
+            const data = g.getImageData(0, 32, 320, 250).data;
+            for (let i = 0; i < raster.depth.length; i++) {
+              const hidden = Number.isFinite(raster.depth[i]);
+              if (hidden) clippedPixels++;
+              if ((data[i * 4 + 3] === 0) !== hidden) {
+                nativeErrors.push(
+                  `${city} ${side} ${offset}: tunnel mask leak`,
+                );
+                break;
+              }
+            }
+            capture(
+              run,
+              `${city.toLowerCase()}-${side < 0 ? 'left' : 'right'}-${String(offset).replace('.', '_')}.png`,
+            );
+            const rendered = canvas
+              .getContext('2d')
+              .getImageData(0, 0, 320, 320).data;
+            for (const heart of visiblePickups(run)) {
+              const p = R.point(heart.z, m),
+                x = Math.round(p.center + ((p.half * 2) / 3) * heart.lane),
+                y = Math.round(p.y - 10 * p.scale),
+                s = Math.max(1, Math.min(3, Math.round(p.scale * 2))),
+                points = [];
+              const shape = [
+                '0110110',
+                '1111111',
+                '1111111',
+                '0111110',
+                '0011100',
+                '0001000',
+              ];
+              for (let yy = 0; yy < shape.length; yy++)
+                for (let xx = 0; xx < 7; xx++)
+                  if (shape[yy][xx] === '1')
+                    points.push([x + (xx - 3) * s, y + (yy - 5) * s]);
+              if (
+                !points.every(
+                  ([x, y]) =>
+                    x >= 0 &&
+                    x < 320 &&
+                    y >= 32 &&
+                    y < 282 &&
+                    raster.depth[(y - 32) * 320 + x] < heart.z,
+                )
+              )
+                continue;
+              occludedHearts++;
+              if (
+                points.some(([x, y]) => {
+                  const i = (y * 320 + x) * 4;
+                  return (
+                    rendered[i] === 255 &&
+                    rendered[i + 1] === 85 &&
+                    rendered[i + 2] === 170
+                  );
+                })
+              )
+                nativeErrors.push(
+                  `${city} ${side} ${offset}: heart visible through wall`,
+                );
+            }
+          }
+      const lake = runAt('HAMAMATSU', 8, -1);
+      capture(lake, 'hamanako-drive.png');
+      const m = motion(lake.progress, lake.routeChoices);
+      m.geometry = R.geometry(m);
+      const road = canvas.getContext('2d').getImageData(0, 0, 320, 320).data;
+      let supportOnRoad = 0;
+      for (let y = 210; y < 270; y++) {
+        const row = m.geometry.rows[y];
+        if (!row) continue;
+        for (
+          let x = Math.ceil(row.center - row.half * 0.8);
+          x < row.center + row.half * 0.8;
+          x++
+        ) {
+          if (x < 0 || x >= 320 || Math.abs(x - row.center) < 40) continue;
+          const i = (y * 320 + x) * 4;
+          if (road[i] === 170 && road[i + 1] === 85 && road[i + 2] === 68)
+            supportOnRoad++;
+        }
+      }
+      capture(runAt('SHIMONOSEKI', 13, -1), 'kanmon-drive.png');
+      for (const city of [
+        'NAKANO',
+        'SHINJUKU',
+        'KYOTO',
+        'KOBE',
+        'HIMEJI',
+        'KUMAMOTO',
+      ]) {
+        const scene = R.SCENES.find((s) => s.name === city);
+        for (const order of [0, 1]) {
+          const site = LANDMARKS.find(
+            (s) => s.city === city && s.order === order,
+          );
+          capture(
+            runAt(city, landmarkTime(scene, site) - scene.start - 0.7, -1),
+            `${city.toLowerCase()}-landmark-${order}.png`,
+          );
+        }
+      }
+      return {
+        frames,
+        sprites,
+        textCalls,
+        nativeErrors,
+        supportOnRoad,
+        clippedPixels,
+        occludedHearts,
+        atlas: atlas.toDataURL(),
+      };
+    });
+    assert.equal(result.sprites.length, 68);
+    assert.deepEqual(
+      result.textCalls,
+      [],
+      'Landmarks have no nameplates or lettering',
+    );
+    for (const sprite of result.sprites) {
+      assert.ok(sprite.width >= 15 && sprite.height >= 15, sprite.name);
+      assert.ok(sprite.opaque >= 150 && sprite.colors >= 3, sprite.name);
+    }
+    assert.deepEqual(result.nativeErrors, []);
+    assert.ok(
+      result.clippedPixels > 100000,
+      'Both tunnel choices have real occlusion',
+    );
+    assert.equal(
+      result.supportOnRoad,
+      0,
+      'Bridge supports remain below the drivable deck',
+    );
+    const output = resolve(root, 'artifacts/browser/game/scenery');
+    await mkdir(output, { recursive: true });
+    for (const frame of result.frames)
+      await writeFile(
+        resolve(output, frame.name),
+        Buffer.from(frame.png.split(',')[1], 'base64'),
+      );
+    await writeFile(
+      resolve(output, 'landmarks.png'),
+      Buffer.from(result.atlas.split(',')[1], 'base64'),
+    );
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+  console.log(
+    'PASS Happy tunnel entry/exit and native depth masks on both routes, landmark artwork without labels, bridge deck clearance and drive-through scenery',
+  );
+}

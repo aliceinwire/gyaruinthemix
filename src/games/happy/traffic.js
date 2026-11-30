@@ -33,6 +33,7 @@ for (
 const widths = [49, 50, 55, 52, 54, 52],
   byId = new Map(TRAFFIC.map((car) => [car.id, car]));
 export const CONTACT_DEPTH = 4.8;
+export const IMPACT_GRACE = 0.55;
 export function trafficPosition(o, t, bodies) {
   const body = bodies?.get(o.id);
   return {
@@ -58,14 +59,18 @@ function bodyFor(run, id) {
       depth: 0,
       push: 0,
       impact: 0,
-      hit: false,
+      cooldown: 0,
     });
   return run.traffic.get(id);
 }
 export function advanceTraffic(run, dt) {
   for (const [id, b] of run.traffic) {
     const car = byId.get(id);
-    if (!car || car.passTime < run.progress - 3) {
+    if (
+      !car ||
+      22 + car.relative * (car.passTime - run.progress) + b.depth < -120 ||
+      run.progress >= 630
+    ) {
       run.traffic.delete(id);
       continue;
     }
@@ -74,6 +79,7 @@ export function advanceTraffic(run, dt) {
     b.velocity *= Math.exp(-1.8 * dt);
     b.push *= Math.exp(-1.4 * dt);
     b.impact = Math.max(0, b.impact - dt);
+    b.cooldown = Math.max(0, b.cooldown - dt);
     const lane = clamp(car.lane + b.lateral, -1.32, 1.32);
     if (lane !== car.lane + b.lateral) b.velocity = 0;
     b.lateral = lane - car.lane;
@@ -86,7 +92,7 @@ export function resolveTraffic(run, previous) {
   const roadWidth = profileAtTime(run.progress).width;
   for (const o of TRAFFIC) {
     if (o.passTime > run.progress + 3) break;
-    if (o.passTime < previous - 3) continue;
+    if (o.passTime < previous - 3 && !run.traffic.has(o.id)) continue;
     const p = trafficPosition(o, run.progress, run.traffic);
     if (p.hidden) continue;
     const dx = run.lane - p.lane,
@@ -103,8 +109,8 @@ export function resolveTraffic(run, previous) {
       } else {
         b.depth += (Math.sign(dz) || 1) * (penetrationZ + 0.02);
       }
-      if (!b.hit) {
-        b.hit = true;
+      if (b.cooldown <= 0) {
+        b.cooldown = IMPACT_GRACE;
         b.velocity -= side * 1.7;
         b.push += (Math.sign(dz) || 1) * o.relative * (run.speed / 340) * 0.8;
         b.impact = 0.45;
@@ -114,7 +120,7 @@ export function resolveTraffic(run, previous) {
         run.resolved.add(o.id);
         if (run.invulnerable <= 0) {
           run.health = Math.max(0, run.health - 18);
-          run.invulnerable = 1.4;
+          run.invulnerable = IMPACT_GRACE;
           run.collision = 0.5;
           event = 'impact';
         }
