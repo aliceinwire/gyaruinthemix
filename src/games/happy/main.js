@@ -254,7 +254,7 @@ function updateControlMode() {
 }
 function updateUI() {
   const city = cityAt(run),
-    index = cityIndexAt(run.progress),
+    index = run.crash?.fatal ? run.checkpoint : cityIndexAt(run.progress),
     control = controlAt(run.progress),
     playable =
       run.status === 'running' && !run.crash && control.kind !== 'automatic',

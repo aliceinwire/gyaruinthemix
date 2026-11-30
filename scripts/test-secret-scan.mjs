@@ -67,11 +67,11 @@ try {
   await mkdir(join(root, 'public/game-nightfall/src'), { recursive: true });
   await writeFile(storageFile, storageDeclaration);
   // The previous directory remains in history after the route migration.
-  await mkdir(join(root, 'public/game-test/src'), { recursive: true });
-  await writeFile(
-    join(root, 'public/game-test/src/survival.js'),
-    storageDeclaration,
-  );
+  for (const previous of ['game', 'game-test']) {
+    const directory = join(root, 'public', previous, 'src');
+    await mkdir(directory, { recursive: true });
+    await writeFile(join(directory, 'survival.js'), storageDeclaration);
+  }
   await writeFile(
     join(root, 'fixture.txt'),
     [

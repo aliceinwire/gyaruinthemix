@@ -1360,7 +1360,9 @@ async function makeRenderer(canvas) {
     ctx.fillRect(0, 282, 320, 2);
     text(ctx, 'GYARUINTHEMIX', 8, 5, 20);
     text(ctx, 'HAPPY RETRO BOUNCE REACTOR', 8, 17, 9);
-    const name = NAV.cityAt(t, m.scene.name),
+    const name = activeGame?.crash?.fatal
+        ? R.SCENES[activeGame.checkpoint].name
+        : NAV.cityAt(t, m.scene.name),
       seconds = Math.floor(activeGame?.elapsed ?? t),
       clock =
         String(Math.floor(seconds / 60)).padStart(2, '0') +
