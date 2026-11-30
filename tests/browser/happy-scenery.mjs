@@ -54,7 +54,7 @@ export async function checkHappyScenery(browser, { root, csp }) {
     await page.locator('#start:not([disabled])').waitFor();
     const result = await page.evaluate(async () => {
       const [
-        { makeRenderer, motion, PALETTE },
+        { makeRenderer, motion },
         R,
         { createRun, visiblePickups },
         { createLandmarkSprites, LANDMARKS },
@@ -76,16 +76,15 @@ export async function checkHappyScenery(browser, { root, csp }) {
         frames = [],
         textCalls = [],
         nativeErrors = [];
-      const spriteArt = createLandmarkSprites(
-        PALETTE,
-        (await assets()).landmarkSheet,
-      );
+      const spriteArt = createLandmarkSprites((await assets()).landmarkSheets);
       const sprites = spriteArt.map((art, index) => {
         const image = art
           .getContext('2d')
           .getImageData(0, 0, art.width, art.height).data;
         let opaque = 0;
+        let hash = 2166136261;
         const colors = new Set();
+        for (const byte of image) hash = Math.imul(hash ^ byte, 16777619) >>> 0;
         for (let i = 0; i < image.length; i += 4)
           if (image[i + 3] > 128) {
             opaque++;
@@ -97,6 +96,7 @@ export async function checkHappyScenery(browser, { root, csp }) {
           height: art.height,
           opaque,
           colors: colors.size,
+          hash,
         };
       });
       const atlas = document.createElement('canvas');
@@ -133,6 +133,33 @@ export async function checkHappyScenery(browser, { root, csp }) {
         renderer.draw(run);
         frames.push({ name, png: canvas.toDataURL() });
       };
+      const previewRoad = [];
+      for (const side of [-1, 1]) {
+        const run = runAt('HAKONE', 1, -1);
+        run.routeChoices = {};
+        run.routePreview = { id: 'hakone', side };
+        renderer.draw(run);
+        previewRoad.push(
+          Array.from(
+            canvas.getContext('2d').getImageData(0, 190, 320, 90).data,
+          ),
+        );
+      }
+      for (const side of [-1, 1]) {
+        const tunnel = T.TUNNELS.find(
+            (t) => t.city === 'HAKONE' && t.side === side,
+          ),
+          scene = R.SCENES.find((s) => s.name === 'HAKONE');
+        for (const [edge, time] of [
+          ['entrance', tunnel.startTime],
+          ['exit', tunnel.endTime],
+        ])
+          for (const delta of [-0.12, 0.12])
+            capture(
+              runAt('HAKONE', time - scene.start + delta, side),
+              `hakone-${side}-${edge}-${delta}.png`,
+            );
+      }
       let clippedPixels = 0,
         occludedHearts = 0;
       for (const city of ['HAKONE', 'NUMAZU', 'YAMAGUCHI', 'KUMAMOTO'])
@@ -253,6 +280,7 @@ export async function checkHappyScenery(browser, { root, csp }) {
       return {
         frames,
         sprites,
+        previewRoad,
         textCalls,
         nativeErrors,
         supportOnRoad,
@@ -262,6 +290,16 @@ export async function checkHappyScenery(browser, { root, csp }) {
       };
     });
     assert.equal(result.sprites.length, 68);
+    assert.equal(
+      new Set(result.sprites.map((s) => s.hash)).size,
+      68,
+      'Every landmark has unique rendered pixels',
+    );
+    assert.deepEqual(
+      result.previewRoad[0],
+      result.previewRoad[1],
+      'Steering previews leave the road, walls and terrain in place',
+    );
     assert.deepEqual(
       result.textCalls,
       [],

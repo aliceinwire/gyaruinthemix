@@ -358,7 +358,7 @@ async function makeRenderer(canvas) {
   const a = await assets(),
     ctx = canvas.getContext('2d', { willReadFrequently: true });
   ctx.imageSmoothingEnabled = false;
-  a.cityLandmarks = createLandmarkSprites(PALETTE, a.landmarkSheet);
+  a.cityLandmarks = createLandmarkSprites(a.landmarkSheets);
   a.crashCharacters = createCrashCharacters(PALETTE);
   const lights = dep8.createVehicleLights(ctx, PALETTE, a.cars);
   const marine = dep9.createMarine(ctx, PALETTE, a, peopleMotion, text, lights);
@@ -1561,7 +1561,7 @@ async function makeRenderer(canvas) {
     } = {},
   ) {
     const t = Math.min(SECONDS - 0.02, Math.max(0, n / FPS)),
-      m = motion(t, activeGame ? NAV.routeChoicesAt(activeGame) : undefined);
+      m = motion(t, activeGame?.routeChoices);
     if (activeGame) {
       Object.assign(m, music(activeGame.musicTime ?? activeGame.elapsed));
       if (m.port) {
@@ -1617,7 +1617,7 @@ async function makeRenderer(canvas) {
           ...o,
           type: 'traffic',
         })),
-        ...NAV.objects(m.travel, m.routeChoices),
+        ...NAV.objects(m.travel, m.routeChoices, activeGame?.routePreview),
       );
       if (!activeGame?.crash) objects.push({ type: 'player', z: R.PLAYER_Z });
       objects.sort((a, b) => b.z - a.z);
@@ -1628,19 +1628,17 @@ async function makeRenderer(canvas) {
             near = spansRoad ? structureSpan(o, m).near : o.z,
             limit = m.geometry.clipAt(near, outside || o.type === 'pier');
           if (limit <= 32) continue;
-          if (
-            m.tunnel &&
-            o.world >= m.tunnel.start &&
-            o.world <= m.tunnel.end
-          ) {
+          const objectTunnel = tunnelAtWorld(o.world, m.routeChoices);
+          if (objectTunnel) {
             const side = o.side || Math.sign(o.lateral || 0);
             if (
               outside &&
-              (m.tunnel.kind === 'closed' || side === -m.tunnel.openSide)
+              (objectTunnel.kind === 'closed' ||
+                side === -objectTunnel.openSide)
             )
               continue;
             if (
-              m.tunnel.kind === 'closed' &&
+              objectTunnel.kind === 'closed' &&
               (o.type === 'retaining' ||
                 (o.type === 'rail' && o.kind === 'guard'))
             )

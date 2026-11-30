@@ -75,7 +75,11 @@ export async function checkGameTest(origin) {
   );
   for (const path of [
     '/game/art/sprites.png',
-    '/game/art/landmarks.png',
+    '/game/art/landmarks-tokyo-kanagawa.png',
+    '/game/art/landmarks-hakone-tokai.png',
+    '/game/art/landmarks-kansai-chugoku.png',
+    '/game/art/landmarks-iwakuni-kyushu.png',
+    '/game/art/landmarks-okinawa.png',
     '/game/radio/car-stereo.css',
     '/game/radio/src/car-stereo.js',
     '/game/radio/src/stream-audio.js',

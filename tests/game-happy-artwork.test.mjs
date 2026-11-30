@@ -1,34 +1,66 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { createHash } from 'node:crypto';
+import sharp from 'sharp';
+import {
+  LANDMARK_SHEETS,
+  LANDMARK_ART,
+} from '../src/games/happy/landmark-art.js';
 import { LANDMARKS, landmarkArtCell } from '../src/games/happy/landmarks.js';
 import { createTranslator } from '../public/game/radio/src/i18n.js';
 
-test('the landmark atlas contains transparent artwork and distinct castle styles', async () => {
-  const bytes = await readFile(
-    new URL('../public/game/art/landmarks.png', import.meta.url),
+test('every city landmark owns a distinct transparent sprite with no generic fallback', async () => {
+  const expected = LANDMARKS.map((site) => `${site.city}/${site.name}`);
+  assert.equal(LANDMARK_ART.size, 68);
+  assert.deepEqual([...LANDMARK_ART.keys()].sort(), expected.sort());
+  assert.equal(new Set(LANDMARKS.map(landmarkArtCell)).size, 68);
+  assert.throws(
+    () => landmarkArtCell({ city: 'HAKONE', name: 'UNKNOWN', kind: 'shrine' }),
+    /Missing landmark artwork/,
   );
-  assert.equal(bytes.subarray(1, 4).toString(), 'PNG');
-  assert.equal(bytes.readUInt32BE(16), bytes.readUInt32BE(20));
-  assert.ok(bytes.readUInt32BE(16) >= 1024);
-  assert.equal(bytes[25], 6, 'The atlas preserves RGBA transparency');
-  const cells = LANDMARKS.map(landmarkArtCell).filter(
-    (cell) => cell !== undefined,
-  );
-  assert.equal(new Set(cells).size, 16);
-  const castles = ['HIMEJI', 'KUMAMOTO', 'OSAKA'].map((city) =>
-    landmarkArtCell(
-      LANDMARKS.find((site) => site.city === city && site.kind === 'castle'),
-    ),
-  );
-  assert.equal(
-    new Set(castles).size,
-    3,
-    'White plaster, black timber and copper roofs have distinct artwork',
-  );
+  const hashes = new Set();
+  for (const sheet of LANDMARK_SHEETS) {
+    const bytes = await readFile(
+      new URL(`../public${sheet.src}`, import.meta.url),
+    );
+    assert.equal(bytes.subarray(1, 4).toString(), 'PNG');
+    assert.equal(bytes[25], 6, 'The atlas preserves RGBA transparency');
+    const { data, info } = await sharp(bytes)
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    const w = info.width / sheet.columns,
+      h = info.height / sheet.rows;
+    for (let cell = 0; cell < sheet.sites.length; cell++) {
+      const pixels = [],
+        alpha = [];
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++) {
+          const i =
+            ((Math.floor(cell / sheet.columns) * h + y) * info.width +
+              (cell % sheet.columns) * w +
+              x) *
+            4;
+          pixels.push(...data.subarray(i, i + 4));
+          alpha.push(data[i + 3]);
+        }
+      assert.ok(
+        alpha.filter((a) => a < 16).length > w * h * 0.12,
+        `${sheet.sites[cell]} has a clear silhouette`,
+      );
+      assert.ok(
+        alpha.filter((a) => a > 220).length > 150,
+        `${sheet.sites[cell]} has visible artwork`,
+      );
+      hashes.add(
+        createHash('sha256').update(Buffer.from(pixels)).digest('hex'),
+      );
+    }
+  }
+  assert.equal(hashes.size, 68, 'No two cities share artwork pixels');
 });
 
-test('the artwork loader waits for both atlases, caches success and retries a missing atlas', async () => {
+test('the artwork loader waits for every city atlas, caches success and retries a missing atlas', async () => {
   const previousImage = globalThis.Image,
     previousDocument = globalThis.document;
   const requested = [];
@@ -38,7 +70,7 @@ test('the artwork loader waits for both atlases, caches success and retries a mi
       this.path = value;
       requested.push(value);
       queueMicrotask(() =>
-        fail && value.endsWith('landmarks.png')
+        fail && value.endsWith('landmarks-okinawa.png')
           ? this.onerror()
           : this.onload(),
       );
@@ -56,9 +88,12 @@ test('the artwork loader waits for both atlases, caches success and retries a mi
     assert.equal(first, second);
     const loaded = await first;
     assert.ok(loaded.cars.length > 1);
-    assert.equal(loaded.landmarkSheet.path, '/game/art/landmarks.png');
+    assert.deepEqual(
+      loaded.landmarkSheets.map((sheet) => sheet.path),
+      LANDMARK_SHEETS.map((sheet) => sheet.src),
+    );
     assert.equal(await assets(), loaded);
-    assert.equal(requested.length, 4);
+    assert.equal(requested.length, 12);
   } finally {
     if (previousImage === undefined) delete globalThis.Image;
     else globalThis.Image = previousImage;
