@@ -2,6 +2,7 @@ import { createCanvas } from './canvas.js';
 import { assets } from './assets.js';
 import { trafficAt } from './traffic.js';
 import { visiblePickups } from './simulation.js';
+import { crashPose } from './crash.js';
 import * as dep0 from './route.js';
 import * as dep1 from './markings.js';
 import * as dep2 from './panels.js';
@@ -878,7 +879,11 @@ async function makeRenderer(canvas) {
       Math.round(w * 0.8),
       Math.max(1, Math.round(2 * r.scale)),
     );
-    ctx.drawImage(sprite, x - Math.floor(w / 2), y - h, w, h);
+    ctx.save();
+    ctx.translate(x, y - h / 2);
+    ctx.rotate(o.yaw || 0);
+    ctx.drawImage(sprite, -Math.floor(w / 2), -h / 2, w, h);
+    ctx.restore();
   }
   const signCache = new Map();
   function signSprite(f) {
@@ -1099,7 +1104,7 @@ async function makeRenderer(canvas) {
           }
         : peopleMotion(m.t, m);
     ctx.save();
-    ctx.globalAlpha = (1 - m.park) * (1 - m.ship);
+    ctx.globalAlpha = (1 - m.park) * (1 - m.ship) * (m.recoveryAlpha ?? 1);
     const x = Math.round(position.x),
       y = Math.round(position.y),
       top = y - sprite.height,
@@ -1154,6 +1159,75 @@ async function makeRenderer(canvas) {
           h: sprite.height,
         },
       );
+    ctx.restore();
+  }
+  function accident(n, m) {
+    if (activeGame.crash.age < 0.12) {
+      player(n, { ...m, noIndicators: true }, true);
+      return;
+    }
+    const pose = crashPose(activeGame.crash, activeGame.reducedMotion);
+    if (pose.reforming) {
+      player(n, { ...m, recoveryAlpha: pose.alpha, noIndicators: true }, true);
+      return;
+    }
+    const position = playerPosition(n, m),
+      x = position.x + pose.drift,
+      y = PLAYER_Y - 16;
+    ctx.save();
+    ctx.globalAlpha = pose.alpha;
+    ctx.fillStyle = PALETTE[0];
+    ctx.beginPath();
+    ctx.ellipse(x, PLAYER_Y, 25 - pose.lift * 0.2, 3, 0, 0, TAU);
+    ctx.fill();
+    if (pose.dust > 0)
+      for (let i = 0; i < 9; i++) {
+        const spread = 7 + activeGame.crash.age * 18,
+          dx = Math.sin(i * 2.4) * spread,
+          dy = Math.cos(i * 3.1) * 6;
+        ctx.globalAlpha = pose.alpha * pose.dust * 0.5;
+        ctx.fillStyle = PALETTE[i % 2 ? 8 : 7];
+        ctx.fillRect(
+          Math.round(x + dx),
+          Math.round(PLAYER_Y - 4 + dy),
+          4 + (i % 3),
+          3,
+        );
+      }
+    ctx.globalAlpha = pose.alpha;
+    const drawCar = () => {
+      ctx.save();
+      ctx.translate(Math.round(x), Math.round(y - pose.lift));
+      ctx.rotate(pose.angle);
+      ctx.drawImage(a.cars[0], -28, -18);
+      ctx.restore();
+    };
+    drawCar();
+    for (const [i, person] of pose.people.entries()) {
+      const actor = a.deckWalk[i === 0 ? 3 : 0],
+        px = position.x + person.x,
+        py = y + person.y;
+      ctx.fillStyle = PALETTE[0];
+      ctx.fillRect(Math.round(px - 6), PLAYER_Y + 2, 12, 2);
+      ctx.save();
+      ctx.translate(Math.round(px), Math.round(py));
+      ctx.rotate(person.angle);
+      ctx.drawImage(
+        actor,
+        -Math.round(actor.width / 2),
+        -Math.round(actor.height / 2),
+      );
+      ctx.restore();
+      if (person.landed)
+        for (let star = 0; star < 3; star++) {
+          const angle = (star * TAU) / 3 + activeGame.crash.age * 2,
+            sx = Math.round(px + Math.cos(angle) * 12),
+            sy = Math.round(py - 18 + Math.sin(angle) * 3);
+          ctx.fillStyle = PALETTE[29];
+          ctx.fillRect(sx - 2, sy, 5, 1);
+          ctx.fillRect(sx, sy - 2, 1, 5);
+        }
+    }
     ctx.restore();
   }
   function cloud(cx, cy, radius, fade, seed, city) {
@@ -1333,6 +1407,9 @@ async function makeRenderer(canvas) {
       Object.assign(m, music(activeGame.musicTime ?? activeGame.elapsed));
       if (!m.port) m.speed = Math.round(activeGame.speed);
       m.player = activeGame;
+      const follow = activeGame.cameraLane || 0;
+      m.cameraOffset =
+        Math.sign(follow) * Math.max(0, Math.abs(follow) - 1) * 72;
       PLAYER[n] = { lane: activeGame.lane, velocity: activeGame.velocity };
     }
     m.noIndicators = noIndicators;
@@ -1353,9 +1430,13 @@ async function makeRenderer(canvas) {
       const roadOcclusion = createRoadOcclusion(m);
       const objects = WORLD.objects(m.travel);
       objects.push(
-        ...trafficAt(t).map((o) => ({ ...o, type: 'traffic' })),
+        ...trafficAt(t, activeGame?.traffic).map((o) => ({
+          ...o,
+          type: 'traffic',
+        })),
         ...NAV.objects(m.travel),
       );
+      if (!activeGame?.crash) objects.push({ type: 'player', z: R.PLAYER_Z });
       objects.sort((a, b) => b.z - a.z);
       if (m.ship < 0.99 && m.park < 0.99)
         for (const o of objects) {
@@ -1398,7 +1479,8 @@ async function makeRenderer(canvas) {
             ].includes(o.type)
           )
             roadOcclusion.clip(ctx, Math.max(8, o.z - 20));
-          if (o.type === 'landmark') landmark(o, m);
+          if (o.type === 'player') player(n, m, freezePeople);
+          else if (o.type === 'landmark') landmark(o, m);
           else if (o.type === 'traffic') traffic(o, m);
           else if (o.type === 'rail' || o.type === 'forkRail') rail(o, m);
           else if (o.type === 'tower') tower(o, m);
@@ -1409,8 +1491,8 @@ async function makeRenderer(canvas) {
           ctx.restore();
         }
       pickups(m);
-      player(n, m, freezePeople);
-      if (!noSmoke) smoke(n, m);
+      if (activeGame?.crash) accident(n, m);
+      else if (!noSmoke) smoke(n, m);
     }
     if (m.weather.dark > 0) {
       ctx.globalAlpha = m.weather.dark;

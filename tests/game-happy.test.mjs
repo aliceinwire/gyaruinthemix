@@ -34,10 +34,10 @@ test('steering is bounded, boost is finite, and braking reduces actual road trav
   const boosted = driving(),
     braking = driving();
   for (let n = 0; n < 120; n++) {
-    step(boosted, { steer: 1, boost: true }, 1 / 60);
+    step(boosted, { steer: 0.2, boost: true }, 1 / 60);
     step(braking, { brake: true }, 1 / 60);
   }
-  assert.ok(boosted.lane > 1 && boosted.lane <= 1.65);
+  assert.ok(boosted.lane > 0.5 && boosted.lane < 1.32);
   assert.ok(boosted.boost < 100 && boosted.boost >= 0);
   assert.ok(braking.progress < boosted.progress);
   assert.ok(braking.speed < 160);

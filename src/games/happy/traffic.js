@@ -1,4 +1,4 @@
-import { shipAt, NAV } from './route.js';
+import { shipAt, NAV, PLAYER_Z, profileAtTime, clamp } from './route.js';
 
 export function random(seed) {
   let state = seed >>> 0;
@@ -30,10 +30,113 @@ for (
     relative: 110 + rng() * 45,
   });
 }
-export function trafficAt(t) {
-  if (t >= 630) return [];
-  return TRAFFIC.map((o) => ({
+const widths = [49, 50, 55, 52, 54, 52],
+  byId = new Map(TRAFFIC.map((car) => [car.id, car]));
+export const CONTACT_DEPTH = 4.8;
+export function trafficPosition(o, t, bodies) {
+  const body = bodies?.get(o.id);
+  return {
     ...o,
-    z: 22 + o.relative * (o.passTime - t),
-  })).filter((o) => o.z > 10 && o.z < 1800);
+    lane: o.lane + (body?.lateral || 0),
+    z: 22 + o.relative * (o.passTime - t) + (body?.depth || 0),
+    impact: body?.impact || 0,
+    yaw: clamp((body?.velocity || 0) * 0.07, -0.18, 0.18),
+    hidden: body?.hidden || false,
+  };
+}
+export function trafficAt(t, bodies) {
+  if (t >= 630) return [];
+  return TRAFFIC.map((o) => trafficPosition(o, t, bodies)).filter(
+    (o) => !o.hidden && o.z > 10 && o.z < 1800,
+  );
+}
+function bodyFor(run, id) {
+  if (!run.traffic.has(id))
+    run.traffic.set(id, {
+      lateral: 0,
+      velocity: 0,
+      depth: 0,
+      push: 0,
+      impact: 0,
+      hit: false,
+    });
+  return run.traffic.get(id);
+}
+export function advanceTraffic(run, dt) {
+  for (const [id, b] of run.traffic) {
+    const car = byId.get(id);
+    if (!car || car.passTime < run.progress - 3) {
+      run.traffic.delete(id);
+      continue;
+    }
+    b.lateral += (b.velocity * (1 - Math.exp(-1.8 * dt))) / 1.8;
+    b.depth += (b.push * (1 - Math.exp(-1.4 * dt))) / 1.4;
+    b.velocity *= Math.exp(-1.8 * dt);
+    b.push *= Math.exp(-1.4 * dt);
+    b.impact = Math.max(0, b.impact - dt);
+    const lane = clamp(car.lane + b.lateral, -1.32, 1.32);
+    if (lane !== car.lane + b.lateral) b.velocity = 0;
+    b.lateral = lane - car.lane;
+  }
+}
+
+/** Resolve solid footprints at the same depth and lane used by the renderer. */
+export function resolveTraffic(run, previous) {
+  let event = '';
+  const roadWidth = profileAtTime(run.progress).width;
+  for (const o of TRAFFIC) {
+    if (o.passTime > run.progress + 3) break;
+    if (o.passTime < previous - 3) continue;
+    const p = trafficPosition(o, run.progress, run.traffic);
+    if (p.hidden) continue;
+    const dx = run.lane - p.lane,
+      dz = p.z - PLAYER_Z,
+      halfWidth = ((56 / (22 / PLAYER_Z) + widths[o.kind]) * 0.75) / roadWidth;
+    if (Math.abs(dx) < halfWidth && Math.abs(dz) < CONTACT_DEPTH) {
+      const b = bodyFor(run, o.id),
+        side = Math.sign(dx) || Math.sign(o.lane) || (o.id % 2 ? 1 : -1),
+        penetrationX = halfWidth - Math.abs(dx),
+        penetrationZ = CONTACT_DEPTH - Math.abs(dz);
+      if (penetrationX / halfWidth < penetrationZ / CONTACT_DEPTH) {
+        run.lane += side * (penetrationX * 0.45 + 0.002);
+        b.lateral -= side * (penetrationX * 0.55 + 0.002);
+      } else {
+        b.depth += (Math.sign(dz) || 1) * (penetrationZ + 0.02);
+      }
+      if (!b.hit) {
+        b.hit = true;
+        b.velocity -= side * 1.7;
+        b.push += (Math.sign(dz) || 1) * o.relative * (run.speed / 340) * 0.8;
+        b.impact = 0.45;
+        run.velocity += side * 1.4;
+        run.speed *= 0.45;
+        run.combo = 0;
+        run.resolved.add(o.id);
+        if (run.invulnerable <= 0) {
+          run.health = Math.max(0, run.health - 18);
+          run.invulnerable = 1.4;
+          run.collision = 0.5;
+          event = 'impact';
+        }
+      }
+    }
+    if (
+      !run.resolved.has(o.id) &&
+      o.passTime >= previous &&
+      o.passTime <= run.progress
+    ) {
+      run.resolved.add(o.id);
+      if (Math.abs(dx) >= halfWidth && Math.abs(dx) < 0.95) {
+        run.score += 75;
+        if (!event) event = 'near';
+      }
+    }
+  }
+  return event;
+}
+export function clearRecoveryLane(run) {
+  for (const o of TRAFFIC) {
+    const p = trafficPosition(o, run.progress, run.traffic);
+    if (Math.abs(p.z - PLAYER_Z) < 100) bodyFor(run, o.id).hidden = true;
+  }
 }
