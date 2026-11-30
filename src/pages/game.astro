@@ -50,7 +50,20 @@ import { releaseVersion } from '../data/release.mjs';
                 >ジェスチャー</option
               ></select
             >
-          </div><button id="pause" disabled data-copy="pause">ひと休み</button>
+          </div><div class="play-actions">
+            <button
+              id="radio-toggle"
+              class="radio-toggle"
+              type="button"
+              aria-controls="car-stereo"
+              aria-expanded="true"
+              aria-label="ラジオを隠す"
+              title="ラジオを隠す"
+              data-copy-label="hideRadio"
+              ><span aria-hidden="true">RADIO</span></button
+            >
+            <button id="pause" disabled data-copy="pause">ひと休み</button>
+          </div>
         </div>
         <div class="viewport">
           <canvas
@@ -212,23 +225,6 @@ import { releaseVersion } from '../data/release.mjs';
               >SHINJUKU</strong
             >
           </p>
-          <div class="city-metrics">
-            <div>
-              <span class="label" data-copy="cityScore">街のスコア</span><b
-                id="city-score">0</b
-              >
-            </div>
-            <div>
-              <span class="label" data-copy="cityTime">街のタイム</span><b
-                id="city-time">00:00.00</b
-              >
-            </div>
-            <div>
-              <span class="label" data-copy="combo">ハート連続</span><b
-                id="combo">×0</b
-              >
-            </div>
-          </div>
         </section>
         <section class="score-panel">
           <div>
@@ -238,6 +234,10 @@ import { releaseVersion } from '../data/release.mjs';
           </div><div>
             <span class="label" data-copy="best">BEST</span><strong id="best"
               >0</strong
+            >
+          </div><div>
+            <span class="label" data-copy="combo">COMBO</span><strong id="combo"
+              >×0</strong
             >
           </div>
         </section>
