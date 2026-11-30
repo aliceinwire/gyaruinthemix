@@ -1,6 +1,7 @@
 import * as R from './route.js';
 import { cityNamed } from './itinerary.js';
-import { Path2D } from './canvas.js';
+import { createCanvas } from './canvas.js';
+import { createDepthRaster } from './depth-raster.js';
 
 const definitions = [
   ['KAWASAKI', 9, 14, 'closed', 1],
@@ -19,266 +20,261 @@ const definitions = [
   ['KUMAMOTO', 8, 14, 'closed', 1],
   ['KAGOSHIMA', 4, 11, 'gallery', 0],
 ];
-export const TUNNELS = definitions.map(
-  ([city, from, to, kind, side], index) => {
-    const scene = cityNamed(city),
-      startTime = scene.start + from,
-      endTime = scene.start + to;
-    return Object.freeze({
-      id: index,
-      city,
-      kind,
-      side,
-      startTime,
-      endTime,
-      start: R.distanceAt(startTime) + R.PLAYER_Z,
-      end: R.distanceAt(endTime) + R.PLAYER_Z,
-      fork: side ? R.NAV.FORKS.find((f) => f.city === city) : null,
-      openSide: scene.shore ? -1 : 1,
-    });
-  },
-);
+export const TUNNELS = definitions.map(([city, from, to, kind, side], id) => {
+  const scene = cityNamed(city),
+    fork = side ? R.NAV.FORKS.find((f) => f.city === city) : null,
+    startTime = Math.max(scene.start + from, fork ? fork.time + 2 : 0),
+    endTime = Math.min(scene.start + to, fork ? fork.endTime - 2 : Infinity);
+  return Object.freeze({
+    id,
+    city,
+    kind,
+    side,
+    fork,
+    startTime,
+    endTime,
+    start: R.distanceAt(startTime) + R.PLAYER_Z,
+    end: R.distanceAt(endTime) + R.PLAYER_Z,
+    openSide: scene.shore ? -1 : 1,
+  });
+});
+const selected = (tunnel, choices) =>
+  !tunnel.fork || R.NAV.selectedSide(tunnel.fork, choices) === tunnel.side;
 export function tunnelAt(t, choices) {
   return (
     TUNNELS.find(
-      (s) =>
-        t >= s.startTime &&
-        t < s.endTime &&
-        (!s.fork || R.NAV.selectedSide(s.fork, choices) === s.side),
+      (s) => t >= s.startTime && t < s.endTime && selected(s, choices),
+    ) || null
+  );
+}
+export function tunnelAtWorld(world, choices) {
+  return (
+    TUNNELS.find(
+      (s) => world >= s.start && world < s.end && selected(s, choices),
     ) || null
   );
 }
 export function tunnelCover(t, choices) {
   const s = tunnelAt(t, choices);
-  if (!s) return 0;
-  return (
-    R.smooth(s.startTime, s.startTime + 0.65, t) *
-    (1 - R.smooth(s.endTime - 0.65, s.endTime, t))
-  );
+  return s
+    ? R.smooth(s.startTime, s.startTime + 0.65, t) *
+        (1 - R.smooth(s.endTime - 0.65, s.endTime, t))
+    : 0;
 }
+
 export function tunnelObjects(travel) {
-  const result = [];
+  const out = [];
   for (const tunnel of TUNNELS) {
-    if (tunnel.end < travel + 3 || tunnel.start > travel + 3200) continue;
-    for (let world = tunnel.start; world < tunnel.end; world += 120) {
-      const near = Math.max(travel + 3, world),
-        far = Math.min(world + 120, tunnel.end);
-      if (far <= near || near > travel + 3200) continue;
-      result.push({
+    const from = Math.max(travel + 8, tunnel.start),
+      to = Math.min(travel + 3200, tunnel.end);
+    if (from >= to) continue;
+    let near = from;
+    while (near < to) {
+      const far = Math.min(
+        to,
+        near + Math.max(2, Math.min(36, (near - travel) * 0.14)),
+      );
+      out.push({
         type: 'tunnel',
         tunnel,
         near,
         far,
-        portal: world === tunnel.start && near === world,
-        z: (near + far) / 2 - travel,
+        portal: near === tunnel.start,
+        z: near - travel,
       });
+      near = far;
     }
   }
-  return result;
+  return out;
 }
+
 export function tunnelCrossSection(world, tunnel, m) {
-  const z = Math.max(3, world - m.travel),
+  const z = Math.max(8, world - m.travel),
     p = R.point(z, m);
   let center = p.center;
-  if (
-    tunnel.fork &&
-    R.NAV.selectedSide(tunnel.fork, m.routeChoices) !== tunnel.side
-  )
+  if (tunnel.fork && !selected(tunnel, m.routeChoices))
     center += R.NAV.branchOffset(tunnel.fork, world, p.scale, m.routeChoices);
-  const half = p.half * 1.4;
+  const half = p.half * 1.3;
   return {
     z,
     center,
     left: center - half,
     right: center + half,
     y: p.y,
-    roof: p.y - 220 * p.scale,
+    roof: p.y - 230 * p.scale,
     scale: p.scale,
     half,
   };
 }
-export function tunnelSilhouettes(depth, m) {
-  const polygons = [];
-  for (const tunnel of TUNNELS) {
-    const from = Math.max(m.travel + 3, tunnel.start),
-      to = Math.min(m.travel + depth - 0.01, m.travel + 3200, tunnel.end);
-    if (from >= to) continue;
-    const rows = [];
-    for (let world = from; world < to; world += 60)
-      rows.push(tunnelCrossSection(world, tunnel, m));
-    rows.push(tunnelCrossSection(to, tunnel, m));
-    polygons.push([
-      ...rows.map((p) => [p.left, p.roof]),
-      ...rows.toReversed().map((p) => [p.right, p.roof]),
-    ]);
-    for (const side of [-1, 1]) {
-      if (tunnel.kind !== 'closed' && side === tunnel.openSide) continue;
-      const edge = side < 0 ? 'left' : 'right';
-      polygons.push([
-        ...rows.map((p) => [p[edge], p.y]),
-        ...rows.toReversed().map((p) => [p[edge], p.roof]),
-      ]);
-    }
-  }
-  return polygons;
-}
-export function createTunnelOcclusion(m) {
-  const cache = new Map();
-  return (ctx, depth) => {
-    const key = Math.floor(Math.log2(Math.max(3, depth)) * 8);
-    if (!cache.has(key))
-      cache.set(
-        key,
-        tunnelSilhouettes(2 ** (key / 8), m).map((points) => {
-          const path = new Path2D();
-          path.rect(0, 32, 320, 250);
-          path.moveTo(...points[0]);
-          for (const point of points.slice(1)) path.lineTo(...point);
-          path.closePath();
-          return path;
-        }),
-      );
-    for (const path of cache.get(key)) ctx.clip(path, 'evenodd');
+
+function vertex(p, world, side, height) {
+  return {
+    x: p.center + side * p.half,
+    y: p.y - height * p.scale,
+    z: p.z,
+    u: world,
+    v: height,
   };
 }
-export function createTunnelRenderer(ctx, palette) {
-  const poly = (points, color) => {
-    ctx.fillStyle = palette[color];
-    ctx.beginPath();
-    points.forEach(([x, y], i) =>
-      i
-        ? ctx.lineTo(Math.round(x), Math.round(y))
-        : ctx.moveTo(Math.round(x), Math.round(y)),
-    );
-    ctx.closePath();
-    ctx.fill();
-  };
-  const wall = (a, b, side, color) => {
-    const x = side < 0 ? 'left' : 'right';
-    poly(
-      [
-        [a[x], a.y],
-        [a[x], a.roof],
-        [b[x], b.roof],
-        [b[x], b.y],
-      ],
-      color,
-    );
-    poly(
-      [
-        [a[x], a.y - 7 * a.scale],
-        [a[x], a.y - 11 * a.scale],
-        [b[x], b.y - 11 * b.scale],
-        [b[x], b.y - 7 * b.scale],
-      ],
-      28,
-    );
-  };
-  return (o, m) => {
+const wallMaterial = (side) => (u, v) => {
+  if (v < 13) return 7;
+  if (v < 15 || v > 168) return 8;
+  const row = Math.floor(v / 25),
+    joint = ((u + (row % 2) * 50) % 100) / 100;
+  if (v % 25 < 0.8 || joint < 0.008) return 2;
+  return (Math.floor(u / 8) + row * 3) % 13 === 0 ? 5 : side < 0 ? 3 : 4;
+};
+const roofMaterial = (u, v) => {
+  if (u % 120 < 4) return 6;
+  return v > 215 ? 11 : 2;
+};
+
+export function rasterizeTunnels(m, raster = createDepthRaster()) {
+  raster.clear(m.geometry.rows);
+  const sideMaterials = { '-1': wallMaterial(-1), 1: wallMaterial(1) };
+  for (const o of tunnelObjects(m.travel)) {
     const { tunnel } = o,
       a = tunnelCrossSection(o.near, tunnel, m),
-      b = tunnelCrossSection(o.far, tunnel, m);
-    poly(
-      [
-        [a.left, a.roof],
-        [a.right, a.roof],
-        [b.right, b.roof],
-        [b.left, b.roof],
-      ],
-      11,
-    );
+      b = tunnelCrossSection(o.far, tunnel, m),
+      at = (p, world, side, height) => vertex(p, world, side, height),
+      span = (s0, h0, s1, h1, material) =>
+        raster.face(
+          [
+            at(a, o.near, s0, h0),
+            at(a, o.near, s1, h1),
+            at(b, o.far, s1, h1),
+            at(b, o.far, s0, h0),
+          ],
+          material,
+        );
+    if (tunnel.kind === 'closed') {
+      span(-1, 175, -0.72, 230, roofMaterial);
+      span(-0.72, 230, 0.72, 230, roofMaterial);
+      span(0.72, 230, 1, 175, roofMaterial);
+    } else span(-1, 230, 1, 230, (u) => (u % 120 < 5 ? 7 : 4));
     for (const side of [-1, 1]) {
-      poly(
-        [
-          [a.center + (side * a.half) / 1.4, a.y],
-          [a.center + side * a.half, a.y],
-          [b.center + side * b.half, b.y],
-          [b.center + (side * b.half) / 1.4, b.y],
-        ],
-        7,
-      );
-      if (tunnel.kind === 'closed' || side !== tunnel.openSide)
-        wall(a, b, side, side < 0 ? 3 : 4);
-      else {
-        const x = side < 0 ? a.left : a.right,
-          w = Math.max(1, 7 * a.scale);
-        poly(
-          [
-            [x - w, a.y],
-            [x - w, a.roof],
-            [x + w, a.roof],
-            [x + w, a.y],
-          ],
-          8,
+      if (tunnel.kind === 'closed' || side !== tunnel.openSide) {
+        span(
+          side,
+          0,
+          side,
+          tunnel.kind === 'closed' ? 175 : 230,
+          sideMaterials[side],
         );
-        poly(
+        const lampWorld = Math.ceil(o.near / 120) * 120;
+        if (tunnel.kind === 'closed' && lampWorld < o.far) {
+          const p = tunnelCrossSection(lampWorld, tunnel, m);
+          raster.face(
+            [
+              at(p, lampWorld, side * 0.992, 148),
+              at(p, lampWorld, side * 0.992, 159),
+              at(
+                tunnelCrossSection(lampWorld + 8, tunnel, m),
+                lampWorld + 8,
+                side * 0.992,
+                159,
+              ),
+              at(
+                tunnelCrossSection(lampWorld + 8, tunnel, m),
+                lampWorld + 8,
+                side * 0.992,
+                148,
+              ),
+            ],
+            29,
+          );
+        }
+      } else {
+        const world = Math.ceil(o.near / 120) * 120;
+        if (world < o.far) {
+          const p = tunnelCrossSection(world, tunnel, m),
+            q = tunnelCrossSection(world + 8, tunnel, m);
+          raster.face(
+            [
+              at(p, world, side, 0),
+              at(p, world, side, 230),
+              at(p, world, side + side * 0.045, 230),
+              at(p, world, side + side * 0.045, 0),
+            ],
+            8,
+          );
+          raster.face(
+            [
+              at(p, world, side, 0),
+              at(p, world, side, 230),
+              at(q, world + 8, side, 230),
+              at(q, world + 8, side, 0),
+            ],
+            7,
+          );
+        }
+      }
+    }
+    if (o.portal || o.far === tunnel.end) {
+      const p = o.portal ? a : b,
+        world = o.portal ? o.near : o.far;
+      const outline =
+        tunnel.kind === 'closed'
+          ? [
+              [-1, 0],
+              [-1, 175],
+              [-0.72, 230],
+              [0.72, 230],
+              [1, 175],
+              [1, 0],
+            ]
+          : [
+              [-1, 0],
+              [-1, 230],
+              [1, 230],
+              [1, 0],
+            ];
+      for (let i = 0; i < outline.length - 1; i++) {
+        if (
+          tunnel.kind === 'gallery' &&
+          ((i === 0 && tunnel.openSide === -1) ||
+            (i === 2 && tunnel.openSide === 1))
+        )
+          continue;
+        const [s0, h0] = outline[i],
+          [s1, h1] = outline[i + 1];
+        raster.face(
           [
-            [x + w, a.y],
-            [x + w, a.roof],
-            [x + w + 3 * a.scale, a.roof],
-            [x + w + 3 * a.scale, a.y],
+            at(p, world, s0, h0),
+            at(p, world, s1, h1),
+            at(p, world, s1 * 1.075, h1 + (h1 ? 12 : 0)),
+            at(p, world, s0 * 1.075, h0 + (h0 ? 12 : 0)),
           ],
-          7,
+          o.portal ? 8 : 6,
         );
       }
-      const lightA = a.center + side * a.half * 0.62,
-        lightB = b.center + side * b.half * 0.62;
-      if (
-        tunnel.kind === 'closed' &&
-        Math.floor((o.near - tunnel.start) / 120) % 2 === 0
-      )
-        poly(
-          [
-            [lightA - 2 * a.scale, a.roof + 4 * a.scale],
-            [lightA + 2 * a.scale, a.roof + 4 * a.scale],
-            [lightB + 2 * b.scale, b.roof + 4 * b.scale],
-            [lightB - 2 * b.scale, b.roof + 4 * b.scale],
-          ],
-          29,
-        );
     }
-    const beam = Math.max(1, 5 * a.scale);
-    poly(
-      [
-        [a.left, a.roof],
-        [a.right, a.roof],
-        [a.right, a.roof + beam],
-        [a.left, a.roof + beam],
-      ],
-      7,
-    );
-    if (o.portal) {
-      const rim = Math.max(1, 15 * a.scale);
-      for (const side of [-1, 1]) {
-        const x = side < 0 ? a.left : a.right;
-        poly(
-          [
-            [x - side * rim, a.y],
-            [x - side * rim, a.roof - rim],
-            [x + side * rim, a.roof - rim],
-            [x + side * rim, a.y],
-          ],
-          8,
-        );
-      }
-      poly(
-        [
-          [a.left - rim, a.roof - rim],
-          [a.right + rim, a.roof - rim],
-          [a.right, a.roof],
-          [a.left, a.roof],
-        ],
-        8,
+  }
+  return raster;
+}
+
+export function createTunnelRenderer(ctx, palette) {
+  const raster = createDepthRaster(),
+    canvas = createCanvas(320, 250),
+    g = canvas.getContext('2d'),
+    image = g.createImageData(320, 250),
+    words = new Uint32Array(image.data.buffer),
+    colors = palette.map((color) => {
+      const n = Number.parseInt(color.slice(1), 16);
+      return (
+        ((255 << 24) |
+          (n >>> 16) |
+          (((n >>> 8) & 255) << 8) |
+          ((n & 255) << 16)) >>>
+        0
       );
-      poly(
-        [
-          [a.left - rim, a.roof - rim],
-          [a.right + rim, a.roof - rim],
-          [a.right + rim, a.roof - rim - 4 * a.scale],
-          [a.left - rim, a.roof - rim - 4 * a.scale],
-        ],
-        9,
-      );
-    }
+    });
+  return (m) => {
+    rasterizeTunnels(m, raster);
+    for (let i = 0; i < words.length; i++)
+      words[i] = raster.colors[i] ? colors[raster.colors[i] - 1] : 0;
+    g.putImageData(image, 0, 0);
+    ctx.drawImage(canvas, 0, 32);
+    return raster.clip;
   };
 }

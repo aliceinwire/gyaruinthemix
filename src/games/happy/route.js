@@ -70,11 +70,19 @@ function bridgeAt(w) {
   return {
     scene: s,
     kind: s.bridge,
+    style:
+      s.name === 'HAMAMATSU'
+        ? 'hamanako'
+        : s.name === 'SHIMONOSEKI'
+          ? 'kanmon'
+          : 'river',
     start,
     end,
     u: (w - start) / (end - start),
     height:
-      480 * smooth(start, start + 650, w) * (1 - smooth(end - 650, end, w)),
+      (s.name === 'HAMAMATSU' ? 160 : 480) *
+      smooth(start, start + 650, w) *
+      (1 - smooth(end - 650, end, w)),
   };
 }
 function baseHeight(w) {
@@ -96,7 +104,16 @@ for (let i = 0; i < heights.length; i++) {
     b = baseHeight(w),
     bridge = bridgeAt(w);
   baseHeights[i] = b;
-  heights[i] = b + (bridge ? bridge.height : 0);
+  heights[i] =
+    bridge?.style === 'hamanako'
+      ? mix(
+          b,
+          mix(baseHeight(bridge.start), baseHeight(bridge.end), bridge.u) +
+            100 * Math.sin(Math.PI * bridge.u),
+          smooth(bridge.start, bridge.start + 240, w) *
+            (1 - smooth(bridge.end - 240, bridge.end, w)),
+        )
+      : b + (bridge ? bridge.height : 0);
 }
 function sample(array, w) {
   w = Math.max(0, w) / STEP;
@@ -113,10 +130,22 @@ NAV.configure(distanceAt, PLAYER_Z);
 function lateralAt(travel, z, choices) {
   const anchor = travel + PLAYER_Z,
     w = travel + z;
-  const centre = (x) =>
-    22000 * Math.sin(x / 2200) + 5300 * Math.sin(x / 850 + 0.4);
-  const heading =
-    10 * Math.cos(anchor / 2200) + (5300 / 850) * Math.cos(anchor / 850 + 0.4);
+  const centre = (x) => {
+    const scene = atTime(x / RATE),
+      u = clamp((x / RATE - scene.start) / scene.duration);
+    const local =
+      scene.name === 'HAMAMATSU'
+        ? 4500 * Math.sin(u * Math.PI * 2)
+        : scene.name === 'HAKONE' && choices?.hakone !== 1
+          ? 11500 * Math.sin(u * Math.PI * 6)
+          : 0;
+    return (
+      22000 * Math.sin(x / 2200) +
+      5300 * Math.sin(x / 850 + 0.4) +
+      local * Math.sin(Math.PI * u) ** 2
+    );
+  };
+  const heading = (centre(anchor + 1) - centre(anchor - 1)) / 2;
   const raw =
     ((centre(w) - centre(anchor) - heading * (z - PLAYER_Z)) * 22) / z;
   const factor = 1 + (0.3 * profileAt(travel).grade) / 1450;

@@ -1,12 +1,15 @@
 import { createLandmarkSprites } from './landmarks.js';
 import {
-  tunnelObjects,
   tunnelAt,
+  tunnelAtWorld,
   tunnelCover,
   createTunnelRenderer,
-  createTunnelOcclusion,
 } from './tunnels.js';
 import { createCanvas } from './canvas.js';
+import {
+  createRoadStructures,
+  suspensionCableHeight,
+} from './road-structures.js';
 import { assets } from './assets.js';
 import { trafficAt } from './traffic.js';
 import { visiblePickups } from './simulation.js';
@@ -353,10 +356,11 @@ async function makeRenderer(canvas) {
   const a = await assets(),
     ctx = canvas.getContext('2d', { willReadFrequently: true });
   ctx.imageSmoothingEnabled = false;
-  a.cityLandmarks = createLandmarkSprites(PALETTE, text);
+  a.cityLandmarks = createLandmarkSprites(PALETTE);
   const lights = dep8.createVehicleLights(ctx, PALETTE, a.cars);
   const marine = dep9.createMarine(ctx, PALETTE, a, peopleMotion, text, lights);
-  const drawTunnel = createTunnelRenderer(ctx, PALETTE);
+  const drawTunnels = createTunnelRenderer(ctx, PALETTE);
+  const structures = createRoadStructures(ctx, PALETTE);
   const imageData = ctx.createImageData(SIZE, SIZE),
     pixels = imageData.data,
     words = new Uint32Array(pixels.buffer);
@@ -535,7 +539,7 @@ async function makeRenderer(canvas) {
   function landmark(o, m) {
     const q = VIEW_DEPTH / o.z,
       sprite = a[o.family][o.kind],
-      size = o.size / sprite.width,
+      size = o.size / (sprite.referenceWidth || sprite.width),
       w = Math.max(1, Math.round(sprite.width * size * q)),
       h = Math.max(1, Math.round(sprite.height * size * q));
     const p = project(o.z, m, true),
@@ -641,7 +645,13 @@ async function makeRenderer(canvas) {
         ctx.fillRect(x - curb, y, curb, 1);
         ctx.fillRect(right, y, curb, 1);
       }
-      ctx.fillStyle = Math.floor(world / 96) % 2 ? mat.asphalt : mat.asphaltAlt;
+      const shelter = tunnelAtWorld(world, m.routeChoices);
+      ctx.fillStyle =
+        shelter && shelter.kind === 'closed'
+          ? PALETTE[Math.floor(world / 96) % 2 ? 1 : 11]
+          : Math.floor(world / 96) % 2
+            ? mat.asphalt
+            : mat.asphaltAlt;
       for (const u of cross.union)
         ctx.fillRect(
           Math.round(u.left),
@@ -779,8 +789,9 @@ async function makeRenderer(canvas) {
       s = a[o.family][o.kind];
     if (o.type === 'landmark') {
       const q = VIEW_DEPTH / o.z,
-        w = Math.max(1, Math.round(o.size * q)),
-        h = Math.max(1, Math.round(((s.height * o.size) / s.width) * q));
+        unit = o.size / (s.referenceWidth || s.width),
+        w = Math.max(1, Math.round(s.width * unit * q)),
+        h = Math.max(1, Math.round(s.height * unit * q));
       return {
         x: Math.round(p.center + landmarkLateral(o, m) * q - w / 2),
         y: Math.round(p.y) - h,
@@ -799,6 +810,51 @@ async function makeRenderer(canvas) {
               (p.half + (o.offset + outsideBranch(o, m, o.side)) * p.scale),
         ) + (o.side < 0 ? -w : 0);
     return { x, y: Math.round(p.y) - h, w, h };
+  }
+  function roadObjectBounds(o, m) {
+    if (o.type === 'player') {
+      const p = project(o.z, m),
+        x = p.center + ((p.half * 2) / 3) * (activeGame?.lane || 0);
+      return { x: x - 60, y: 190, w: 120, h: 92 };
+    }
+    if (o.type === 'traffic') {
+      const p = project(o.z, m),
+        s = a.traffic[o.kind],
+        x = p.center + ((p.half * 2) / 3) * o.lane;
+      return {
+        x: x - s.width * p.scale,
+        y: p.y - s.height * p.scale - 4,
+        w: s.width * p.scale * 2,
+        h: s.height * p.scale + 12,
+      };
+    }
+    if (['retaining', 'rail', 'forkRail'].includes(o.type)) {
+      const points = [];
+      for (const z of [Math.max(8, o.z - 16), o.z + 16]) {
+        const p = project(z, m),
+          f = o.type === 'forkRail' ? o.f : null,
+          centre =
+            p.center +
+            (f ? NAV.branchOffset(f, p.world, p.scale, m.routeChoices) : 0),
+          h = o.type === 'retaining' ? 70 : 24;
+        for (const side of o.type === 'retaining' ? [1] : [-1, 1]) {
+          const x = centre + side * (p.half + 35 * p.scale);
+          points.push(
+            { x: x - 8 * p.scale, y: p.y - h * p.scale - 2 },
+            { x: x + 8 * p.scale, y: p.y + 22 * p.scale + 2 },
+          );
+        }
+      }
+      const left = Math.min(...points.map((p) => p.x)),
+        top = Math.min(...points.map((p) => p.y));
+      return {
+        x: left,
+        y: top,
+        w: Math.max(...points.map((p) => p.x)) - left,
+        h: Math.max(...points.map((p) => p.y)) - top,
+      };
+    }
+    return null;
   }
   function polygon(points, color) {
     ctx.fillStyle = typeof color === 'number' ? PALETTE[color] : color;
@@ -829,8 +885,11 @@ async function makeRenderer(canvas) {
       return { ...raw, x, exposed: cross.exposed(x, owner, 2 * raw.scale) };
     }
     for (const side of [-1, 1]) {
-      const n = edge(o.z - 15, side),
-        f = edge(o.z + 15, side),
+      const n = edge(
+          Math.max(o.z - 15, (o.start ?? -Infinity) - m.travel),
+          side,
+        ),
+        f = edge(Math.min(o.z + 15, (o.stop ?? Infinity) - m.travel), side),
         mid = edge(o.z, side);
       if (!n || !f || !mid || !n.exposed || !f.exposed || !mid.exposed)
         continue;
@@ -854,12 +913,30 @@ async function makeRenderer(canvas) {
         Math.max(1, Math.round(2 * n.scale)),
         Math.max(1, Math.round(nh)),
       );
+      if (o.style === 'hamanako') {
+        polygon(
+          [
+            [fx, f.y + 3 * f.scale],
+            [nx, n.y + 3 * n.scale],
+            [nx, n.y + 19 * n.scale],
+            [fx, f.y + 19 * f.scale],
+          ],
+          24,
+        );
+        polygon(
+          [
+            [fx, f.y + 3 * f.scale],
+            [nx, n.y + 3 * n.scale],
+            [nx, n.y + 5 * n.scale],
+            [fx, f.y + 5 * f.scale],
+          ],
+          28,
+        );
+      }
       if (susp) {
         const cable = (w) => {
             const u = (w - o.start) / (o.stop - o.start);
-            return (
-              70 + 310 * Math.pow(Math.cos(((u - 0.23) / 0.54) * Math.PI), 2)
-            );
+            return suspensionCableHeight(u);
           },
           ny = n.y - cable(m.travel + n.z) * n.scale,
           fy = f.y - cable(m.travel + f.z) * f.scale;
@@ -870,7 +947,7 @@ async function makeRenderer(canvas) {
             [nx, ny + Math.max(1, 2 * n.scale)],
             [fx, fy + Math.max(1, 2 * f.scale)],
           ],
-          21,
+          8,
         );
         ctx.fillStyle = PALETTE[7];
         ctx.fillRect(
@@ -881,44 +958,6 @@ async function makeRenderer(canvas) {
         );
       }
     }
-  }
-  function tower(o, m) {
-    const p = project(o.z, m),
-      h = 420 * p.scale,
-      width = Math.max(2, Math.round(7 * p.scale)),
-      top = p.y - h;
-    for (const side of [-1, 1]) {
-      const x = p.center + side * (p.half + 9 * p.scale);
-      ctx.fillStyle = PALETTE[18];
-      ctx.fillRect(
-        Math.round(x - width / 2),
-        Math.round(top),
-        width,
-        Math.round(h),
-      );
-      ctx.fillStyle = PALETTE[21];
-      ctx.fillRect(
-        Math.round(x - width / 2),
-        Math.round(top),
-        Math.max(1, Math.round(width * 0.25)),
-        Math.round(h),
-      );
-    }
-    const left = p.center - p.half - 9 * p.scale,
-      right = p.center + p.half + 9 * p.scale;
-    ctx.fillStyle = PALETTE[19];
-    ctx.fillRect(
-      Math.round(left),
-      Math.round(top + 8 * p.scale),
-      Math.round(right - left),
-      Math.max(2, Math.round(9 * p.scale)),
-    );
-    ctx.fillRect(
-      Math.round(left),
-      Math.round(top + h * 0.4),
-      Math.round(right - left),
-      Math.max(1, Math.round(5 * p.scale)),
-    );
   }
   function traffic(o, m) {
     const r = project(o.z, m),
@@ -1425,13 +1464,33 @@ async function makeRenderer(canvas) {
     );
   }
 
-  function pickups(m) {
+  function pickups(m, tunnelOcclusion) {
     if (!activeGame) return;
     for (const o of visiblePickups(activeGame)) {
       const p = project(o.z, m),
         x = Math.round(p.center + ((p.half * 2) / 3) * o.lane),
         y = Math.round(p.y - 10 * p.scale),
         s = Math.max(1, Math.min(3, Math.round(p.scale * 2)));
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(
+        0,
+        32,
+        320,
+        Math.max(0, Math.min(282, m.geometry.clipAt(o.z) + 1) - 32),
+      );
+      ctx.clip();
+      if (
+        !tunnelOcclusion(ctx, o.z, {
+          x: x - 3 * s,
+          y: y - 5 * s,
+          w: 7 * s,
+          h: 6 * s,
+        })
+      ) {
+        ctx.restore();
+        continue;
+      }
       ctx.fillStyle = PALETTE[20];
       const rows = [
         '0110110',
@@ -1445,6 +1504,7 @@ async function makeRenderer(canvas) {
         for (let i = 0; i < 7; i++)
           if (rows[j][i] === '1')
             ctx.fillRect(x + (i - 3) * s, y + (j - 5) * s, s, s);
+      ctx.restore();
     }
   }
   function sea(m) {
@@ -1509,7 +1569,7 @@ async function makeRenderer(canvas) {
     } else {
       ground(m);
       const roadOcclusion = createRoadOcclusion(m);
-      const tunnelOcclusion = createTunnelOcclusion(m);
+      const tunnelOcclusion = drawTunnels(m);
       const objects = WORLD.objects(m.travel);
       objects.push(
         ...trafficAt(t, activeGame?.traffic).map((o) => ({
@@ -1517,16 +1577,33 @@ async function makeRenderer(canvas) {
           type: 'traffic',
         })),
         ...NAV.objects(m.travel, m.routeChoices),
-        ...tunnelObjects(m.travel),
       );
       if (!activeGame?.crash) objects.push({ type: 'player', z: R.PLAYER_Z });
       objects.sort((a, b) => b.z - a.z);
       if (m.ship < 0.99 && m.park < 0.99)
         for (const o of objects) {
           const outside = o.type === 'prop' || o.type === 'landmark',
-            limit = o.type === 'tunnel' ? 282 : m.geometry.clipAt(o.z, outside);
+            limit = m.geometry.clipAt(o.z, outside || o.type === 'pier');
           if (limit <= 32) continue;
-          const bounds = outside ? sceneryBounds(o, m) : null;
+          if (
+            m.tunnel &&
+            o.world >= m.tunnel.start &&
+            o.world <= m.tunnel.end
+          ) {
+            const side = o.side || Math.sign(o.lateral || 0);
+            if (
+              outside &&
+              (m.tunnel.kind === 'closed' || side === -m.tunnel.openSide)
+            )
+              continue;
+            if (
+              m.tunnel.kind === 'closed' &&
+              (o.type === 'retaining' ||
+                (o.type === 'rail' && o.kind === 'guard'))
+            )
+              continue;
+          }
+          const bounds = outside ? sceneryBounds(o, m) : roadObjectBounds(o, m);
           if (
             outside &&
             (!bounds ||
@@ -1540,8 +1617,10 @@ async function makeRenderer(canvas) {
           ctx.beginPath();
           ctx.rect(0, 32, 320, Math.min(282, limit + 1) - 32);
           ctx.clip();
-          if (o.type !== 'tunnel' && o.type !== 'player')
-            tunnelOcclusion(ctx, o.z);
+          if (!tunnelOcclusion(ctx, o.z, bounds)) {
+            ctx.restore();
+            continue;
+          }
           if (outside) {
             ctx.beginPath();
             ctx.rect(
@@ -1561,22 +1640,31 @@ async function makeRenderer(canvas) {
               'routeSign',
               'curveSign',
               'signal',
+              'pier',
+              'retaining',
             ].includes(o.type)
           )
-            roadOcclusion.clip(ctx, Math.max(8, o.z - 20));
-          if (o.type === 'tunnel') drawTunnel(o, m);
-          else if (o.type === 'player') player(n, m, freezePeople);
+            roadOcclusion.clip(
+              ctx,
+              o.type === 'pier'
+                ? Infinity
+                : Math.max(8, o.z - (o.type === 'retaining' ? 12.5 : 20)),
+              null,
+              ['pier', 'retaining'].includes(o.type),
+            );
+          if (o.type === 'player') player(n, m, freezePeople);
           else if (o.type === 'landmark') landmark(o, m);
           else if (o.type === 'traffic') traffic(o, m);
           else if (o.type === 'rail' || o.type === 'forkRail') rail(o, m);
-          else if (o.type === 'tower') tower(o, m);
+          else if (['tower', 'pier', 'retaining'].includes(o.type))
+            structures[o.type](o, m);
           else if (['sign', 'routeSign', 'curveSign'].includes(o.type))
             roadSign(o, m);
           else if (o.type === 'signal') signal(o, m);
           else prop(o, m);
           ctx.restore();
         }
-      pickups(m);
+      pickups(m, tunnelOcclusion);
       if (activeGame?.crash) accident(n, m);
       else if (!noSmoke) smoke(n, m);
     }

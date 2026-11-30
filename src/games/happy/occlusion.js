@@ -6,9 +6,11 @@ function createRoadOcclusion(m) {
   const cache = new Map(),
     forks = N.around(m.travel, m.routeChoices),
     rows = m.geometry.rows;
-  function mask(depth) {
-    const key = Math.floor(Math.log2(Math.max(8, depth)) * 4),
-      z = 2 ** (key / 4);
+  function mask(depth, precise = false) {
+    const key = precise
+        ? `exact:${depth}`
+        : Math.floor(Math.log2(Math.max(8, depth)) * 4),
+      z = precise ? depth : 2 ** (key / 4);
     if (cache.has(key)) return cache.get(key);
     const path = new Path2D();
     path.rect(0, 32, 320, 250);
@@ -53,7 +55,7 @@ function createRoadOcclusion(m) {
     return path;
   }
   return {
-    clip(ctx, depth, bounds) {
+    clip(ctx, depth, bounds, precise = false) {
       if (bounds) {
         let hit = false;
         for (
@@ -79,7 +81,7 @@ function createRoadOcclusion(m) {
         }
         if (!hit) return;
       }
-      ctx.clip(mask(depth), 'evenodd');
+      ctx.clip(mask(depth, precise), 'evenodd');
     },
     mask,
   };

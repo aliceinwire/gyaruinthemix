@@ -165,7 +165,7 @@ export const LANDMARKS = Object.entries(places).flatMap(([city, entries]) =>
 export const landmarksFor = (city) =>
   LANDMARKS.map((s, index) => ({ ...s, index })).filter((s) => s.city === city);
 
-export function createLandmarkSprites(palette, text) {
+export function createLandmarkSprites(palette) {
   return LANDMARKS.map((site) => {
     const canvas = createCanvas(128, 160),
       g = canvas.getContext('2d');
@@ -209,11 +209,20 @@ export function createLandmarkSprites(palette, text) {
         c,
       );
       line(x - 5, y + 5, x + w + 5, y + 5, 8);
+      for (let xx = x; xx < x + w; xx += 5) {
+        line(xx, y + 1, xx - 2, y + 4, c === 2 ? 5 : 7);
+        rect(xx - 2, y + 5, 3, 1, 1);
+      }
+      line(x + 3, y - 2, x + w - 3, y - 2, c === 2 ? 6 : 8);
+      rect(x - 6, y + 3, 3, 2, c);
+      rect(x + w + 3, y + 3, 3, 2, c);
     };
     const windows = (x, y, w, h, c = 10, dx = 7, dy = 8) => {
       for (let yy = y; yy < y + h; yy += dy)
         for (let xx = x; xx < x + w; xx += dx) {
+          rect(xx - 1, yy - 1, 5, 6, 1);
           rect(xx, yy, 3, 4, c);
+          rect(xx, yy, 1, 3, c === 10 ? 9 : 8);
           rect(xx + 3, yy, 1, 4, 1);
         }
     };
@@ -223,8 +232,8 @@ export function createLandmarkSprites(palette, text) {
         rect(4 + i * 17, 144 + (i % 3) * 3, 11, 1, 10);
     };
     const shrine = (variant = 0) => {
-      const body = [28, 23, 23, 28, 23, 28][variant % 6],
-        cap = variant === 4 ? 31 : variant === 5 ? 29 : variant === 2 ? 2 : 28;
+      const body = ['SHINJUKU', 'SHIZUOKA'].includes(site.city) ? 24 : 23,
+        cap = site.city === 'SHIZUOKA' ? 30 : 2;
       rect(18, 91, 92, 54, 1);
       rect(21, 94, 86, 45, body);
       rect(24, 98, 80, 28, 9);
@@ -243,6 +252,13 @@ export function createLandmarkSprites(palette, text) {
       }
       for (let i = 0; i < 3; i++)
         rect(18 - i * 5, 140 + i * 4, 92 + i * 10, 3, 8);
+      for (let x = 29; x < 104; x += 18) {
+        line(x, 92, x, 100, 1);
+        rect(x - 3, 101, 6, 8, 28);
+        rect(x - 2, 102, 2, 6, 29);
+        line(x - 3, 109, x + 3, 109, 1);
+      }
+      for (let x = 24; x < 108; x += 12) line(x, 144, x - 3, 150, 7);
       if (variant === 3) {
         roof(38, 44, 52, 2);
         rect(47, 49, 34, 14, 28);
@@ -250,65 +266,207 @@ export function createLandmarkSprites(palette, text) {
         rect(54, 33, 21, 10, 29);
       }
     };
+    const masonry = (points, color = 7) => {
+      g.save();
+      g.beginPath();
+      points.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+      g.closePath();
+      g.clip();
+      rect(0, 0, 128, 160, color);
+      for (let y = 108; y < 152; y += 5)
+        for (let x = -8 + (Math.floor(y / 5) % 2) * 6; x < 130; x += 11) {
+          line(x, y, x + 10, y, 1);
+          line(x, y, x, y + 4, 4);
+          line(x + 1, y + 1, x + 7, y + 1, (x + y) % 3 ? 8 : 6);
+        }
+      g.restore();
+    };
     const castle = (variant) => {
-      const dark = [7, 9, 9, 9, 9, 9, 9, 1, 9, 23, 9, 1][variant % 12],
-        levels = [4, 3, 2, 3, 5, 5, 5, 4, 5, 5, 4, 5][variant % 12],
-        cap = [2, 2, 2, 2, 31, 31, 8, 2, 2, 2, 2, 2][variant % 12];
+      const spec = [
+        [3, 9, 2],
+        [2, 9, 2],
+        [2, 9, 2],
+        [3, 9, 2],
+        [5, 9, 30],
+        [5, 9, 30],
+        [5, 9, 2],
+        [3, 1, 2],
+        [4, 9, 2],
+        [4, 1, 2],
+        [4, 9, 2],
+        [3, 1, 2],
+      ][variant % 12];
+      const [levels, plaster, tiles] = spec;
+      const keep = (cx, base, width, floors, step, body = plaster) => {
+        masonry([
+          [cx - width / 2 - 7, base + 21],
+          [cx + width / 2 + 9, base + 21],
+          [cx + width / 2 + 3, base - 2],
+          [cx - width / 2, base - 2],
+        ]);
+        for (let level = 0; level < floors; level++) {
+          const w = width - level * (width / (floors + 2)),
+            x = cx - w / 2,
+            y = base - level * step,
+            side = Math.max(5, w * 0.19);
+          poly(
+            [
+              [x, y - 16],
+              [x + w - side, y - 16],
+              [x + w, y - 11],
+              [x + w, y + 5],
+              [x + w - side, y + 9],
+              [x, y + 6],
+            ],
+            1,
+          );
+          rect(x + 1, y - 14, w - side - 1, 19, body);
+          poly(
+            [
+              [x + w - side, y - 14],
+              [x + w - 1, y - 10],
+              [x + w - 1, y + 4],
+              [x + w - side, y + 7],
+            ],
+            body === 1 ? 3 : 7,
+          );
+          rect(x + 1, y + 2, w - side - 1, 3, body === 1 ? 7 : 8);
+          for (let xx = x + 5; xx < x + w - side - 3; xx += 9) {
+            rect(xx, y - 9, 4, 7, 1);
+            rect(xx, y - 9, 1, 7, body === 1 ? 8 : 7);
+            rect(xx - 1, y - 10, 6, 1, body === 1 ? 9 : 8);
+          }
+          if (body === 1)
+            for (let yy = y - 12; yy < y + 2; yy += 3)
+              line(x + 1, yy, x + w - side, yy, 3);
+          roof(x - 3, y - 22, w + 6, tiles);
+          if (level < floors - 1 && level % 2 === 0) {
+            const centre = x + w * 0.36;
+            poly(
+              [
+                [centre - 12, y - 16],
+                [centre, y - 29],
+                [centre + 13, y - 16],
+              ],
+              1,
+            );
+            poly(
+              [
+                [centre - 9, y - 17],
+                [centre, y - 26],
+                [centre + 10, y - 17],
+              ],
+              body,
+            );
+            line(centre - 11, y - 17, centre, y - 29, 8);
+            line(centre, y - 29, centre + 12, y - 17, 7);
+            rect(centre - 2, y - 22, 4, 5, 1);
+          }
+          for (let xx = x + 1; xx < x + w + 4; xx += 5) {
+            line(xx, y - 20, xx + 2, y - 17, tiles === 2 ? 5 : 31);
+            rect(xx, y - 16, 3, 1, 1);
+          }
+        }
+        const y = base - (floors - 1) * step - 26;
+        for (const side of [-1, 1]) {
+          const x = cx + side * 8;
+          poly(
+            [
+              [x - 2, y + 4],
+              [x + 2, y + 4],
+              [x + side * 4, y - 3],
+              [x + side * 6, y - 5],
+              [x + side * 6, y - 8],
+              [x + side * 2, y - 6],
+            ],
+            29,
+          );
+        }
+      };
       poly(
         [
-          [17, 148],
-          [111, 148],
-          [104, 126],
-          [24, 126],
+          [3, 151],
+          [124, 151],
+          [114, 142],
+          [15, 141],
+        ],
+        30,
+      );
+      if ([5, 6, 11].includes(variant)) {
+        keep(22, 132, 24, variant === 6 ? 3 : 2, 15);
+        keep(108, 133, 22, 2, 16);
+        rect(17, 126, 96, 13, plaster);
+        roof(15, 121, 99, tiles);
+      }
+      keep(
+        variant === 11 ? 73 : 66,
+        125,
+        variant === 11 ? 67 : 74,
+        levels,
+        levels === 3 ? 28 : 22,
+      );
+      if (variant === 11) keep(25, 132, 29, 2, 23, 1);
+      if (variant === 6) keep(112, 135, 20, 2, 14, 9);
+      for (const x of [9, 117]) {
+        rect(x, 143, 2, 7, 23);
+        for (const [dx, dy, w] of [
+          [-6, 0, 13],
+          [-4, -5, 10],
+          [-1, -9, 6],
+        ])
+          rect(x + dx, 139 + dy, w, 5, 30);
+        rect(x - 4, 136, 6, 2, 31);
+      }
+    };
+    const pagoda = (levels = 5) => {
+      const cap = site.city === 'YAMAGUCHI' ? 30 : 2;
+      masonry(
+        [
+          [19, 150],
+          [111, 150],
+          [103, 140],
+          [27, 140],
         ],
         7,
       );
-      for (let yy = 130; yy < 148; yy += 5)
-        for (let xx = 20; xx < 109; xx += 11)
-          rect(xx + (yy % 2) * 3, yy, 8, 1, 8);
-      for (let level = 0; level < levels; level++) {
-        const w = 78 - level * 11,
-          x = 64 - w / 2,
-          y = 119 - level * 21;
-        rect(x, y - 10, w, 23, 1);
-        rect(x + 2, y - 8, w - 4, 20, dark);
-        roof(x - 1, y - 15, w + 2, cap);
-        windows(x + 7, y - 4, w - 12, 5, dark === 1 ? 29 : 1, 12, 8);
-        poly(
-          [
-            [x + 5, y - 9],
-            [x + 18, y - 18],
-            [x + 31, y - 9],
-          ],
-          9,
-        );
-      }
-      if ([5, 6, 11].includes(variant))
-        for (const x of [8, 93]) {
-          rect(x, 113, 27, 24, dark);
-          roof(x, 105, 27, cap);
-          windows(x + 5, 118, 20, 5, 1, 10);
-        }
-      const top = 119 - (levels - 1) * 21 - 18;
-      rect(57, top - 5, 2, 6, 29);
-      rect(69, top - 5, 2, 6, 29);
-      rect(56, top - 7, 4, 2, 29);
-      rect(68, top - 7, 4, 2, 29);
-    };
-    const pagoda = (levels = 5, cap = 2) => {
       for (let i = 0; i < levels; i++) {
-        const w = 75 - i * 10,
-          y = 131 - i * 23;
-        rect(64 - w / 2, y - 10, w, 18, 23);
-        rect(58, y - 9, 12, 17, 1);
-        roof(64 - w / 2, y - 15, w, cap);
+        const w = 79 - i * 11,
+          y = 132 - i * 23,
+          x = 64 - w / 2;
+        rect(x + 5, y - 15, w - 10, 18, 1);
+        rect(x + 7, y - 13, w - 14, 15, 23);
+        for (let xx = x + 10; xx < x + w - 6; xx += 8) {
+          rect(xx, y - 13, 2, 17, 28);
+          rect(xx + 2, y - 10, 4, 9, 1);
+          rect(xx - 1, y - 4, 4, 2, 7);
+        }
+        roof(x, y - 18, w, cap);
+        for (let xx = x - 3; xx < x + w + 4; xx += 5)
+          line(xx, y - 15, xx + 2, y - 12, cap === 2 ? 6 : 31);
+        line(x + 3, y + 3, x + w - 3, y + 3, 8);
+        rect(61, y - 14, 7, 12, 1);
       }
-      line(64, 6, 64, 31, 29, 2);
-      for (let y = 10; y < 30; y += 4) rect(59, y, 10, 1, 29);
-      rect(21, 143, 86, 7, 8);
+      line(64, 2, 64, 25, 8, 2);
+      for (let y = 5; y < 24; y += 3) line(60, y, 68, y, 29);
+      rect(62, 0, 5, 3, 29);
+      if (site.city === 'YAMAGUCHI') {
+        for (const x of [11, 108]) {
+          rect(x, 127, 2, 21, 23);
+          poly(
+            [
+              [x - 9, 135],
+              [x - 3, 116],
+              [x + 3, 112],
+              [x + 11, 135],
+            ],
+            30,
+          );
+          line(x - 5, 127, x + 6, 127, 31, 2);
+        }
+      }
     };
     const torii = (stone = false) => {
-      const c = stone ? 8 : 28;
+      const c = stone ? 8 : 24;
       rect(22, 78, 8, 69, 1);
       rect(98, 78, 8, 69, 1);
       rect(24, 79, 5, 66, c);
@@ -426,7 +584,7 @@ export function createLandmarkSprites(palette, text) {
         rect(42, 37, 45, 106, 7);
         windows(45, 66, 41, 75, 10, 8, 9);
         rect(44, 41, 41, 18, 20);
-        text(g, '109', 49, 46, 9, 2);
+        for (let x = 49; x < 79; x += 9) rect(x, 45, 6, 10, 9);
         break;
       case 'dog':
         rect(35, 132, 58, 17, 7);
@@ -658,37 +816,82 @@ export function createLandmarkSprites(palette, text) {
         }
         rect(39, 42, 50, 15, 1);
         rect(41, 44, 46, 10, 29);
-        if (site.variant) text(g, 'OSAKA', 48, 46, 1);
+        for (let x = 46; x < 81; x += 7) rect(x, 45, 3, 7, 1);
         break;
       }
-      case 'porttower':
-        for (let y = 27; y < 143; y += 5) {
-          const w = 27 + ((y - 82) / 60) ** 2 * 36;
-          rect(64 - w / 2, y, w, 3, 28);
-          for (const side of [-1, 1])
-            line(64 + (side * w) / 2, y, 64 - (side * w) / 2, y + 5, 28);
+      case 'porttower': {
+        rect(31, 138, 67, 11, 7);
+        rect(35, 140, 59, 5, 8);
+        const radius = (y) => 13 + ((y - 84) / 58) ** 2 * 16;
+        for (let i = 0; i < 12; i++) {
+          const phase = (i * Math.PI) / 6;
+          let previous;
+          for (let y = 34; y <= 139; y += 4) {
+            const r = radius(y),
+              angle = phase + ((y - 34) / 105) * 0.9,
+              x = 64 + Math.cos(angle) * r;
+            if (previous)
+              line(
+                previous[0],
+                previous[1],
+                x,
+                y,
+                Math.sin(angle) > 0 ? 28 : 18,
+                1,
+              );
+            previous = [x, y];
+          }
         }
-        rect(34, 16, 60, 15, 28);
-        rect(38, 20, 52, 6, 29);
-        rect(39, 142, 50, 6, 7);
+        for (let y = 39; y < 138; y += 13)
+          line(64 - radius(y), y, 64 + radius(y), y, 18);
+        rect(35, 12, 58, 24, 18);
+        rect(38, 13, 52, 3, 28);
+        rect(37, 18, 54, 7, 1);
+        rect(37, 28, 54, 4, 28);
+        for (let x = 40; x < 90; x += 6) rect(x, 19, 4, 5, 10);
+        rect(41, 8, 46, 4, 28);
+        line(45, 7, 83, 7, 9);
+        rect(42, 138, 45, 3, 18);
         break;
-      case 'sails':
-        rect(7, 135, 115, 13, 9);
-        for (const [base, tip] of [
-          [12, 49],
-          [55, 94],
-        ]) {
-          poly(
-            [
-              [base, 136],
-              [tip, 39],
-              [tip + 20, 136],
-            ],
-            9,
-          );
-          for (let i = 1; i < 6; i++) line(tip, 39, base + i * 11, 136, 8);
-        }
+      }
+      case 'sails': {
+        rect(6, 137, 117, 11, 7);
+        poly(
+          [
+            [9, 131],
+            [102, 131],
+            [119, 139],
+            [20, 145],
+          ],
+          9,
+        );
+        rect(19, 128, 89, 9, 13);
+        for (let x = 23; x < 106; x += 7) rect(x, 129, 4, 7, 10);
+        const sail = (left, tip, right, high) => {
+          const at = (u, v) => ({
+            x: left + (right - left) * u,
+            y: 135 - high * Math.sin(Math.PI * u) * (0.3 + 0.7 * v),
+          });
+          for (let v = 0.1; v <= 1.01; v += 0.15) {
+            let last = at(0, v);
+            for (let u = 0.05; u <= 1.01; u += 0.05) {
+              const p = at(u, v);
+              line(last.x, last.y, p.x, p.y, v > 0.95 ? 9 : 8);
+              last = p;
+            }
+          }
+          for (let u = 0.06; u < 1; u += 0.095) {
+            const p = at(u, 1);
+            line(left, 135, p.x, p.y, 9);
+            line(p.x, p.y, right, 135, 8);
+          }
+          line(tip, 135, tip, 135 - high, 9, 2);
+        };
+        sail(5, 51, 95, 48);
+        sail(40, 85, 124, 66);
+        line(10, 136, 121, 136, 9, 2);
         break;
+      }
       case 'cliffhall':
         for (let x = 23; x < 108; x += 12) {
           rect(x, 104, 4, 43, 23);
@@ -713,24 +916,30 @@ export function createLandmarkSprites(palette, text) {
         water();
         const n = site.variant === 5 ? 5 : 1;
         for (let i = 0; i < n; i++) {
-          const x = 8 + (i * 112) / n,
-            w = 112 / n;
-          g.strokeStyle = palette[site.variant === 5 ? 23 : 8];
-          g.lineWidth = 6;
-          g.beginPath();
-          g.moveTo(x, 140);
-          g.quadraticCurveTo(
-            x + w / 2,
-            site.variant === 5 ? 100 : 73,
-            x + w,
-            140,
-          );
-          g.stroke();
-          for (let j = 1; j < 5; j++) {
-            const u = j / 5,
-              y = 140 - (site.variant === 5 ? 20 : 34) * 4 * u * (1 - u);
-            line(x + w * u, y, x + w * u, 143, 7, 2);
+          const x = 6 + (i * 116) / n,
+            w = 116 / n,
+            rise = site.variant === 5 ? (i === 0 || i === 4 ? 10 : 19) : 32;
+          for (let j = 0; j < 10; j++) {
+            const u = j / 10,
+              v = (j + 1) / 10,
+              y = 140 - rise * 4 * u * (1 - u),
+              yy = 140 - rise * 4 * v * (1 - v);
+            line(x + w * u, y, x + w * v, yy, 23, 5);
+            line(x + w * u, y - 2, x + w * v, yy - 2, 28, 2);
+            line(x + w * u, y + 2, x + w * v, yy + 2, 8);
+            line(x + w * u, y - 3, x + w * u, y - 7, 7);
+            line(x + w * u, y - 7, x + w * v, yy - 7, 29);
+            if (j % 2 === 0) line(x + w * u, y + 2, x + w * v, yy + 6, 7);
           }
+          masonry(
+            [
+              [x - 2, 149],
+              [x + 4, 149],
+              [x + 3, 140],
+              [x - 1, 140],
+            ],
+            7,
+          );
         }
         break;
       }
@@ -820,18 +1029,18 @@ export function createLandmarkSprites(palette, text) {
         rect(62, 15, 3, 17, 8);
         break;
       case 'ryugu':
-        rect(19, 98, 90, 46, 28);
+        rect(19, 98, 90, 46, 24);
         rect(40, 112, 49, 32, 1);
         g.fillStyle = palette[9];
         g.beginPath();
         g.ellipse(64, 125, 20, 22, 0, Math.PI, 0);
         g.fill();
         rect(46, 126, 36, 19, 1);
-        roof(13, 86, 102, 28);
-        rect(35, 61, 58, 26, 28);
+        roof(13, 86, 102, 24);
+        rect(35, 61, 58, 26, 24);
         windows(41, 68, 48, 15, 9, 11, 10);
-        roof(26, 48, 76, 28);
-        if (site.variant) text(g, 'SHURI', 47, 67, 29);
+        roof(26, 48, 76, 24);
+        rect(55, 67, 18, 9, 23);
         break;
       case 'station':
         rect(9, 111, 110, 34, 31);
@@ -948,11 +1157,35 @@ export function createLandmarkSprites(palette, text) {
       default:
         shrine();
     }
-    if (site.kind !== 'volcano') {
-      const width = site.name.length * 6;
-      rect((128 - width) / 2 - 2, 151, width + 4, 9, 23);
-      text(g, site.name, Math.round((128 - width) / 2), 152, 9);
-    }
-    return canvas;
+    const image = g.getImageData(0, 0, 128, 160);
+    let left = 128,
+      top = 160,
+      right = -1,
+      bottom = -1;
+    for (let y = 0; y < 160; y++)
+      for (let x = 0; x < 128; x++) {
+        if (image.data[(y * 128 + x) * 4 + 3] < 128) continue;
+        left = Math.min(left, x);
+        right = Math.max(right, x);
+        top = Math.min(top, y);
+        bottom = Math.max(bottom, y);
+      }
+    if (right < left) return canvas;
+    const cropped = createCanvas(right - left + 3, bottom - top + 3);
+    cropped.referenceWidth = 128;
+    cropped
+      .getContext('2d')
+      .drawImage(
+        canvas,
+        left,
+        top,
+        right - left + 1,
+        bottom - top + 1,
+        1,
+        1,
+        right - left + 1,
+        bottom - top + 1,
+      );
+    return cropped;
   });
 }

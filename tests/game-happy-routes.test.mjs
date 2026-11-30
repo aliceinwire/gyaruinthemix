@@ -35,7 +35,7 @@ import {
   tunnelCover,
   tunnelObjects,
   tunnelCrossSection,
-  tunnelSilhouettes,
+  rasterizeTunnels,
 } from '../src/games/happy/tunnels.js';
 import { LANDMARKS, landmarksFor } from '../src/games/happy/landmarks.js';
 import { section } from '../src/games/happy/markings.js';
@@ -274,24 +274,47 @@ test('enclosed and open-sided tunnels follow the chosen road and keep open views
     }
   }
 });
-test('tunnel roofs and walls hide outdoor scenery only behind their entrances', () => {
-  const tunnel = TUNNELS.find((t) => t.city === 'MISHIMA');
-  const travel = tunnel.start - 100;
-  const m = { travel, ...camera(travel), routeChoices: {} };
-  assert.deepEqual(tunnelSilhouettes(90, m), []);
-  const polygons = tunnelSilhouettes(700, m);
-  assert.equal(polygons.length, 3);
-  for (const polygon of polygons) {
-    assert.ok(polygon.length >= 4);
-    assert.ok(polygon.flat().every(Number.isFinite));
-  }
-  const gallery = TUNNELS.find((t) => t.city === 'TOYOHASHI');
-  const at = gallery.start + 50;
-  assert.equal(
-    tunnelSilhouettes(150, { travel: at, ...camera(at), routeChoices: {} })
-      .length,
-    2,
-  );
+test('tunnel surfaces respect nearer road depth at entrances and exits on either route', () => {
+  for (const tunnel of TUNNELS)
+    for (const side of [-1, 1]) {
+      for (const t of [
+        tunnel.startTime - 0.1,
+        tunnel.startTime + 0.1,
+        (tunnel.startTime + tunnel.endTime) / 2,
+        tunnel.endTime - 0.1,
+        tunnel.endTime + 0.1,
+      ]) {
+        const travel = distanceAt(t),
+          m = {
+            travel,
+            routeChoices: tunnel.fork ? { [tunnel.fork.id]: side } : {},
+            ...camera(travel, 0),
+          };
+        m.geometry = geometry(m);
+        const raster = rasterizeTunnels(m);
+        for (let y = 32; y < 282; y++)
+          for (let x = 0; x < 320; x++) {
+            const i = (y - 32) * 320 + x;
+            if (!raster.colors[i]) continue;
+            assert.ok(
+              Number.isFinite(raster.depth[i]) && raster.depth[i] >= 8 - 1e-5,
+            );
+            assert.ok(
+              raster.depth[i] <= (m.geometry.rows[y]?.z ?? Infinity) + 0.021,
+              `${tunnel.city} ${t}: surface in front of nearer road`,
+            );
+          }
+      }
+    }
+});
+test('parallel tunnels finish before their road envelopes overlap at the merge', () => {
+  for (const tunnel of TUNNELS.filter((t) => t.fork))
+    for (const world of [tunnel.start, tunnel.end]) {
+      const gap = Math.abs(
+        branchOffset(tunnel.fork, world, 1, { [tunnel.fork.id]: tunnel.side }),
+      );
+      assert.ok(gap > cityNamed(tunnel.city).width * 2.8, tunnel.city);
+    }
 });
 test('tunnel interiors have no trees or buildings planted beside the road', () => {
   for (const tunnel of TUNNELS) {

@@ -6,8 +6,10 @@ import {
   trafficAt,
   trafficPosition,
   CONTACT_DEPTH,
+  advanceTraffic,
+  resolveTraffic,
 } from '../src/games/happy/traffic.js';
-import { PLAYER_Z } from '../src/games/happy/route.js';
+import { PLAYER_Z, clamp } from '../src/games/happy/route.js';
 import {
   ROLL_LIMIT,
   RETURN_AT,
@@ -27,7 +29,7 @@ function atContact(car, gap = 0) {
   return run;
 }
 
-test('front contact separates depth, pushes both cars and charges damage only once', () => {
+test('front contact separates depth, pushes both cars and gives a brief damage grace', () => {
   const car = TRAFFIC[0],
     run = atContact(car, CONTACT_DEPTH - 0.5);
   step(run, {}, 1 / 120);
@@ -42,6 +44,38 @@ test('front contact separates depth, pushes both cars and charges damage only on
   advance(run, 0.4);
   assert.equal(run.health, 82);
   assert.equal(run.crash, null);
+});
+test('catching and repeatedly bumping the same car causes damage through to a fatal crash at every frame rate', () => {
+  for (const fps of [30, 60, 120]) {
+    const car = TRAFFIC[0],
+      run = atContact(car, CONTACT_DEPTH - 0.5),
+      health = [];
+    run.score = 5000;
+    let previous = 100;
+    for (let frame = 0; frame < fps * 5; frame++) {
+      const target = trafficPosition(car, run.progress, run.traffic).lane;
+      step(
+        run,
+        {
+          boost: true,
+          steer: clamp((target - run.lane) * 2.5 - run.velocity * 0.3, -1, 1),
+        },
+        1 / fps,
+      );
+      if (run.health < previous) {
+        assert.ok(
+          run.traffic.get(car.id).impact > 0.3,
+          'The original car is still causing the impacts',
+        );
+        health.push(run.health);
+        previous = run.health;
+      }
+    }
+    assert.deepEqual(health, [82, 64, 46, 28, 10, 0]);
+    assert.equal(run.crash.cause, 'impact');
+    assert.equal(run.crash.fatal, true);
+    assert.equal(run.score, 0);
+  }
 });
 test('side contact moves both cars apart using their visible lane positions', () => {
   const car = TRAFFIC[0],
@@ -60,6 +94,40 @@ test('side contact moves both cars apart using their visible lane positions', ()
   assert.equal(
     trafficPosition(car, other.progress, other.traffic).lane,
     car.lane,
+  );
+});
+test('a car pushed ahead stays solid after its original passing time', () => {
+  const car = TRAFFIC[0],
+    run = atContact(car, CONTACT_DEPTH - 0.5);
+  step(run, {}, 1 / 120);
+  const body = run.traffic.get(car.id);
+  run.progress = car.passTime + 3.1;
+  run.invulnerable = 0;
+  run.velocity = 0;
+  run.speed = 340;
+  Object.assign(body, {
+    depth:
+      PLAYER_Z +
+      CONTACT_DEPTH -
+      0.5 -
+      22 -
+      car.relative * (car.passTime - run.progress),
+    push: 0,
+    lateral: 0,
+    velocity: 0,
+    cooldown: 0,
+  });
+  run.lane = car.lane;
+  advanceTraffic(run, 1 / 120);
+  assert.equal(run.traffic.has(car.id), true);
+  assert.equal(resolveTraffic(run, run.progress - 1 / 120), 'impact');
+  assert.equal(run.health, 64);
+  run.progress += 10;
+  advanceTraffic(run, 1 / 120);
+  assert.equal(
+    run.traffic.has(car.id),
+    false,
+    'A genuinely distant car can be discarded',
   );
 });
 test('immunity prevents repeated damage while retaining solid contact', () => {

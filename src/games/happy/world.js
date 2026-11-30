@@ -23,16 +23,30 @@ function add(o) {
 function choice(a) {
   return a[Math.floor(rand() * a.length)];
 }
+export function landmarkTime(scene, site) {
+  const end = Math.min(scene.end, scene.start < 630 ? 630 : scene.end),
+    desired = scene.start + (end - scene.start) * (site.order ? 0.76 : 0.38),
+    tunnels = TUNNELS.filter((t) => t.city === scene.name),
+    clear = (time) =>
+      tunnels.every(
+        (t) => time < t.startTime - 0.75 || time > t.endTime + 0.75,
+      );
+  if (clear(desired)) return desired;
+  const candidates = tunnels
+    .flatMap((t) => [t.startTime - 1.5, t.endTime + 1.5])
+    .filter((t) => t >= scene.start + 2 && t <= end - 1.2 && clear(t));
+  return (
+    candidates.sort(
+      (a, b) => Math.abs(a - desired) - Math.abs(b - desired),
+    )[0] ?? desired
+  );
+}
 const heritageZones = R.SCENES.flatMap((scene) =>
   landmarksFor(scene.name).map((site) => {
-    const end = Math.min(scene.end, scene.start < 630 ? 630 : scene.end);
     return {
-      world:
-        R.distanceAt(
-          scene.start + (end - scene.start) * (site.order ? 0.76 : 0.38),
-        ) + R.PLAYER_Z,
+      world: R.distanceAt(landmarkTime(scene, site)) + R.PLAYER_Z,
       side: scene.shore && site.kind !== 'volcano' ? 1 : site.order ? 1 : -1,
-      radius: Math.max(260, site.width * 0.7 + 180),
+      radius: Math.max(230, site.width * 0.35 + 100),
     };
   }),
 );
@@ -181,10 +195,8 @@ for (let world = 25; world < end; world += 63)
       });
     }
 for (const scene of R.SCENES) {
-  const roadEnd = Math.min(scene.end, scene.start < 630 ? 630 : scene.end);
   for (const site of landmarksFor(scene.name)) {
-    const time =
-      scene.start + (roadEnd - scene.start) * (site.order ? 0.76 : 0.38);
+    const time = landmarkTime(scene, site);
     const side =
       scene.shore && site.kind !== 'volcano' ? 1 : site.order ? 1 : -1;
     add({
@@ -200,18 +212,30 @@ for (const scene of R.SCENES) {
   }
   if (scene.bridge) {
     const { start, end: stop } = R.bridgeRange(scene);
+    const style = R.bridgeAt((start + stop) / 2).style;
     for (let world = start + 12; world < stop; world += 31)
-      add({ world, start, stop, kind: scene.bridge, type: 'rail' });
+      add({ world, start, stop, kind: scene.bridge, style, type: 'rail' });
+    if (style === 'hamanako')
+      for (let world = start + 260; world < stop - 160; world += 450)
+        add({ world, start, stop, style, type: 'pier' });
     if (scene.bridge === 'suspension')
-      for (const q of [0.23, 0.77])
+      for (const q of [1 / 6, 5 / 6])
         add({
           world: start + (stop - start) * q,
           start,
           stop,
           kind: scene.bridge,
+          style,
           type: 'tower',
         });
   }
+  if (scene.name === 'HAKONE')
+    for (
+      let world = R.distanceAt(scene.start) + 20;
+      world < R.distanceAt(scene.end);
+      world += 25
+    )
+      add({ world, type: 'retaining', side: 1 });
   if (scene.type === 'mountain' || scene.type === 'coast')
     for (
       let world = R.distanceAt(scene.start) + 20;
@@ -232,11 +256,13 @@ function objects(travel) {
         max =
           o.type === 'landmark'
             ? o.far || 9000
-            : o.type === 'rail' || o.type === 'tower'
-              ? 1900
-              : o.category === 'background'
+            : o.type === 'tower'
+              ? 6000
+              : ['rail', 'pier', 'retaining'].includes(o.type)
                 ? 1900
-                : 1100;
+                : o.category === 'background'
+                  ? 1900
+                  : 1100;
       if (z > 8 && z < max) out.push({ ...o, z });
     }
   return out;
