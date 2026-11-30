@@ -70,7 +70,8 @@ let renderer = null,
   needsDraw = true,
   ready = false,
   overlay = 'menu',
-  muted = false;
+  muted = false,
+  volume = 0.65;
 let audioState = 'idle',
   previousEvent = '',
   previousCity = '',
@@ -91,6 +92,9 @@ function localize() {
     element.setAttribute('aria-label', t(element.dataset.copyLabel));
   $('language').value = language;
   updateControlMode();
+  sound.setLanguage(language);
+  $('streaming-guidelines').href =
+    language === 'ja' ? '/streaming-guidelines/' : '/en/streaming-guidelines/';
   previousCity = '';
   updateOverlay();
   updateUI();
@@ -105,16 +109,20 @@ function clearInput() {
     button.classList.remove('held');
 }
 const sound = createSound(
-  $('soundtrack'),
-  () => run.status === 'running',
+  $('car-stereo'),
+  () => true,
   (state) => {
     audioState = state.status;
+    muted = state.muted;
+    volume = state.volume ?? volume;
+    if (muted || !volume) effects.pause();
     updateSound();
   },
 );
 const effects = createPickupSound({
   canPlay: () => run.status === 'running',
   isMuted: () => muted,
+  getVolume: () => volume,
 });
 function updateSound() {
   $('music').textContent = t(muted ? 'muted' : 'sound');
@@ -213,7 +221,6 @@ function pause() {
   if (run.status !== 'running') return;
   run.status = 'paused';
   clearInput();
-  sound.pause();
   effects.pause();
   showOverlay('paused');
   updateUI();
@@ -401,7 +408,10 @@ const keymap = {
 const physicallyHeld = new Set();
 const blockedKeys = new Set();
 document.addEventListener('keydown', (event) => {
-  if (event.target.closest('select,input,a,button') && event.code !== 'Escape')
+  if (
+    event.target.closest('select,input,a,button,[role=slider],.happy-radio') &&
+    event.code !== 'Escape'
+  )
     return;
   if (['Escape', 'KeyP'].includes(event.code) && !event.repeat) {
     event.preventDefault();
@@ -505,12 +515,11 @@ reduced.addEventListener('change', () => {
 $('music').addEventListener('click', () => {
   if (audioState === 'tap-to-play' && !muted) {
     effects.unlock();
-    if (run.status === 'running') void sound.play(run.elapsed);
+    void sound.play(run.elapsed, { explicit: true });
   } else {
     muted = !muted;
     sound.mute(muted);
     if (muted) {
-      sound.pause();
       effects.pause();
     } else if (run.status === 'running') {
       effects.unlock();
@@ -537,6 +546,8 @@ window.addEventListener('blur', () => {
   physicallyHeld.clear();
   pause();
 });
+for (const name of ['pointerdown', 'keydown'])
+  $('car-stereo').addEventListener(name, () => effects.unlock());
 window.addEventListener('resize', clearInput);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
@@ -546,6 +557,7 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('pagehide', (event) => {
   pause();
+  sound.pause();
   if (!event.persisted) {
     sound.destroy();
     effects.destroy();
@@ -590,7 +602,6 @@ function loop(now) {
         if (run.status === 'finished') storage?.removeItem(SAVE_KEY);
       } catch {}
       if (run.status === 'finished') saved = null;
-      sound.pause();
       effects.pause();
       clearInput();
       showOverlay(run.status === 'finished' ? null : run.status);

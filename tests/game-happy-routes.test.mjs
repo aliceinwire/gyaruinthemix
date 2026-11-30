@@ -422,6 +422,21 @@ test('heart sound unlocks on interaction and plays a brief quiet rising chime', 
   sound.destroy();
   assert.equal(context.state, 'closed');
 });
+test('radio volume scales heart chimes and zero volume stays silent', () => {
+  let volume = 0.5;
+  const sound = createPickupSound({
+    AudioContextClass: AudioProbe,
+    getVolume: () => volume,
+  });
+  sound.unlock();
+  assert.equal(sound.pickup(), true);
+  const context = AudioProbe.instances.at(-1);
+  assert.equal(context.gains[0].gain.values[1][0], 0.055);
+  volume = 0;
+  assert.equal(sound.pickup(), false);
+  assert.equal(context.tones.length, 1);
+  sound.destroy();
+});
 test('muting, pausing and leaving the page stop pickup sounds without queuing old hearts', () => {
   let muted = true,
     playing = true;

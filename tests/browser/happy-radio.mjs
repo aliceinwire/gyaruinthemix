@@ -1,0 +1,313 @@
+import assert from 'node:assert/strict';
+import { readFile, mkdir } from 'node:fs/promises';
+import { extname, resolve } from 'node:path';
+import { TRACK_ID } from '../../src/games/happy/sound.js';
+import { releaseVersion } from '../../src/data/release.mjs';
+
+function tone() {
+  const samples = 8000 * 90,
+    wav = Buffer.alloc(44 + samples * 2);
+  wav.write('RIFF');
+  wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write('WAVEfmt ', 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(8000, 24);
+  wav.writeUInt32LE(16000, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write('data', 36);
+  wav.writeUInt32LE(samples * 2, 40);
+  for (let i = 0; i < samples; i++)
+    wav.writeInt16LE(
+      Math.round(Math.sin((2 * Math.PI * 220 * i) / 8000) * 4000),
+      44 + i * 2,
+    );
+  return wav;
+}
+function bounds() {
+  const rect = (s) => document.querySelector(s).getBoundingClientRect();
+  const road = rect('#happy-road'),
+    controls = rect('#drive-controls'),
+    radio = rect('.happy-radio-dock'),
+    footer = rect('.game-copyright');
+  return {
+    width: innerWidth,
+    height: innerHeight,
+    roadWidth: road.width,
+    controlsBottom: controls.bottom,
+    radioBottom: radio.bottom,
+    footerBottom: footer.bottom,
+    scrollWidth: document.documentElement.scrollWidth,
+  };
+}
+function carCenter(canvas) {
+  const pixels = canvas.getContext('2d').getImageData(40, 244, 240, 20).data;
+  let sum = 0,
+    count = 0;
+  for (let i = 0; i < pixels.length; i += 4)
+    if (pixels[i] > 170 && pixels[i + 1] < 110 && pixels[i + 2] > 70) {
+      sum += 40 + ((i / 4) % 240);
+      count++;
+    }
+  if (count < 8) throw new Error('Player car was not found');
+  return sum / count;
+}
+export async function checkHappyRadio(browser, { root, csp }) {
+  const output = resolve(root, 'artifacts/browser/game');
+  const origin = 'http://happy-radio.local',
+    other = 't-' + 'd'.repeat(24),
+    session = 'r'.repeat(32);
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 1000 },
+    hasTouch: true,
+    reducedMotion: 'reduce',
+  });
+  const errors = [],
+    sessions = [],
+    wav = tone();
+  const spectrum = Buffer.alloc(8 + 1800 * 5);
+  spectrum.write('GEQ1');
+  spectrum.writeUInt32LE(1800, 4);
+  for (let i = 8; i < spectrum.length; i++) spectrum[i] = 100;
+  await context.addInitScript(() => {
+    const original = HTMLMediaElement.prototype.canPlayType;
+    HTMLMediaElement.prototype.canPlayType = function (type) {
+      return type === 'application/vnd.apple.mpegurl'
+        ? 'probably'
+        : original.call(this, type);
+    };
+    window.happyRadioCsp = [];
+    document.addEventListener('securitypolicyviolation', (event) =>
+      window.happyRadioCsp.push(event.effectiveDirective),
+    );
+  });
+  await context.route('**/*', async (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin !== origin) return route.abort();
+    if (url.pathname === '/game-audio/v1/config')
+      return route.fulfill({ json: { enabled: true } });
+    if (url.pathname === '/game-audio/v1/catalog')
+      return route.fulfill({
+        json: {
+          tracks: [
+            { id: other, title: 'Second radio track', duration: 90 },
+            { id: TRACK_ID, title: 'Happy Retro Bounce Reactor', duration: 90 },
+          ],
+        },
+      });
+    if (url.pathname === '/game-audio/v1/session') {
+      const { trackId } = route.request().postDataJSON();
+      sessions.push(trackId);
+      return route.fulfill({
+        json: {
+          trackId,
+          sessionId: session,
+          expiresAt: Date.now() + 120000,
+          renewAfterMs: 60000,
+          manifestUrl: `${origin}/game-audio/v1/stream/${trackId}/${session}/tone.wav`,
+          spectrumUrl: `/game-audio/v1/stream/${trackId}/${session}/spectrum.bin`,
+        },
+      });
+    }
+    if (url.pathname.endsWith('/tone.wav'))
+      return route.fulfill({ body: wav, contentType: 'audio/wav' });
+    if (url.pathname.endsWith('/spectrum.bin'))
+      return route.fulfill({
+        body: spectrum,
+        contentType: 'application/octet-stream',
+      });
+    const path = url.pathname.endsWith('/')
+      ? url.pathname + 'index.html'
+      : url.pathname;
+    try {
+      return route.fulfill({
+        body: await readFile(resolve(root, 'dist', path.slice(1))),
+        contentType: {
+          '.js': 'application/javascript',
+          '.mjs': 'application/javascript',
+          '.css': 'text/css',
+          '.png': 'image/png',
+          '.html': 'text/html',
+          '.svg': 'image/svg+xml',
+          '.json': 'application/json',
+        }[extname(path)],
+        headers: {
+          'content-security-policy': csp,
+          'x-content-type-options': 'nosniff',
+        },
+      });
+    } catch {
+      errors.push(`Missing radio asset: ${path}`);
+      return route.fulfill({ status: 404, body: 'Not found' });
+    }
+  });
+  try {
+    const page = await context.newPage();
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(origin + '/game/');
+    await page.locator('#start:not([disabled])').waitFor();
+    await page.locator('#language').selectOption('en');
+    const radio = page.locator('#car-stereo'),
+      media = page.locator('#soundtrack');
+    await page.waitForFunction(
+      () =>
+        document.querySelector('[data-stereo=title]')?.textContent ===
+        'Happy Retro Bounce Reactor',
+    );
+    assert.equal(await page.locator('audio').count(), 1);
+    assert.equal(
+      await media.evaluate((el) => el.paused && !el.getAttribute('src')),
+      true,
+    );
+    assert.deepEqual(sessions, []);
+    const originalMedia = await media.elementHandle();
+    await radio.locator('[data-action=play]').click();
+    await page.waitForFunction(
+      () =>
+        !document.querySelector('#soundtrack').paused &&
+        document.querySelector('#soundtrack').currentTime > 0.1,
+    );
+    await radio.locator('[data-action=list]').click();
+    assert.equal(await radio.locator('select option').count(), 2);
+    await radio.locator('select').selectOption(other);
+    await page.waitForFunction(
+      () =>
+        document.querySelector('[data-stereo=title]').textContent ===
+          'Second radio track' && !document.querySelector('#soundtrack').paused,
+    );
+    await radio.locator('.stereo-seek input').evaluate((el) => {
+      el.value = '5';
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await page.waitForFunction(
+      () => document.querySelector('#soundtrack').currentTime >= 4.9,
+    );
+    await radio.locator('[data-action=play]').click();
+    await page.locator('#start').click();
+    await page.waitForFunction(
+      () => Number(document.querySelector('#journey-progress').value) > 0.2,
+    );
+    assert.equal(
+      await media.evaluate((el) => el.paused),
+      true,
+      'Starting a game respects a manually paused radio',
+    );
+    await radio.locator('[data-action=play]').click();
+    await page.waitForFunction(
+      () => !document.querySelector('#soundtrack').paused,
+    );
+    await page.locator('#pause').click();
+    assert.equal(
+      await media.evaluate((el) => el.paused),
+      false,
+      'A game pause leaves the radio playing',
+    );
+    await page.locator('#continue').click();
+    assert.equal(
+      await radio.locator('[data-stereo=title]').innerText(),
+      'Second radio track',
+    );
+    await radio.locator('[data-action=mute]').click();
+    assert.equal(await media.evaluate((el) => el.muted), true);
+    assert.equal(
+      await page.locator('#music').getAttribute('aria-pressed'),
+      'false',
+    );
+    await radio.locator('[data-action=mute]').click();
+    const knob = radio.locator('[role=slider]');
+    await knob.focus();
+    await knob.press('Home');
+    assert.equal(await media.evaluate((el) => el.volume), 0);
+    await knob.press('End');
+    const center = await page.locator('#happy-road').evaluate(carCenter);
+    await page.keyboard.down('ArrowLeft');
+    await page.waitForTimeout(220);
+    await page.keyboard.up('ArrowLeft');
+    assert.ok(
+      Math.abs(
+        (await page.locator('#happy-road').evaluate(carCenter)) - center,
+      ) < 10,
+      'Radio arrow keys do not steer the car',
+    );
+    await page.locator('#language').selectOption('it');
+    const italian = JSON.parse(
+      await readFile(
+        resolve(root, 'public/game-nightfall/locales/it.json'),
+        'utf8',
+      ),
+    );
+    await page.waitForFunction(
+      (text) =>
+        document
+          .querySelector('[data-action=play]')
+          .getAttribute('aria-label') === text,
+      italian['Pause music'],
+    );
+    assert.equal(
+      await media.evaluate((el, previous) => el === previous, originalMedia),
+      true,
+    );
+    assert.equal(
+      await radio.locator('[data-stereo=title]').innerText(),
+      'Second radio track',
+    );
+    assert.equal(
+      await page.locator('#streaming-guidelines').getAttribute('href'),
+      '/en/streaming-guidelines/',
+    );
+    await page.locator('#language').selectOption('ja');
+    assert.equal(
+      await page.locator('#streaming-guidelines').innerText(),
+      '実況・配信ルール',
+    );
+    assert.equal(
+      await page.locator('#streaming-guidelines').getAttribute('href'),
+      '/streaming-guidelines/',
+    );
+    assert.equal(
+      await page
+        .locator('[data-release-version]')
+        .getAttribute('data-release-version'),
+      releaseVersion,
+    );
+    assert.match(
+      await page.locator('.game-copyright').innerText(),
+      /copyright 2026 ギャルインザミックス\. all rights reserved\./,
+    );
+    await radio.locator('[data-action=list]').click();
+    await page.locator('#pause').click();
+    await mkdir(output, { recursive: true });
+    for (const [width, height] of [
+      [320, 640],
+      [390, 844],
+      [568, 320],
+      [1440, 1000],
+      [1366, 768],
+      [1024, 768],
+    ]) {
+      await page.setViewportSize({ width, height });
+      const b = await page.evaluate(bounds);
+      assert.ok(
+        b.roadWidth > 140 &&
+          b.controlsBottom <= height + 2 &&
+          b.radioBottom <= height + 2 &&
+          b.footerBottom <= height + 2 &&
+          b.scrollWidth <= width,
+        JSON.stringify(b),
+      );
+      await page.screenshot({
+        path: resolve(output, `${width}-radio.png`),
+        fullPage: true,
+      });
+    }
+    assert.deepEqual(await page.evaluate(() => window.happyRadioCsp), []);
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+  console.log(
+    'PASS Happy radio playback, track selection, seek, pause, mute, volume, keyboard isolation, languages, credits and mobile layouts',
+  );
+}

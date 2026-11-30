@@ -12,6 +12,7 @@
   --muted: #baabc7;
   --line: #4b2849;
   --cyan: #86d5df;
+  --play-space: calc(100dvh - 410px);
 }
 * {
   box-sizing: border-box;
@@ -146,7 +147,7 @@ button.boost-button.held {
 }
 .viewport {
   position: relative;
-  width: min(100%, calc(100dvh - 260px));
+  width: min(100%, var(--play-space));
   aspect-ratio: 1;
   margin: 0 auto;
   background: #110022;
@@ -245,15 +246,20 @@ canvas {
   display: none;
 }
 .drive-controls {
-  width: min(100%, calc(100dvh - 260px));
+  width: min(100%, max(280px, var(--play-space)));
   display: grid;
-  grid-template-columns: 1fr 1fr 1.2fr 1.5fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(
+      0,
+      1.5fr
+    );
   gap: 9px;
   margin: 16px auto 0;
   touch-action: none;
   user-select: none;
 }
 .drive-controls button {
+  min-width: 0;
+  padding-inline: 4px;
   height: 54px;
   display: flex;
   flex-direction: column;
@@ -491,6 +497,9 @@ kbd {
   }
 }
 @media (max-width: 850px) {
+  :root {
+    --play-space: calc(100dvh - 470px);
+  }
   .arcade-header {
     padding: 12px 16px;
   }
@@ -584,10 +593,10 @@ kbd {
     font-size: 11px;
   }
   .viewport {
-    width: min(100%, calc(100dvh - 287px));
+    width: min(100%, var(--play-space));
   }
   .drive-controls {
-    width: min(100%, calc(100dvh - 287px));
+    width: min(100%, max(280px, var(--play-space)));
     margin-top: 12px;
     gap: 6px;
   }
@@ -645,6 +654,9 @@ kbd {
   }
 }
 @media (max-height: 620px) and (orientation: landscape) {
+  :root {
+    --play-space: calc(100dvh - 176px);
+  }
   .arcade-header {
     padding: 7px 18px;
   }
@@ -672,10 +684,10 @@ kbd {
     margin: 8px 0;
   }
   .viewport {
-    width: calc(100dvh - 152px);
+    width: var(--play-space);
   }
   .drive-controls {
-    width: calc(100dvh - 152px);
+    width: min(100%, max(280px, var(--play-space)));
     margin-top: 8px;
   }
   .drive-controls button {
@@ -827,7 +839,7 @@ body[data-controls='gestures'][data-screen='running'] #happy-road {
   -webkit-touch-callout: none;
 }
 .gesture-guide {
-  width: min(100%, calc(100dvh - 260px));
+  width: min(100%, var(--play-space));
   min-height: 54px;
   margin: 12px auto 0;
   padding: 0 12px;
@@ -853,7 +865,7 @@ body[data-controls='gestures'][data-screen='running'] #happy-road {
     font-size: 11px;
   }
   .gesture-guide {
-    width: min(100%, calc(100dvh - 287px));
+    width: min(100%, var(--play-space));
     font-size: 12px;
     min-height: 50px;
   }
@@ -936,7 +948,7 @@ body[data-controls='gestures'][data-screen='running'] #happy-road {
 .ending-actions {
   display: flex;
   gap: 8px;
-  width: min(100%, calc(100dvh - 260px));
+  width: min(100%, var(--play-space));
   margin: 16px auto 0;
 }
 .ending-actions button {
@@ -991,7 +1003,7 @@ body[data-screen='finished'] .start-panel {
     font-size: clamp(10px, 3.3vw, 15px);
   }
   .ending-actions {
-    width: min(100%, calc(100dvh - 322px));
+    width: min(100%, var(--play-space));
     margin-top: 12px;
   }
   .ending-actions button {
@@ -1007,10 +1019,8 @@ body[data-screen='finished'] .start-panel {
   }
 }
 @media (max-width: 850px) and (orientation: portrait) {
-  .viewport,
-  .drive-controls,
-  .gesture-guide {
-    width: min(100%, calc(100dvh - 322px));
+  .viewport {
+    width: min(100%, var(--play-space));
   }
 }
 @media (max-height: 620px) and (orientation: landscape) {
@@ -1022,7 +1032,7 @@ body[data-screen='finished'] .start-panel {
     font-size: 7px;
   }
   .ending-actions {
-    width: calc(100dvh - 152px);
+    width: var(--play-space);
     margin-top: 8px;
     gap: 4px;
   }

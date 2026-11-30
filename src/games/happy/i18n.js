@@ -1,5 +1,8 @@
 export const COPY = {
   ja: {
+    radio: 'カーステレオ',
+    radioPlayer: 'ギャルインザミックス 音楽プレイヤー',
+    streamingRules: '実況・配信ルール',
     chooseRoad: '行きたい道へ',
     cityScore: '街のスコア',
     cityTime: '街のタイム',
@@ -88,6 +91,9 @@ export const COPY = {
     fallback: 'ブラウザでCanvasを有効にして遊んでな。',
   },
   en: {
+    radio: 'Car stereo',
+    radioPlayer: 'GYARUINTHEMIX music player',
+    streamingRules: 'Gameplay streaming rules',
     chooseRoad: 'Choose your road',
     cityScore: 'City score',
     cityTime: 'City time',
@@ -178,6 +184,9 @@ export const COPY = {
     fallback: 'Enable Canvas in your browser to play.',
   },
   it: {
+    radio: 'Autoradio',
+    radioPlayer: 'Lettore musicale GYARUINTHEMIX',
+    streamingRules: 'Regole per lo streaming',
     chooseRoad: 'Scegli la strada',
     cityScore: 'Punti città',
     cityTime: 'Tempo città',

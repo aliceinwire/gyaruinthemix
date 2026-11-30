@@ -184,6 +184,16 @@ assertReleaseFooter(
 assert.doesNotMatch(sitemap, /\/game(?:-happy|-nightfall)?(?:\/|["\s<>])/);
 assert.match(await read('robots.txt'), /Disallow: \/game\//);
 assert.match(await read('game/index.html'), /id="happy-road"/);
+assertReleaseFooter(await read('game/index.html'), 'game/index.html');
+assert.match(
+  await read('game/index.html'),
+  /copyright 2026 ギャルインザミックス\. all rights reserved\./,
+);
+assert.match(
+  await read('game/index.html'),
+  /id="streaming-guidelines"[^>]*href="\/streaming-guidelines\/"/,
+);
+assert.match(await read('game/index.html'), /id="car-stereo"/);
 assert.match(await read('game/index.html'), /noindex, nofollow, noarchive/);
 assert.ok(
   (await readFile(new URL('../dist/game/art/sprites.png', import.meta.url)))

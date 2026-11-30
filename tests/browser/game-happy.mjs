@@ -5,10 +5,12 @@ import { checkHappyGestures } from './happy-gestures.mjs';
 import { checkHappyCrashes } from './happy-crashes.mjs';
 import { checkHappyResults } from './happy-results.mjs';
 import { checkHappyRoutes } from './happy-routes.mjs';
+import { checkHappyRadio } from './happy-radio.mjs';
 import { cityNamed } from '../../src/games/happy/itinerary.js';
 import { citySave } from './happy-save.mjs';
 
 export async function checkHappyGame(browser, { root, csp }) {
+  await checkHappyRadio(browser, { root, csp });
   const origin = 'http://happy-game.local';
   const mime = {
     '.html': 'text/html',
@@ -82,10 +84,18 @@ export async function checkHappyGame(browser, { root, csp }) {
         const controls = document
           .querySelector('#drive-controls')
           .getBoundingClientRect();
+        const radio = document
+          .querySelector('.happy-radio-dock')
+          .getBoundingClientRect();
+        const footer = document
+          .querySelector('.game-copyright')
+          .getBoundingClientRect();
         return (
           canvas.width > 140 &&
           canvas.right <= innerWidth &&
           controls.bottom <= innerHeight + 2 &&
+          radio.bottom <= innerHeight + 2 &&
+          footer.bottom <= innerHeight + 2 &&
           document.documentElement.scrollWidth <= innerWidth
         );
       });

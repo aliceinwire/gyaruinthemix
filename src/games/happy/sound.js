@@ -1,102 +1,193 @@
 export const TRACK_ID = 't-b2254a27045ff97ea1c217a0';
 const sharedModules = [
+  '/game-nightfall/src/car-stereo.js',
   '/game-nightfall/src/stream-audio.js',
   '/game-nightfall/src/game-audio-config.js',
+  '/game-nightfall/src/i18n.js',
 ];
 const loadSharedClient = () =>
-  Promise.all(sharedModules.map((path) => import(/* @vite-ignore */ path)));
+  Promise.all(
+    sharedModules.map(
+      (path) =>
+        import(/* @vite-ignore */ new URL(path, globalThis.location.href).href),
+    ),
+  );
+const isHappy = (track) =>
+  track?.id === TRACK_ID ||
+  /happy (?:retro|amiga) bounce reactor/i.test(track?.title || '');
 
 export function createSound(
-  media,
+  mount,
   canPlay,
   onState,
   { loadClient = loadSharedClient, fetchImpl = globalThis.fetch } = {},
 ) {
-  let client = null,
+  let stereo = null,
+    client = null,
+    translator = null,
     loading = null,
-    prepared = false,
+    catalogRequest = null,
     generation = 0,
+    language = 'ja',
     muted = false,
+    manual = false,
+    started = false,
+    suspended = false,
     destroyed = false;
-  async function getClient() {
-    loading ??= loadClient().then(
-      ([{ createStreamAudio }, { loadGameAudioConfig }]) => {
-        client = createStreamAudio({
-          media,
-          canPlay,
-          onState,
-          loadAvailability: loadGameAudioConfig,
-          async fetchImpl(url, options) {
-            const response = await fetchImpl(url, options);
-            if (!String(url).endsWith('/catalog') || !response.ok)
-              return response;
-            const data = await response.json();
-            const tracks = data.tracks || [];
-            const track =
-              tracks.find((t) => t.id === TRACK_ID) ||
-              tracks.find((t) =>
-                /happy (?:retro|amiga) bounce reactor/i.test(t.title),
-              );
-            data.tracks = track ? [track] : [];
-            return new Response(JSON.stringify(data), {
-              headers: { 'Content-Type': 'application/json' },
-            });
-          },
-        });
-        client.setVolume(0.65);
-        client.setMuted(muted);
-        if (destroyed) client.destroy();
-        return client;
-      },
-    );
+  const chooseTransport = () => {
+    manual = true;
+    suspended = false;
+    generation++;
+  };
+  function getClient() {
+    loading ??= loadClient()
+      .then(
+        ([
+          { createCarStereo },
+          { createStreamAudio },
+          { loadGameAudioConfig },
+          { i18n },
+        ]) => {
+          if (destroyed) return null;
+          translator = i18n;
+          const initialMuted = muted;
+          let settingUp = true;
+          stereo = createCarStereo({
+            mount,
+            canPlay: () => !destroyed && !suspended && canPlay(),
+            loadAvailability: loadGameAudioConfig,
+            controllerFactory(options) {
+              client = createStreamAudio({
+                ...options,
+                trackId: TRACK_ID,
+                async fetchImpl(url, options) {
+                  const response = await fetchImpl(url, options);
+                  if (!String(url).endsWith('/catalog') || !response.ok)
+                    return response;
+                  const data = await response.json();
+                  const tracks = Array.isArray(data.tracks) ? data.tracks : [];
+                  const preferred =
+                    tracks.find((track) => track.id === TRACK_ID) ||
+                    tracks.find(isHappy);
+                  data.tracks = preferred
+                    ? [
+                        preferred,
+                        ...tracks.filter((track) => track !== preferred),
+                      ]
+                    : tracks;
+                  return new Response(JSON.stringify(data), {
+                    headers: { 'Content-Type': 'application/json' },
+                  });
+                },
+              });
+              const controls = Object.create(client);
+              controls.loadCatalog = () => {
+                catalogRequest ??= client.loadCatalog().finally(() => {
+                  catalogRequest = null;
+                });
+                return catalogRequest;
+              };
+              for (const action of [
+                'toggle',
+                'previous',
+                'next',
+                'selectTrack',
+                'seek',
+              ])
+                controls[action] = (...args) => {
+                  chooseTransport();
+                  return client[action](...args);
+                };
+              return controls;
+            },
+            onState(state) {
+              if (!settingUp) muted = state.muted;
+              onState({
+                ...state,
+                muted: settingUp ? initialMuted : state.muted,
+              });
+            },
+          });
+          stereo.media.id = 'soundtrack';
+          client.setVolume(0.65);
+          client.setMuted(initialMuted);
+          settingUp = false;
+          void translator
+            .setLanguage(language, { persist: false })
+            .catch(() => {});
+          return stereo;
+        },
+      )
+      .catch((error) => {
+        loading = null;
+        console.warn('Car stereo unavailable', error);
+        if (!destroyed) onState({ status: 'unavailable', muted });
+        return null;
+      });
     return loading;
   }
+  const ready = getClient();
   return {
-    async play(elapsed) {
+    ready,
+    async play(elapsed, { explicit = false } = {}) {
       if (destroyed) return false;
+      if (explicit) chooseTransport();
+      else if (manual) return false;
+      suspended = false;
       const intent = ++generation;
-      try {
-        const audio = await getClient();
-        if (destroyed || intent !== generation || !canPlay()) return false;
-        if (!prepared) {
-          const tracks = await audio.loadCatalog();
-          if (
-            !tracks.length ||
-            destroyed ||
-            intent !== generation ||
-            !canPlay()
-          )
-            return false;
-          await audio.selectTrack(tracks[0].id);
-          prepared = true;
-        }
-        if (destroyed || intent !== generation || !canPlay()) return false;
-        const played = await audio.play({ userGesture: true });
-        if (
-          played &&
-          intent === generation &&
-          Math.abs(audio.state.currentTime - (elapsed % 718)) > 2
-        )
-          audio.seek(elapsed % 718);
-        return played;
-      } catch {
-        loading = null;
-        if (!destroyed) onState({ status: 'unavailable' });
+      const view = await getClient();
+      if (
+        !view ||
+        destroyed ||
+        intent !== generation ||
+        !canPlay() ||
+        (!explicit && manual)
+      )
         return false;
+      await (catalogRequest ||
+        (client.state.catalog.length
+          ? Promise.resolve()
+          : view.controller.loadCatalog()));
+      if (
+        destroyed ||
+        intent !== generation ||
+        !canPlay() ||
+        (!explicit && manual)
+      )
+        return false;
+      if (!explicit && (!isHappy(client.state.track) || started)) return false;
+      void view.equalizer.unlock();
+      const played = await client.play({ userGesture: true });
+      if (destroyed || intent !== generation) return false;
+      if (played) {
+        if (
+          !explicit &&
+          Number.isFinite(elapsed) &&
+          Math.abs(client.state.currentTime - (elapsed % 718)) > 2
+        )
+          client.seek(elapsed % 718);
+        started = true;
       }
+      return played;
     },
     pause() {
+      suspended = true;
       generation++;
       client?.pause();
     },
     mute(value) {
-      muted = value;
-      client?.setMuted(value);
+      muted = Boolean(value);
+      client?.setMuted(muted);
+    },
+    setLanguage(value) {
+      language = value;
+      if (translator)
+        void translator.setLanguage(value, { persist: false }).catch(() => {});
     },
     destroy() {
       destroyed = true;
       generation++;
-      client?.destroy();
+      stereo?.destroy();
     },
     get time() {
       return client?.state.playing ? client.state.currentTime : null;
