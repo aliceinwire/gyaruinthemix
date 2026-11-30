@@ -22,7 +22,7 @@ test('game Docker context and scoped audio security policy are included', async 
   const nginx = await read('deploy/nginx.conf');
   assert.match(
     nginx,
-    /location = \/game-nightfall \{ return 308 \/game-nightfall\/\$is_args\$args; \}/,
+    /location = \/game-nightfall \{ return 308 \/game\/\$is_args\$args; \}/,
   );
   assert.match(nginx, /location \^~ \/game\/ \{/);
   assert.match(nginx, /X-Robots-Tag 'noindex, nofollow, noarchive'/);
@@ -74,7 +74,7 @@ test('Nginx extends its standard MIME map for the lazy HLS JavaScript module', a
     /import\('\.\/vendor\/hls\.light\.min\.mjs'\)/,
   );
   assert.match(
-    await read('tests/browser/game-test.mjs'),
+    await read('tests/browser/happy-radio.mjs'),
     /'\.mjs': 'application\/javascript'/,
   );
 });

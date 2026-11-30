@@ -19,7 +19,7 @@ COPY public/game ./public/game
 COPY public/podcast/photos ./public/podcast/photos
 COPY --from=site-images /build/public/assets ./public/assets
 COPY scripts/images.mjs scripts/check-site-build.mjs scripts/release-version.mjs ./scripts/
-COPY scripts/build-site.mjs scripts/build-cache.mjs ./scripts/
+COPY scripts/build-site.mjs scripts/build-cache.mjs scripts/build-game.mjs ./scripts/
 COPY deploy/nginx-api.conf deploy/nginx-payment-links.conf ./
 ARG CHECKOUT_MODE=payment_links
 ENV CHECKOUT_MODE=$CHECKOUT_MODE
@@ -32,22 +32,8 @@ COPY config/podcast.json ./config/podcast.json
 COPY scripts/podcast-index.mjs scripts/podcast-media.mjs scripts/build-podcast-index.mjs ./scripts/
 RUN node scripts/build-podcast-index.mjs /build/podcast/index.mjs
 
-FROM dependencies AS game-images
-COPY public/game-nightfall/assets ./public/game-nightfall/assets
-COPY public/game-nightfall/src/club-art.js ./public/game-nightfall/src/club-art.js
-COPY scripts/optimize-game-images.mjs scripts/build-cache.mjs ./scripts/
-RUN node scripts/optimize-game-images.mjs --artwork-only
-
-FROM dependencies AS game-build
-COPY public/game-nightfall ./public/game-nightfall
-COPY src/data/release.mjs ./src/data/release.mjs
-COPY scripts/build-game.mjs scripts/release-version.mjs scripts/optimize-game-images.mjs scripts/build-cache.mjs ./scripts/
-COPY --from=game-images /build/generated-game ./generated-game
-RUN node scripts/build-game.mjs --artwork generated-game
-
 FROM site-build AS build
-COPY --from=game-build /build/dist/game-nightfall ./dist/game-nightfall
-RUN node scripts/check-site-build.mjs
+RUN node scripts/build-game.mjs && node scripts/check-site-build.mjs
 
 FROM nginx:1.30.5-alpine3.24-slim AS production
 RUN apk add --no-cache 'nodejs>=24' exiftool mpg123 flock imagemagick imagemagick-jpeg imagemagick-webp && mkdir -p /var/lib/podcast && chown 101:101 /var/lib/podcast

@@ -1,5 +1,18 @@
 import * as R from './route.js';
 
+export function structureSpan(o, m) {
+  const length =
+    o.type === 'retaining'
+      ? 25
+      : o.kind === 'guard' || o.type === 'forkRail'
+        ? 39
+        : 31;
+  return {
+    near: Math.max(8, o.z - length / 2, (o.start ?? -Infinity) - m.travel),
+    far: Math.min(o.z + length / 2, (o.stop ?? Infinity) - m.travel),
+  };
+}
+
 export const KANMON_TOWERS = [1 / 6, 5 / 6];
 export function suspensionCableHeight(u) {
   const [a, b] = KANMON_TOWERS;
@@ -90,8 +103,10 @@ export function createRoadStructures(ctx, palette) {
   }
   function retaining(o, m) {
     if (m.routeChoices?.hakone === 1) return;
-    const a = R.point(Math.max(8, o.z - 12.5), m),
-      b = R.point(o.z + 12.5, m),
+    const { near, far } = structureSpan(o, m);
+    if (far <= near) return;
+    const a = R.point(near, m),
+      b = R.point(far, m),
       ax = a.center + a.half + 31 * a.scale,
       bx = b.center + b.half + 31 * b.scale,
       h = 66;

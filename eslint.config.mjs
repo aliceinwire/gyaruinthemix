@@ -9,6 +9,7 @@ export default [
       'artifacts/**',
       'public/assets/**',
       'public/game-nightfall/src/vendor/**',
+      'public/game/radio/src/vendor/**',
     ],
   },
   {

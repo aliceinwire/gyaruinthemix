@@ -12,7 +12,6 @@
 !scripts/images.mjs
 !scripts/inventory-status.mjs
 !scripts/inventory-stock.mjs
-!scripts/optimize-game-images.mjs
 !scripts/check-site-build.mjs
 !scripts/release-version.mjs
 !scripts/build-cache.mjs
@@ -28,7 +27,6 @@
 !deploy/nginx-payment-links.conf
 !deploy/security-headers.conf
 !deploy/api-healthcheck.mjs
-!public/game-nightfall/**
 !public/game/**
 !deploy/game-security-headers.conf
 !deploy/game-audio.conf

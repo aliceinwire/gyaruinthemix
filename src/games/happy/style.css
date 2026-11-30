@@ -375,17 +375,23 @@ progress::-moz-progress-bar {
 }
 .score-panel {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.65fr) minmax(
+      64px,
+      1.25fr
+    );
+  align-items: center;
+  gap: 6px;
+  container-type: inline-size;
 }
 .score-panel > div {
   min-width: 0;
 }
 .score-panel strong {
   display: block;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
   font:
-    clamp(12px, 1.3vw, 17px) ArcadeMono,
+    clamp(10px, 4.4cqw, 17px) ArcadeMono,
     monospace;
 }
 .score-panel .label {
@@ -982,7 +988,7 @@ body[data-screen='finished'] .start-panel {
 }
 @media (max-width: 850px) {
   .score-panel strong {
-    font-size: clamp(10px, 3.3vw, 15px);
+    font-size: clamp(10px, 4.4cqw, 15px);
   }
   .ending-actions {
     width: min(100%, var(--play-space));
@@ -1028,5 +1034,36 @@ body[data-screen='finished'] .start-panel {
   }
   .checkpoint-result strong {
     margin-bottom: 4px;
+  }
+}
+
+.score-panel .meters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-column: auto;
+  gap: 6px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.score-panel .meters label {
+  font-size: 10px;
+  line-height: 1.2;
+  gap: 3px;
+  margin: 0 0 3px;
+}
+.score-panel .meters b {
+  font-size: 9px;
+}
+.score-panel .meters progress {
+  height: 4px;
+  margin: 0;
+}
+@media (max-width: 850px) {
+  .dashboard .score-panel {
+    gap: 6px;
+  }
+  .score-panel .meters label {
+    font-size: 8px;
   }
 }

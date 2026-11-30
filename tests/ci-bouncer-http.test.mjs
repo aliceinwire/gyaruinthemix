@@ -71,7 +71,7 @@ test('each HTTP phase has a fresh process across restart, audio stop and recover
   );
   const tracks = await loadCatalog(output);
   const moduleSource = await readFile(
-    join(root, 'public/game-nightfall/src/vendor/hls.light.min.mjs'),
+    join(root, 'public/game/radio/src/vendor/hls.light.min.mjs'),
     'utf8',
   );
   const csp = (
@@ -117,11 +117,18 @@ test('each HTTP phase has a fresh process across restart, audio stop and recover
         await handler(request, response);
       } else if (path.includes('/assets/music/')) {
         response.writeHead(path.includes('/.hls/') ? 403 : 404).end();
-      } else if (path === '/game-nightfall' || path === '/game-test') {
-        response
-          .writeHead(308, { Location: '/game-nightfall/' + url.search })
-          .end();
-      } else if (path === '/game' || path === '/game-happy') {
+      } else if (
+        [
+          '/game-nightfall',
+          '/game-nightfall/',
+          '/game-nightfall/index.html',
+          '/game-test',
+          '/game-test/',
+          '/game-test/index.html',
+          '/game',
+          '/game-happy',
+        ].includes(path)
+      ) {
         response.writeHead(308, { Location: '/game/' + url.search }).end();
       } else if (path.startsWith('/game-happy/')) {
         response
@@ -129,14 +136,12 @@ test('each HTTP phase has a fresh process across restart, audio stop and recover
             Location: path.replace('/game-happy/', '/game/') + url.search,
           })
           .end();
-      } else if (path.startsWith('/game-test/')) {
-        response
-          .writeHead(308, {
-            Location:
-              path.replace('/game-test/', '/game-nightfall/') + url.search,
-          })
-          .end();
-      } else if (path === '/game-nightfall/') {
+      } else if (
+        path.startsWith('/game-nightfall/') ||
+        path.startsWith('/game-test/')
+      ) {
+        response.writeHead(404).end();
+      } else if (path === '/game/') {
         response.setHeader('Content-Security-Policy', csp);
         response.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
         response.end(

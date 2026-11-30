@@ -3,9 +3,18 @@ import { createCanvas } from './canvas.js';
 
 let pending;
 export function assets() {
-  pending ??= new Promise((resolve, reject) => {
-    const image = new Image();
-    image.onload = () => {
+  const load = (src) =>
+    new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error('Artwork unavailable'));
+      image.src = src;
+    });
+  pending ??= Promise.all([
+    load('/game/art/sprites.png'),
+    load('/game/art/landmarks.png'),
+  ])
+    .then(([image, landmarkSheet]) => {
       function sprite(entry) {
         const canvas = createCanvas(entry.width, entry.height);
         canvas
@@ -29,20 +38,19 @@ export function assets() {
               anchorY: entry.anchorY,
             };
       }
-      resolve(
-        Object.fromEntries(
+      return {
+        ...Object.fromEntries(
           Object.entries(atlas).map(([key, value]) => [
             key,
             Array.isArray(value) ? value.map(sprite) : sprite(value),
           ]),
         ),
-      );
-    };
-    image.onerror = () => {
+        landmarkSheet,
+      };
+    })
+    .catch((error) => {
       pending = null;
-      reject(new Error('Artwork unavailable'));
-    };
-    image.src = '/game/art/sprites.png';
-  });
+      throw error;
+    });
   return pending;
 }

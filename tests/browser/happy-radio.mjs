@@ -166,6 +166,12 @@ export async function checkHappyRadio(browser, { root, csp }) {
     await page.goto(origin + '/game/');
     await page.locator('#start:not([disabled])').waitFor();
     await page.locator('#language').selectOption('en');
+    assert.equal(await page.locator('#car-stereo').isVisible(), false);
+    assert.equal(
+      await page.locator('#radio-toggle').getAttribute('aria-expanded'),
+      'false',
+    );
+    await page.locator('#radio-toggle').click();
     const radio = page.locator('#car-stereo'),
       media = page.locator('#soundtrack');
     await page.waitForFunction(
@@ -281,7 +287,7 @@ export async function checkHappyRadio(browser, { root, csp }) {
     await page.locator('#language').selectOption('it');
     const italian = JSON.parse(
       await readFile(
-        resolve(root, 'public/game-nightfall/locales/it.json'),
+        resolve(root, 'public/game/radio/locales/it.json'),
         'utf8',
       ),
     );
@@ -339,6 +345,32 @@ export async function checkHappyRadio(browser, { root, csp }) {
       [1920, 1080],
     ]) {
       await page.setViewportSize({ width, height });
+      const hud = await page.locator('.score-panel').evaluate((panel) => {
+        const cells = [...panel.children].map((el) =>
+            el.getBoundingClientRect(),
+          ),
+          meters = [...panel.querySelectorAll('.meter')].map((el) =>
+            el.getBoundingClientRect(),
+          ),
+          values = [...panel.querySelectorAll('strong')];
+        return {
+          oneRow: cells.every(
+            (cell) =>
+              Math.abs(
+                cell.top + cell.height / 2 - cells[0].top - cells[0].height / 2,
+              ) < 1,
+          ),
+          stacked: meters.length === 2 && meters[0].bottom <= meters[1].top,
+          fits: values.every((el) => el.scrollWidth <= el.clientWidth),
+        };
+      });
+      assert.equal(hud.oneRow, true, `HUD stays on one line at ${width}px`);
+      assert.equal(
+        hud.stacked,
+        true,
+        `Car health sits above boost at ${width}px`,
+      );
+      assert.equal(hud.fits, true, `Score values fit at ${width}px`);
       const b = await page.evaluate(bounds);
       const reserve =
         height <= 620 && width > height
@@ -397,13 +429,13 @@ export async function checkHappyRadio(browser, { root, csp }) {
       });
     }
     await page.setViewportSize({ width: 390, height: 844 });
-    await toggle.click();
+    assert.equal(await radio.isVisible(), true);
     await page.reload();
     await page.locator('#start:not([disabled])').waitFor();
     assert.equal(
       await radio.isVisible(),
       false,
-      'Radio visibility survives reloads',
+      'Each new visit starts with the radio hidden',
     );
     assert.equal(await toggle.getAttribute('aria-label'), 'ラジオを表示');
     await toggle.press('Enter');

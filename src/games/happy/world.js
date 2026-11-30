@@ -235,19 +235,32 @@ for (const scene of R.SCENES) {
       world < R.distanceAt(scene.end);
       world += 25
     )
-      add({ world, type: 'retaining', side: 1 });
+      add({
+        world,
+        type: 'retaining',
+        side: 1,
+        start: R.distanceAt(scene.start) + 7.5,
+        stop: R.distanceAt(scene.end),
+      });
   if (scene.type === 'mountain' || scene.type === 'coast')
     for (
       let world = R.distanceAt(scene.start) + 20;
       world < R.distanceAt(scene.end);
       world += 39
     )
-      if (!R.bridgeAt(world)) add({ world, kind: 'guard', type: 'rail' });
+      if (!R.bridgeAt(world))
+        add({
+          world,
+          kind: 'guard',
+          type: 'rail',
+          start: R.distanceAt(scene.start) + 0.5,
+          stop: R.distanceAt(scene.end),
+        });
 }
 function objects(travel) {
   const out = [];
   for (
-    let b = Math.floor((travel + 8) / 512);
+    let b = Math.floor((travel - 20) / 512);
     b <= Math.floor((travel + 9000) / 512);
     b++
   )
@@ -263,7 +276,15 @@ function objects(travel) {
                 : o.category === 'background'
                   ? 1900
                   : 1100;
-      if (z > 8 && z < max) out.push({ ...o, z });
+      const span =
+        o.type === 'retaining'
+          ? 12.5
+          : o.type === 'rail'
+            ? o.kind === 'guard'
+              ? 19.5
+              : 15.5
+            : 0;
+      if (z + span > 8 && z < max) out.push({ ...o, z });
     }
   return out;
 }

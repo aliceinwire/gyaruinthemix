@@ -13,7 +13,10 @@ export function crashPose(crash, gentle = false) {
       ? smooth(RETURN_AT, CRASH_SECONDS, age)
       : 1 - smooth(1.8, RETURN_AT, age),
     direction = crash.direction,
-    flight = clamp((age - 0.12) / 1.05);
+    flight = age >= 1.17 ? 1 : clamp((age - 0.12) / 1.05),
+    ejection = smooth(0, 1, flight),
+    seat = smooth(0.68, 0.96, flight),
+    landing = smooth(0.76, 1, flight);
   return {
     reforming,
     alpha,
@@ -27,13 +30,20 @@ export function crashPose(crash, gentle = false) {
     dust: (1 - smooth(0.7, 1.8, age)) * smooth(0, 0.2, age),
     people: [0, 1].map((index) => ({
       x:
-        (index ? 10 : -10) * (1 - flight) +
-        (-direction * 56 + (index ? 20 : -20)) * flight,
+        (index ? 10 : -10) * (1 - ejection) +
+        (-direction * 56 + (index ? 20 : -20)) * ejection,
       y:
-        -Math.sin(flight * Math.PI) * (gentle ? 18 : 65 + index * 12) -
-        index * 7 * flight,
+        flight >= 1
+          ? 0
+          : -Math.sin(flight * Math.PI) * (gentle ? 18 : 65 + index * 12),
       angle:
-        direction * flight * (gentle ? 0.3 : (index ? -1 : 1) * Math.PI * 1.5),
+        direction *
+        (index ? -1 : 1) *
+        Math.sin(flight * Math.PI) *
+        (1 - smooth(0.45, 0.88, flight)) *
+        (gentle ? 0.18 : 0.9),
+      seat,
+      landing,
       landed: flight >= 1,
     })),
   };

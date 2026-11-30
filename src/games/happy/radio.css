@@ -245,18 +245,6 @@
   .dashboard .city-heading h2 {
     margin-bottom: 4px;
   }
-  .dashboard .meters {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 3px 10px;
-  }
-  .dashboard .meters label {
-    margin: 0;
-    grid-row: 1;
-  }
-  .dashboard .meters progress {
-    margin: 0;
-  }
   .happy-radio-dock {
     width: min(640px, calc(100% - 36px));
     margin-top: 6px;

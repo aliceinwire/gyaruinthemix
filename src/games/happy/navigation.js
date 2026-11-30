@@ -126,13 +126,20 @@ function objects(travel, choices) {
       if (z > 3 && z < 1400)
         out.push({ type: 'sign', world: f.world - lead, z, f, lead });
     }
-    const a = Math.max(0, Math.ceil((travel + 10 - f.world) / 39));
+    const a = Math.max(0, Math.ceil((travel + 8 - 19.5 - f.world) / 39));
     for (
       let world = f.world + a * 39;
       world < Math.min(f.endWorld, travel + 1500);
       world += 39
     )
-      out.push({ type: 'forkRail', z: world - travel, f, world });
+      out.push({
+        type: 'forkRail',
+        z: world - travel,
+        f,
+        world,
+        start: f.world,
+        stop: f.endWorld,
+      });
   }
   for (const s of SIGNALS) {
     const z = s.world - travel;

@@ -9,11 +9,13 @@ import { createCanvas } from './canvas.js';
 import {
   createRoadStructures,
   suspensionCableHeight,
+  structureSpan,
 } from './road-structures.js';
 import { assets } from './assets.js';
 import { trafficAt } from './traffic.js';
 import { visiblePickups } from './simulation.js';
 import { crashPose } from './crash.js';
+import { createCrashCharacters } from './crash-characters.js';
 import { drawEndingResults } from './ending-results.js';
 import { controlAt } from './controls.js';
 import * as dep0 from './route.js';
@@ -356,7 +358,8 @@ async function makeRenderer(canvas) {
   const a = await assets(),
     ctx = canvas.getContext('2d', { willReadFrequently: true });
   ctx.imageSmoothingEnabled = false;
-  a.cityLandmarks = createLandmarkSprites(PALETTE);
+  a.cityLandmarks = createLandmarkSprites(PALETTE, a.landmarkSheet);
+  a.crashCharacters = createCrashCharacters(PALETTE);
   const lights = dep8.createVehicleLights(ctx, PALETTE, a.cars);
   const marine = dep9.createMarine(ctx, PALETTE, a, peopleMotion, text, lights);
   const drawTunnels = createTunnelRenderer(ctx, PALETTE);
@@ -631,9 +634,28 @@ async function makeRenderer(canvas) {
               ctx.fillRect(xx, y, Math.min(b - xx, 3 + Math.round(p * 8)), 1);
           ctx.globalAlpha = 1;
         }
-      } else if (world % 48 < 1.6) {
+      } else if (
+        r.profile.from.type === 'city' ||
+        r.profile.from.type === 'traditional' ||
+        r.profile.from.type === 'local'
+      ) {
+        if (world % 48 < 1.6) {
+          ctx.fillStyle = mat.tile;
+          ctx.fillRect(0, y, 320, 1);
+        }
+      } else if (y % 2 === 0 && p > 0.012) {
         ctx.fillStyle = mat.tile;
-        ctx.fillRect(0, y, 320, 1);
+        for (let x = 0; x < 320; x += 3) {
+          const cell = Math.floor((x - r.center) / p / 18);
+          let seed =
+            Math.imul(Math.floor(world / 18), 73856093) ^
+            Math.imul(cell, 19349663);
+          seed = Math.imul(seed ^ (seed >>> 16), 0x7feb352d);
+          seed = Math.imul(seed ^ (seed >>> 15), 0x846ca68b);
+          seed = (seed ^ (seed >>> 16)) >>> 0;
+          if (seed % 47 === 0)
+            ctx.fillRect(x, y, Math.max(1, Math.min(3, Math.round(3 * p))), 1);
+        }
       }
       for (const u of cross.union) {
         const x = Math.round(u.left),
@@ -829,8 +851,9 @@ async function makeRenderer(canvas) {
       };
     }
     if (['retaining', 'rail', 'forkRail'].includes(o.type)) {
-      const points = [];
-      for (const z of [Math.max(8, o.z - 16), o.z + 16]) {
+      const points = [],
+        { near, far } = structureSpan(o, m);
+      for (const z of [near, far]) {
         const p = project(z, m),
           f = o.type === 'forkRail' ? o.f : null,
           centre =
@@ -885,12 +908,11 @@ async function makeRenderer(canvas) {
       return { ...raw, x, exposed: cross.exposed(x, owner, 2 * raw.scale) };
     }
     for (const side of [-1, 1]) {
-      const n = edge(
-          Math.max(o.z - 15, (o.start ?? -Infinity) - m.travel),
-          side,
-        ),
-        f = edge(Math.min(o.z + 15, (o.stop ?? Infinity) - m.travel), side),
-        mid = edge(o.z, side);
+      const { near, far } = structureSpan(o, m);
+      if (far <= near) continue;
+      const n = edge(near, side),
+        f = edge(far, side),
+        mid = edge((near + far) / 2, side);
       if (!n || !f || !mid || !n.exposed || !f.exposed || !mid.exposed)
         continue;
       const nx = n.x,
@@ -1299,25 +1321,44 @@ async function makeRenderer(canvas) {
     };
     drawCar();
     for (const [i, person] of pose.people.entries()) {
-      const actor = a.deckWalk[i === 0 ? 3 : 0],
-        px = position.x + person.x,
-        py = y + person.y;
+      const px = position.x + person.x,
+        py = PLAYER_Y + person.y,
+        actor = a.crashCharacters[i],
+        shadow = 1 - Math.min(0.7, -person.y / 100);
       ctx.fillStyle = PALETTE[0];
-      ctx.fillRect(Math.round(px - 6), PLAYER_Y + 2, 12, 2);
+      ctx.globalAlpha = pose.alpha * shadow;
+      ctx.beginPath();
+      ctx.ellipse(
+        Math.round(px),
+        PLAYER_Y + 1,
+        10 + person.seat * 5,
+        2,
+        0,
+        0,
+        TAU,
+      );
+      ctx.fill();
+      ctx.globalAlpha = pose.alpha;
       ctx.save();
       ctx.translate(Math.round(px), Math.round(py));
       ctx.rotate(person.angle);
-      ctx.drawImage(
-        actor,
-        -Math.round(actor.width / 2),
-        -Math.round(actor.height / 2),
-      );
+      for (const [sprite, alpha] of [
+        [actor.flight, 1 - person.seat],
+        [actor.seated, person.seat],
+      ]) {
+        if (alpha <= 0) continue;
+        ctx.globalAlpha = pose.alpha * alpha;
+        ctx.drawImage(sprite, -sprite.anchorX, -sprite.anchorY);
+      }
       ctx.restore();
+      ctx.globalAlpha = pose.alpha;
       if (person.landed)
         for (let star = 0; star < 3; star++) {
           const angle = (star * TAU) / 3 + activeGame.crash.age * 2,
             sx = Math.round(px + Math.cos(angle) * 12),
-            sy = Math.round(py - 18 + Math.sin(angle) * 3);
+            sy = Math.round(
+              py - actor.seated.anchorY - 4 + Math.sin(angle) * 3,
+            );
           ctx.fillStyle = PALETTE[29];
           ctx.fillRect(sx - 2, sy, 5, 1);
           ctx.fillRect(sx, sy - 2, 1, 5);
@@ -1583,7 +1624,9 @@ async function makeRenderer(canvas) {
       if (m.ship < 0.99 && m.park < 0.99)
         for (const o of objects) {
           const outside = o.type === 'prop' || o.type === 'landmark',
-            limit = m.geometry.clipAt(o.z, outside || o.type === 'pier');
+            spansRoad = ['retaining', 'rail', 'forkRail'].includes(o.type),
+            near = spansRoad ? structureSpan(o, m).near : o.z,
+            limit = m.geometry.clipAt(near, outside || o.type === 'pier');
           if (limit <= 32) continue;
           if (
             m.tunnel &&
@@ -1617,7 +1660,7 @@ async function makeRenderer(canvas) {
           ctx.beginPath();
           ctx.rect(0, 32, 320, Math.min(282, limit + 1) - 32);
           ctx.clip();
-          if (!tunnelOcclusion(ctx, o.z, bounds)) {
+          if (!tunnelOcclusion(ctx, near, bounds)) {
             ctx.restore();
             continue;
           }
@@ -1648,7 +1691,9 @@ async function makeRenderer(canvas) {
               ctx,
               o.type === 'pier'
                 ? Infinity
-                : Math.max(8, o.z - (o.type === 'retaining' ? 12.5 : 20)),
+                : spansRoad
+                  ? near
+                  : Math.max(8, o.z - 20),
               null,
               ['pier', 'retaining'].includes(o.type),
             );
