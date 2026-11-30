@@ -133,6 +133,13 @@
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+@media (min-width: 851px) and (min-height: 621px) {
+  .dashboard {
+    max-height: calc(var(--play-space) + 122px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+}
 @media (min-width: 851px) {
   .dashboard section {
     padding-bottom: 12px;

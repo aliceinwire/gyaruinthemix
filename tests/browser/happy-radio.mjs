@@ -284,6 +284,8 @@ export async function checkHappyRadio(browser, { root, csp }) {
       [390, 844],
       [568, 320],
       [1440, 1000],
+      [1366, 768],
+      [1024, 768],
     ]) {
       await page.setViewportSize({ width, height });
       const b = await page.evaluate(bounds);
