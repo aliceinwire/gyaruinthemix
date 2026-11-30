@@ -111,6 +111,13 @@ test('deep off-road departures roll on either side, pause safely and respawn at 
     assert.ok(run.progress > progress);
   }
 });
+test('braking still rolls a car that has gone fully off the road', () => {
+  const run = drive();
+  run.speed = 75;
+  run.lane = ROLL_LIMIT + 0.03;
+  step(run, { brake: true }, 0.05);
+  assert.equal(run.crash.cause, 'offroad');
+});
 test('fatal traffic impacts use the same automatic recovery and clear nearby traffic', () => {
   const car = TRAFFIC[0],
     run = atContact(car, CONTACT_DEPTH - 0.5);

@@ -184,7 +184,7 @@ function tick(run, input, dt) {
     }
     const contact = resolveTraffic(run, previous);
     if (contact) notify(run, contact);
-    if (Math.abs(run.lane) >= ROLL_LIMIT && run.speed >= 90) {
+    if (Math.abs(run.lane) >= ROLL_LIMIT && run.speed >= 30) {
       rollover(run, 'offroad');
       return;
     }
