@@ -368,7 +368,7 @@ progress::-moz-progress-bar {
 }
 .score-panel {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-columns: 1fr 1fr;
   gap: 10px;
 }
 .score-panel strong {
@@ -880,4 +880,162 @@ body[data-controls='gestures'][data-screen='running'] #happy-road {
 }
 .gesture-guide.braking {
   color: #ffeeaa;
+}
+
+.city-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  margin-top: 12px;
+  font:
+    12px ArcadeMono,
+    monospace;
+}
+.city-metrics .label {
+  font-size: 9px;
+  letter-spacing: 0;
+  margin-bottom: 5px;
+}
+.city-metrics b {
+  font-weight: normal;
+  white-space: nowrap;
+}
+.checkpoint-result {
+  position: absolute;
+  top: 13%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(88%, 340px);
+  padding: 10px 12px;
+  border: 1px solid #ad4c7d;
+  background: #23142bf0;
+  text-align: center;
+  pointer-events: none;
+  font:
+    12px ArcadeMono,
+    monospace;
+}
+.checkpoint-result strong {
+  display: block;
+  color: var(--cyan);
+  margin-bottom: 8px;
+}
+.checkpoint-result div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px 9px;
+}
+.checkpoint-result b {
+  color: #ffeeaa;
+  font-weight: normal;
+}
+.checkpoint-result span {
+  color: var(--muted);
+}
+.ending-actions {
+  display: flex;
+  gap: 8px;
+  width: min(100%, calc(100dvh - 260px));
+  margin: 16px auto 0;
+}
+.ending-actions button {
+  flex: 1;
+  min-width: 0;
+  min-height: 54px;
+  padding: 8px;
+  font-size: 12px;
+}
+body[data-screen='finished'] .start-panel {
+  max-height: 100%;
+  overflow-y: auto;
+}
+#city-results-report {
+  margin-top: 18px;
+}
+#city-results-report h3 {
+  font-size: 14px;
+  color: var(--cyan);
+}
+.city-results-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font:
+    12px ArcadeMono,
+    monospace;
+}
+.city-results-table th,
+.city-results-table td {
+  padding: 7px 3px;
+  border-bottom: 1px solid var(--line);
+}
+.city-results-table td:nth-child(n + 2),
+.city-results-table th:nth-child(n + 2) {
+  text-align: right;
+  white-space: nowrap;
+}
+.city-results-table tfoot {
+  color: #ffeeaa;
+}
+@media (max-width: 850px) {
+  .city-metrics {
+    margin-top: 9px;
+    font-size: 11px;
+  }
+  .city-metrics .label {
+    font-size: 8px;
+    margin-bottom: 4px;
+  }
+  .score-panel strong {
+    font-size: clamp(10px, 3.3vw, 15px);
+  }
+  .ending-actions {
+    width: min(100%, calc(100dvh - 322px));
+    margin-top: 12px;
+  }
+  .ending-actions button {
+    min-height: 50px;
+    font-size: 11px;
+  }
+  .checkpoint-result {
+    font-size: 10px;
+    padding: 8px;
+  }
+  .city-results-table {
+    font-size: 10px;
+  }
+}
+@media (max-width: 850px) and (orientation: portrait) {
+  .viewport,
+  .drive-controls,
+  .gesture-guide {
+    width: min(100%, calc(100dvh - 322px));
+  }
+}
+@media (max-height: 620px) and (orientation: landscape) {
+  .city-metrics {
+    font-size: 10px;
+    gap: 4px;
+  }
+  .city-metrics .label {
+    font-size: 7px;
+  }
+  .ending-actions {
+    width: calc(100dvh - 152px);
+    margin-top: 8px;
+    gap: 4px;
+  }
+  .ending-actions button {
+    min-height: 40px;
+    font-size: 9px;
+    padding: 4px;
+  }
+  .checkpoint-result {
+    font-size: 7px;
+    padding: 5px;
+  }
+  .checkpoint-result strong {
+    margin-bottom: 4px;
+  }
 }

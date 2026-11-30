@@ -99,7 +99,29 @@ import '../games/happy/style.css';
                 <button id="view-sunset" hidden data-copy="sunset"
                   >夕暮れ、もうちょい見よ</button
                 >
+                <button id="replay-results" hidden data-copy="replayResults"
+                  >リザルトをもう一回</button
+                >
               </div>
+              <section id="city-results-report" hidden>
+                <h3 data-copy="cityResults">街ごとのリザルト</h3>
+                <table class="city-results-table">
+                  <thead
+                    ><tr
+                      ><th data-copy="cityLabel">街</th><th
+                        data-copy="timeLabel">タイム</th
+                      ><th data-copy="score">SCORE</th></tr
+                    ></thead
+                  >
+                  <tbody id="city-results-rows"></tbody>
+                  <tfoot
+                    ><tr
+                      ><th data-copy="total">TOTAL</th><td id="total-time"
+                      ></td><td id="total-score"></td></tr
+                    ></tfoot
+                  >
+                </table>
+              </section>
               <p
                 id="load-status"
                 class="load-status"
@@ -114,6 +136,20 @@ import '../games/happy/style.css';
             </div>
           </section>
           <p id="road-message" class="road-message" aria-hidden="true"></p>
+          <aside
+            id="checkpoint-result"
+            class="checkpoint-result"
+            hidden
+            role="status"
+          >
+            <strong id="checkpoint-city"></strong>
+            <div>
+              <span data-copy="cityScore">街のスコア</span><b
+                id="checkpoint-score"></b><span data-copy="timeLabel"
+                >タイム</span
+              ><b id="checkpoint-time"></b>
+            </div>
+          </aside>
         </div>
         <div
           id="drive-controls"
@@ -148,6 +184,15 @@ import '../games/happy/style.css';
         >
           左右にスワイプでハンドル、長押しでブースト。下へスワイプして押さえるとブレーキ。
         </p>
+        <div id="ending-actions" class="ending-actions" hidden>
+          <button id="ending-restart" data-copy="restart"
+            >中野からやり直す</button
+          >
+          <button id="ending-results" data-copy="results">スコア</button>
+          <button id="ending-sunset" data-copy="sunset"
+            >夕暮れ、もうちょい見よ</button
+          >
+        </div>
       </section>
       <aside class="dashboard" aria-label="Journey dashboard">
         <section class="route-panel">
@@ -164,6 +209,23 @@ import '../games/happy/style.css';
               >SHINJUKU</strong
             >
           </p>
+          <div class="city-metrics">
+            <div>
+              <span class="label" data-copy="cityScore">街のスコア</span><b
+                id="city-score">0</b
+              >
+            </div>
+            <div>
+              <span class="label" data-copy="cityTime">街のタイム</span><b
+                id="city-time">00:00.00</b
+              >
+            </div>
+            <div>
+              <span class="label" data-copy="combo">ハート連続</span><b
+                id="combo">×0</b
+              >
+            </div>
+          </div>
         </section>
         <section class="score-panel">
           <div>
@@ -173,10 +235,6 @@ import '../games/happy/style.css';
           </div><div>
             <span class="label" data-copy="best">BEST</span><strong id="best"
               >0</strong
-            >
-          </div><div>
-            <span class="label" data-copy="combo">COMBO</span><strong id="combo"
-              >×0</strong
             >
           </div>
         </section>

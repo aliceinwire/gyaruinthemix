@@ -449,7 +449,39 @@ function filmTravel(b, t) {
   if (t < l.unload) return offset + o.length + b.distance * 16;
   return offset + o.length + l.totalDistance * 16 + carDistance(b, t);
 }
-function viewAt(t) {
+function playableView(view, player, t) {
+  if (!player) return view;
+  const { leg } = view;
+  if (t >= leg.helm && t < leg.dock) {
+    view.navigation = { x: player.lane * 22, yaw: player.boatYaw || 0 };
+  } else if (
+    view.b.carOccupied &&
+    (t < leg.park || t >= leg.unload) &&
+    !(view.ending?.orbit > 0)
+  ) {
+    const lateral = ((view.car.half * 2) / 3) * player.lane,
+      shift =
+        (Math.sign(player.cameraLane || 0) *
+          Math.max(0, Math.abs(player.cameraLane || 0) - 1) *
+          72 *
+          CHASE_Z) /
+        F;
+    view.car = {
+      ...view.car,
+      x: view.car.x + Math.cos(view.car.yaw) * lateral,
+      z: view.car.z - Math.sin(view.car.yaw) * lateral,
+    };
+    view.cam = {
+      ...view.cam,
+      x: view.cam.x + Math.cos(view.cam.yaw) * shift,
+      z: view.cam.z - Math.sin(view.cam.yaw) * shift,
+    };
+    view.steer += player.velocity * 0.05;
+    if (player.control === 'car') view.velocity *= player.speed / 340;
+  }
+  return view;
+}
+function viewAt(t, player) {
   const b = B.state(t);
   if (!b.active) return null;
   const l = b.leg,
@@ -458,24 +490,28 @@ function viewAt(t) {
     unloading = t >= l.unload;
   if (b.outro) {
     const ending = beachAt(t);
-    return {
-      b,
-      leg: l,
-      car: ending.car,
-      cam: ending.cam,
-      eyeHeight: ending.eyeHeight,
-      ending,
-      origin: o,
-      destination: d,
-      originShift: -b.distance * 16,
-      shore: 143,
-      waterFlow: filmTravel(b, t),
-      steer:
-        poseAt(beachPath, ending.distance + 2).yaw -
-        poseAt(beachPath, ending.distance - 2).yaw,
-      velocity: ending.velocity,
-      horizon: 105,
-    };
+    return playableView(
+      {
+        b,
+        leg: l,
+        car: ending.car,
+        cam: ending.cam,
+        eyeHeight: ending.eyeHeight,
+        ending,
+        origin: o,
+        destination: d,
+        originShift: -b.distance * 16,
+        shore: 143,
+        waterFlow: filmTravel(b, t),
+        steer:
+          poseAt(beachPath, ending.distance + 2).yaw -
+          poseAt(beachPath, ending.distance - 2).yaw,
+        velocity: ending.velocity,
+        horizon: 105,
+      },
+      player,
+      t,
+    );
   }
   const s = carDistance(b, t),
     car = b.outro
@@ -529,31 +565,54 @@ function viewAt(t) {
     steer = Math.atan2(Math.sin(at1 - at0), Math.cos(at1 - at0));
   const originShift = -b.distance * 16,
     shore = 143 + (l.totalDistance - b.distance) * 16;
-  return {
-    b,
-    leg: l,
-    car,
-    cam,
-    origin: o,
-    destination: d,
-    originShift,
-    shore,
-    waterFlow: filmTravel(b, t),
-    steer: b.link || b.outro ? 0 : steer,
-    velocity: b.outro
-      ? 175 * (1 - clamp((t - 708) / 4))
-      : b.link
-        ? 175
-        : Math.max(0, velocity),
-    horizon: 105,
-  };
+  return playableView(
+    {
+      b,
+      leg: l,
+      car,
+      cam,
+      origin: o,
+      destination: d,
+      originShift,
+      shore,
+      waterFlow: filmTravel(b, t),
+      steer: b.link || b.outro ? 0 : steer,
+      velocity: b.outro
+        ? 175 * (1 - clamp((t - 708) / 4))
+        : b.link
+          ? 175
+          : Math.max(0, velocity),
+      horizon: 105,
+    },
+    player,
+    t,
+  );
 }
 function cameraPoint(point, view) {
-  const dx = point.x - view.cam.x,
-    dz = point.z - view.cam.z,
+  let x = point.x,
+    z = point.z;
+  if (view.worldSpace && view.navigation) {
+    const { x: offset, yaw } = view.navigation,
+      dx = x - offset;
+    x = dx * Math.cos(yaw) - z * Math.sin(yaw);
+    z = dx * Math.sin(yaw) + z * Math.cos(yaw);
+  }
+  const dx = x - view.cam.x,
+    dz = z - view.cam.z,
     s = Math.sin(view.cam.yaw),
     c = Math.cos(view.cam.yaw);
   return { x: dx * c - dz * s, z: dx * s + dz * c, y: point.y || 0 };
+}
+function worldCamera(view) {
+  if (!view.worldSpace || !view.navigation) return view.cam;
+  const { x, yaw } = view.navigation,
+    s = Math.sin(yaw),
+    c = Math.cos(yaw);
+  return {
+    x: x + view.cam.x * c + view.cam.z * s,
+    z: -view.cam.x * s + view.cam.z * c,
+    yaw: view.cam.yaw + yaw,
+  };
 }
 function projectCamera(p, view) {
   const scale = F / p.z;
@@ -615,6 +674,7 @@ export {
   project,
   polygon,
   cameraPoint,
+  worldCamera,
   wheelAndCrew,
   carDistance,
   outroDistance,

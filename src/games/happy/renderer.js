@@ -3,6 +3,8 @@ import { assets } from './assets.js';
 import { trafficAt } from './traffic.js';
 import { visiblePickups } from './simulation.js';
 import { crashPose } from './crash.js';
+import { drawEndingResults } from './ending-results.js';
+import { controlAt } from './controls.js';
 import * as dep0 from './route.js';
 import * as dep1 from './markings.js';
 import * as dep2 from './panels.js';
@@ -117,6 +119,7 @@ const GLYPHS = {
   '/': '00001/00010/00010/00100/01000/01000/10000',
   '-': '00000/00000/00000/11111/00000/00000/00000',
   ':': '00000/00100/00100/00000/00100/00100/00000',
+  '.': '00000/00000/00000/00000/00000/00110/00110',
   ' ': '00000/00000/00000/00000/00000/00000/00000',
 };
 const smooth = (a, b, v) => {
@@ -330,6 +333,7 @@ async function makeRenderer(canvas) {
   }));
   let activeGame = null;
   function playerPosition(n, m) {
+    if (m.crashPosition) return m.crashPosition;
     const p = project(R.PLAYER_Z, m),
       live = PLAYER[Math.min(PLAYER.length - 1, n)];
     return {
@@ -1305,13 +1309,13 @@ async function makeRenderer(canvas) {
     text(ctx, 'GYARUINTHEMIX', 8, 5, 20);
     text(ctx, 'HAPPY RETRO BOUNCE REACTOR', 8, 17, 9);
     const name = NAV.cityAt(t, m.scene.name),
-      seconds = Math.min(SECONDS, Math.round(t)),
+      seconds = Math.floor(activeGame?.elapsed ?? t),
       clock =
         String(Math.floor(seconds / 60)).padStart(2, '0') +
         ':' +
         String(seconds % 60).padStart(2, '0');
     text(ctx, name, 314 - name.length * 6, 5, 10);
-    text(ctx, clock, 284, 17, 21);
+    text(ctx, clock, 314 - clock.length * 6, 17, 21);
     ctx.drawImage(a.portraits[0], 6, 287, 28, 28);
     ctx.drawImage(a.portraits[1], 286, 287, 28, 28);
     ctx.strokeStyle = PALETTE[18];
@@ -1405,7 +1409,15 @@ async function makeRenderer(canvas) {
       m = motion(t);
     if (activeGame) {
       Object.assign(m, music(activeGame.musicTime ?? activeGame.elapsed));
-      if (!m.port) m.speed = Math.round(activeGame.speed);
+      if (m.port) {
+        m.port = PORTS.viewAt(t, activeGame);
+        m.boat = m.port.b;
+        if (activeGame.control === 'boat' || controlAt(t).phase === 'docking')
+          m.boat.speed = activeGame.speed;
+        if (activeGame.control === 'car')
+          m.speed = Math.round(activeGame.speed);
+        m.hidePortCar = Boolean(activeGame.crash);
+      } else m.speed = Math.round(activeGame.speed);
       m.player = activeGame;
       const follow = activeGame.cameraLane || 0;
       m.cameraOffset =
@@ -1425,6 +1437,17 @@ async function makeRenderer(canvas) {
     distant(m);
     if (m.port) {
       sea(m);
+      if (activeGame?.crash) {
+        const position = PORTS.project({ ...m.port.car, y: 0 }, m.port);
+        if (position)
+          accident(n, {
+            ...m,
+            ship: 0,
+            park: 0,
+            curve: 0,
+            crashPosition: position,
+          });
+      }
     } else {
       ground(m);
       const roadOcclusion = createRoadOcclusion(m);
@@ -1502,6 +1525,7 @@ async function makeRenderer(canvas) {
     }
     rain(m);
     ctx.restore();
+    if (activeGame) drawEndingResults(ctx, activeGame, text);
     interfaceLayer(t, m);
     const raw = ctx.getImageData(0, 0, SIZE, SIZE).data;
     for (let i = 0, j = 0; i < raw.length; i += 4, j++) {

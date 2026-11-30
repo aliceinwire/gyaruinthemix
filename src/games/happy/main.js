@@ -11,6 +11,13 @@ import {
 } from './simulation.js';
 import { SCENES } from './route.js';
 import { COPY } from './i18n.js';
+import { controlAt } from './controls.js';
+import {
+  currentCityResult,
+  formatDuration,
+  resultsRows,
+  endingPresentation,
+} from './results.js';
 import { createSound } from './sound.js';
 import {
   installGestureInput,
@@ -36,7 +43,7 @@ let best = 0;
 try {
   best = Math.max(
     0,
-    Math.min(10000000, Number(storage?.getItem(BEST_KEY)) || 0),
+    Math.min(Number.MAX_SAFE_INTEGER, Number(storage?.getItem(BEST_KEY)) || 0),
   );
 } catch {}
 let run = createRun();
@@ -51,6 +58,7 @@ const gestures = installGestureInput(canvas, {
     controlMode === 'gestures' &&
     run.status === 'running' &&
     !run.crash &&
+    controlAt(run.progress).kind !== 'automatic' &&
     !overlay,
   getLane: () => run.lane,
 });
@@ -68,6 +76,10 @@ let audioState = 'idle',
 let keys = new Set();
 const pointers = new Map();
 let checkpointSave = null;
+let lastEndingFrame = '',
+  lastEndingPhase = '',
+  reportKey = '',
+  checkpointCopyKey = '';
 
 function localize() {
   document.documentElement.lang = language;
@@ -135,6 +147,8 @@ function updateOverlay() {
   $('retry-checkpoint').hidden = overlay !== 'crashed';
   $('restart').hidden = overlay === 'menu';
   $('view-sunset').hidden = overlay !== 'finished';
+  $('replay-results').hidden = overlay !== 'finished';
+  $('city-results-report').hidden = overlay !== 'finished';
   $('result').hidden = !['finished', 'crashed'].includes(overlay);
   $('result').textContent =
     `${t('score')} ${Math.floor(run.score).toLocaleString()} / ${t('best')} ${Math.floor(best).toLocaleString()}`;
@@ -177,6 +191,10 @@ function start(continueSaved = false) {
   clearInput();
   previousEvent = '';
   previousCity = '';
+  lastEndingFrame = '';
+  lastEndingPhase = '';
+  reportKey = '';
+  checkpointCopyKey = '';
   showOverlay(null);
   canvas.focus({ preventScroll: true });
   storeCheckpoint();
@@ -200,7 +218,8 @@ function resume() {
   if (!muted) void sound.play(run.elapsed);
 }
 function input(now) {
-  if (run.crash) return { steer: 0, boost: false, brake: false };
+  if (run.crash || controlAt(run.progress).kind === 'automatic')
+    return { steer: 0, boost: false, brake: false };
   const held = new Set([...keys, ...pointers.values()]);
   const steering = Number(held.has('right')) - Number(held.has('left'));
   if (steering) gestures.stopSteering();
@@ -225,7 +244,34 @@ function updateControlMode() {
 }
 function updateUI() {
   const city = cityAt(run),
-    index = Math.min(23, Math.floor(run.progress / 30));
+    index = Math.min(23, Math.floor(run.progress / 30)),
+    control = controlAt(run.progress),
+    playable =
+      run.status === 'running' && !run.crash && control.kind !== 'automatic',
+    split = currentCityResult(run);
+  document.body.dataset.control = control.kind;
+  $('city-score').textContent = split.score.toLocaleString();
+  $('city-time').textContent = formatDuration(split.time);
+  const checkpoint = run.checkpointResult;
+  $('checkpoint-result').hidden =
+    !checkpoint ||
+    run.status !== 'running' ||
+    run.elapsed - checkpoint.at >= 4 ||
+    Boolean(run.crash);
+  const checkpointKey = checkpoint
+    ? `${language}:${checkpoint.index}:${checkpoint.at}:${checkpoint.score}`
+    : '';
+  if (checkpoint && checkpointCopyKey !== checkpointKey) {
+    $('checkpoint-city').textContent = `${checkpoint.name} / ${t('cityClear')}`;
+    $('checkpoint-score').textContent = checkpoint.score.toLocaleString();
+    $('checkpoint-time').textContent = formatDuration(checkpoint.time);
+    checkpointCopyKey = checkpointKey;
+  }
+  $('drive-controls').hidden =
+    controlMode === 'gestures' || run.status === 'finished';
+  $('gesture-guide').hidden =
+    controlMode !== 'gestures' || run.status === 'finished';
+  $('ending-actions').hidden = run.status !== 'finished';
   $('city').textContent = city;
   $('next-city').textContent =
     index < 23 ? SCENES[index + 1].name : 'TWILIGHT BEACH';
@@ -240,20 +286,17 @@ function updateUI() {
   $('combo').textContent = `×${run.combo}`;
   $('pause').disabled = !ready || !['running', 'finished'].includes(run.status);
   $('pause').textContent = t(run.status === 'finished' ? 'results' : 'pause');
-  $('drive-controls').inert = run.status !== 'running' || Boolean(run.crash);
+  $('drive-controls').inert = !playable;
   const gestureCopy =
-    run.status === 'running' &&
-    !run.crash &&
-    run.progress < 630 &&
-    gestureState.brake
+    playable && gestureState.brake
       ? 'gestureBraking'
-      : run.status === 'running' &&
-          gestureState.boost &&
-          !run.crash &&
-          run.boost >= 1 &&
-          run.progress < 630
+      : playable && gestureState.boost && run.boost >= 1
         ? 'gestureBoosting'
-        : 'gestureGuide';
+        : control.kind === 'automatic'
+          ? 'automaticGuide'
+          : control.kind === 'boat'
+            ? 'boatGuide'
+            : 'gestureGuide';
   $('gesture-guide').textContent = t(gestureCopy);
   $('gesture-guide').classList.toggle(
     'boosting',
@@ -265,14 +308,20 @@ function updateUI() {
   );
   const event = run.crash
     ? 'event_rollover'
-    : run.progress > 704
+    : control.phase === 'beach'
       ? 'finale'
-      : run.progress >= 630
-        ? 'boat'
-        : run.eventTime > 0
-          ? `event_${run.event}`
-          : '';
-  $('road-message').textContent = event ? t(event) : '';
+      : control.kind === 'automatic'
+        ? control.phase === 'boarding'
+          ? 'boarding'
+          : 'disembarking'
+        : control.kind === 'boat'
+          ? 'boat'
+          : run.eventTime > 0
+            ? `event_${run.event}`
+            : '';
+  $('road-message').textContent =
+    event && run.status !== 'finished' ? t(event) : '';
+  $('road-message').hidden = !$('checkpoint-result').hidden;
   if (city !== previousCity) {
     previousCity = city;
     canvas.setAttribute(
@@ -284,6 +333,41 @@ function updateUI() {
   if (run.event === 'checkpoint' && run.event !== previousEvent)
     $('live-status').textContent = `${city} / ${t('event_checkpoint')}`;
   previousEvent = run.event;
+  if (run.status === 'finished') {
+    const rows = resultsRows(run),
+      phase = run.showEndingResults
+        ? endingPresentation(run.endingElapsed, rows.length).phase
+        : 'sunset';
+    document.body.dataset.ending = phase;
+    if (phase !== lastEndingPhase) {
+      if (phase === 'cities') $('live-status').textContent = t('cityResults');
+      if (phase === 'total')
+        $('live-status').textContent =
+          `${t('total')}: ${t('timeLabel')} ${formatDuration(run.elapsed)} / ${t('score')} ${Math.floor(run.score).toLocaleString()}`;
+      lastEndingPhase = phase;
+    }
+    const key = `${language}:${run.elapsed}:${run.score}:${rows.length}`;
+    if (key !== reportKey) {
+      const fragment = document.createDocumentFragment();
+      for (const row of rows) {
+        const tr = document.createElement('tr');
+        for (const value of [
+          row.name === 'EARLIER SAVE' ? t('earlierSave') : row.name,
+          formatDuration(row.time),
+          row.score === null ? t('notRecorded') : row.score.toLocaleString(),
+        ]) {
+          const td = document.createElement('td');
+          td.textContent = value;
+          tr.append(td);
+        }
+        fragment.append(tr);
+      }
+      $('city-results-rows').replaceChildren(fragment);
+      $('total-time').textContent = formatDuration(run.elapsed);
+      $('total-score').textContent = Math.floor(run.score).toLocaleString();
+      reportKey = key;
+    }
+  }
   updateSound();
 }
 const keymap = {
@@ -311,8 +395,17 @@ document.addEventListener('keydown', (event) => {
   }
   if (run.status !== 'running' || !keymap[event.code]) return;
   event.preventDefault();
-  if (!event.repeat && !run.crash) blockedKeys.delete(event.code);
-  if (run.crash || blockedKeys.has(event.code)) {
+  if (
+    !event.repeat &&
+    !run.crash &&
+    controlAt(run.progress).kind !== 'automatic'
+  )
+    blockedKeys.delete(event.code);
+  if (
+    run.crash ||
+    controlAt(run.progress).kind === 'automatic' ||
+    blockedKeys.has(event.code)
+  ) {
     blockedKeys.add(event.code);
     return;
   }
@@ -326,7 +419,12 @@ document.addEventListener('keyup', (event) => {
 });
 for (const button of document.querySelectorAll('[data-drive]')) {
   button.addEventListener('pointerdown', (event) => {
-    if (run.status !== 'running' || run.crash) return;
+    if (
+      run.status !== 'running' ||
+      run.crash ||
+      controlAt(run.progress).kind === 'automatic'
+    )
+      return;
     event.preventDefault();
     button.setPointerCapture(event.pointerId);
     pointers.set(event.pointerId, button.dataset.drive);
@@ -353,7 +451,23 @@ $('pause').addEventListener('click', () => {
   if (run.status === 'finished') showOverlay('finished');
   else pause();
 });
-$('view-sunset').addEventListener('click', () => showOverlay(null));
+const sunset = () => {
+  run.showEndingResults = false;
+  showOverlay(null);
+  updateUI();
+};
+$('view-sunset').addEventListener('click', sunset);
+$('ending-sunset').addEventListener('click', sunset);
+$('ending-restart').addEventListener('click', () => start());
+$('ending-results').addEventListener('click', () => showOverlay('finished'));
+$('replay-results').addEventListener('click', () => {
+  run.showEndingResults = true;
+  run.endingElapsed = 0;
+  lastEndingFrame = '';
+  lastEndingPhase = '';
+  showOverlay(null);
+  updateUI();
+});
 $('control-mode').addEventListener('change', (event) => {
   clearInput();
   controlMode = event.target.value === 'gestures' ? 'gestures' : 'buttons';
@@ -421,7 +535,13 @@ function loop(now) {
   last = now;
   if (run.status === 'running') {
     const wasCrashing = Boolean(run.crash);
+    const epoch = run.controlEpoch;
     step(run, input(now), dt);
+    if (epoch !== run.controlEpoch) {
+      for (const code of physicallyHeld) blockedKeys.add(code);
+      clearInput();
+      updateUI();
+    }
     if (!wasCrashing && run.crash) {
       for (const code of physicallyHeld) blockedKeys.add(code);
       clearInput();
@@ -445,8 +565,26 @@ function loop(now) {
       if (run.status === 'finished') saved = null;
       sound.pause();
       clearInput();
-      showOverlay(run.status);
+      showOverlay(run.status === 'finished' ? null : run.status);
       updateUI();
+    }
+  }
+  if (
+    run.status === 'finished' &&
+    run.showEndingResults &&
+    !overlay &&
+    !document.hidden
+  ) {
+    const state = endingPresentation(
+      run.endingElapsed,
+      resultsRows(run).length,
+    );
+    if (state.phase !== 'total') run.endingElapsed += dt;
+    const at = endingPresentation(run.endingElapsed, resultsRows(run).length),
+      frame = `${at.phase}:${at.phase === 'cities' ? Math.floor(at.y) : 0}`;
+    if (frame !== lastEndingFrame) {
+      needsDraw = true;
+      lastEndingFrame = frame;
     }
   }
   if (

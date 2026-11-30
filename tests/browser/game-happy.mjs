@@ -3,6 +3,7 @@ import { readFile, mkdir } from 'node:fs/promises';
 import { extname, resolve } from 'node:path';
 import { checkHappyGestures } from './happy-gestures.mjs';
 import { checkHappyCrashes } from './happy-crashes.mjs';
+import { checkHappyResults } from './happy-results.mjs';
 
 export async function checkHappyGame(browser, { root, csp }) {
   const origin = 'http://happy-game.local';
@@ -171,6 +172,7 @@ export async function checkHappyGame(browser, { root, csp }) {
             fullPage: true,
           });
         }
+        await checkHappyResults(context, page, { output });
       }
       assert.deepEqual(await page.evaluate(() => window.happyCsp), []);
       assert.deepEqual(errors, []);
