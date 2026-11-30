@@ -8,13 +8,13 @@ import {
   changeRouteBeforeStart,
   exportNightfallSave,
   restoreNightfallSave,
-} from '../public/game/src/simulation.js';
+} from '../public/game-nightfall/src/simulation.js';
 import {
   useCurrentMusicRules,
   updateMusicDrive,
   suspendMusicDrive,
   applyMusicEncounter,
-} from '../public/game/src/music-drive.js';
+} from '../public/game-nightfall/src/music-drive.js';
 import {
   MUSIC_RULES_VERSION,
   createSurvivalRecords,
@@ -23,13 +23,13 @@ import {
   survivalResult,
   survivalRecordCategory,
   setSurvivalAssistance,
-} from '../public/game/src/survival.js';
+} from '../public/game-nightfall/src/survival.js';
 import {
   updateEncounterActor,
   ENCOUNTER_RULES,
-} from '../public/game/src/encounter-director.js';
-import { CHROME_BOUNCE_CHART as chart } from '../public/game/src/track-charts.js';
-import { getRoadCue } from '../public/game/src/road-feedback.js';
+} from '../public/game-nightfall/src/encounter-director.js';
+import { CHROME_BOUNCE_CHART as chart } from '../public/game-nightfall/src/track-charts.js';
+import { getRoadCue } from '../public/game-nightfall/src/road-feedback.js';
 
 const fresh = (options = {}) =>
   createState({

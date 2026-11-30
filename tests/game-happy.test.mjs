@@ -76,7 +76,7 @@ test('hearts build score and combo only when the car crosses their lane', () => 
 });
 test('checkpoint saves survive reload; malformed or blocked storage never breaks play', () => {
   const run = driving();
-  run.progress = 29.99;
+  run.progress = SCENES[0].end - 0.01;
   run.health = 60;
   step(run, {}, 0.1);
   assert.equal(run.checkpoint, 1);
@@ -88,7 +88,7 @@ test('checkpoint saves survive reload; malformed or blocked storage never breaks
   };
   assert.equal(saveRun(storage, run), true);
   const resumed = createRun(loadSave(storage));
-  assert.equal(resumed.progress, 30);
+  assert.equal(resumed.progress, SCENES[1].start);
   assert.equal(resumed.score, Math.floor(run.score));
   assert.equal(validSave({ ...snapshot(run), checkpoint: 999 }), false);
   assert.equal(validSave({ ...snapshot(run), elapsed: NaN }), false);
@@ -103,8 +103,8 @@ test('checkpoint saves survive reload; malformed or blocked storage never breaks
   );
   assert.equal(saveRun(undefined, run), false);
 });
-test('24 cities connect to both harbours and the twilight beach without an early finish', () => {
-  assert.equal(SCENES.length, 24);
+test('34 cities connect to both harbours and the twilight beach without an early finish', () => {
+  assert.equal(SCENES.length, 34);
   assert.equal(SCENES[0].name, 'NAKANO');
   assert.equal(SCENES.at(-1).name, 'ISHIGAKI');
   for (const t of [0, 12, 85, 134, 300, 348, 512, 624]) {
@@ -145,13 +145,13 @@ test('road signs keep fixed feet and comfortable clearances; game builds in both
     new URL('../deploy/nginx.conf', import.meta.url),
     'utf8',
   );
-  assert.match(docker, /COPY public\/game-happy/);
-  assert.match(nginx, /location \^~ \/game-happy\//);
+  assert.match(docker, /COPY public\/game/);
+  assert.match(nginx, /location \^~ \/game\//);
   assert.deepEqual(classify('src/games/happy/simulation.js').build, [
     'web',
     'web-api',
   ]);
-  assert.deepEqual(classify('public/game-happy/art/sprites.png').scopes, [
+  assert.deepEqual(classify('public/game/art/sprites.png').scopes, [
     'site',
     'game',
   ]);
@@ -202,7 +202,7 @@ test('a complete drive reaches every checkpoint and both crossings with finite s
   }
   assert.equal(run.status, 'finished');
   assert.equal(run.progress, END);
-  assert.equal(checkpoints.size, 24);
+  assert.equal(checkpoints.size, SCENES.length);
 });
 
 test('soundtrack selection never substitutes another song or resumes after a late manual pause', async () => {

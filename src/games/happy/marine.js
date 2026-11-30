@@ -1,3 +1,4 @@
+import { landmarksFor } from './landmarks.js';
 import * as dep0 from './ports.js';
 import * as dep1 from './boat.js';
 import * as dep2 from './markings.js';
@@ -505,6 +506,29 @@ function createMarine(ctx, palette, assets, peopleMotion, pixelText, lights) {
       }
       for (const x of [-176, 178])
         out.push({ type: 'crane', x, z: base + (destination ? 4 : -48) });
+    }
+    for (const destination of [false, true]) {
+      const city = destination ? view.leg.destination : view.leg.origin;
+      for (const site of landmarksFor(city)) {
+        let x = (destination ? -480 : -550) - site.order * 330;
+        let z = destination ? shore + 190 + site.order * 18 : shift - 240;
+        if (!destination && city === 'NAHA') {
+          x = P.NAHA_OFFSET.x - (-480 - site.order * 330);
+          z = shift + P.NAHA_OFFSET.z - (143 + 190 + site.order * 18);
+        }
+        if (!destination && site.kind === 'volcano') z = shift + 280;
+        out.push({
+          type: 'prop',
+          family: 'cityLandmarks',
+          kind: site.index,
+          x,
+          z,
+          width: Math.min(
+            site.kind === 'volcano' ? 360 : 180,
+            site.width * 0.13,
+          ),
+        });
+      }
     }
     out.push(...P.portSigns(view));
     out.push(...HARBOUR.containersAt(view));

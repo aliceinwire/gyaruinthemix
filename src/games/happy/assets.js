@@ -42,7 +42,7 @@ export function assets() {
       pending = null;
       reject(new Error('Artwork unavailable'));
     };
-    image.src = '/game-happy/art/sprites.png';
+    image.src = '/game/art/sprites.png';
   });
   return pending;
 }

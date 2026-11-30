@@ -4,7 +4,7 @@ const { Path2D } = canvasApi;
 const N = dep0;
 function createRoadOcclusion(m) {
   const cache = new Map(),
-    forks = N.around(m.travel),
+    forks = N.around(m.travel, m.routeChoices),
     rows = m.geometry.rows;
   function mask(depth) {
     const key = Math.floor(Math.log2(Math.max(8, depth)) * 4),
@@ -33,8 +33,9 @@ function createRoadOcclusion(m) {
         b = r.center + r.half + 2 * r.scale;
       const f = N.forkAt(r.world, forks);
       if (f) {
-        const c = r.center + N.branchOffset(f, r.world, r.scale),
-          half = r.half * 0.68;
+        const c =
+            r.center + N.branchOffset(f, r.world, r.scale, m.routeChoices),
+          half = r.half;
         a = Math.min(a, c - half);
         b = Math.max(b, c + half);
       }
@@ -66,9 +67,10 @@ function createRoadOcclusion(m) {
             b = r.center + r.half;
           const f = N.forkAt(r.world, forks);
           if (f) {
-            const c = r.center + N.branchOffset(f, r.world, r.scale);
-            a = Math.min(a, c - r.half * 0.68);
-            b = Math.max(b, c + r.half * 0.68);
+            const c =
+              r.center + N.branchOffset(f, r.world, r.scale, m.routeChoices);
+            a = Math.min(a, c - r.half);
+            b = Math.max(b, c + r.half);
           }
           if (bounds.x < b && bounds.x + bounds.w > a) {
             hit = true;

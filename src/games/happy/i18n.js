@@ -1,5 +1,6 @@
 export const COPY = {
   ja: {
+    chooseRoad: '行きたい道へ',
     cityScore: '街のスコア',
     cityTime: '街のタイム',
     cityClear: 'CHECKPOINT',
@@ -41,8 +42,8 @@ export const COPY = {
     continue: '走りつづける',
     restart: '中野からやり直す',
     checkpoint: 'この街からもう一回',
-    crashed: 'ひと息ついて、もう一回。',
-    crashedCopy: '直前の街から走れるで。石垣の夕暮れ、まだ待ってる。',
+    crashed: 'CONTINUE?',
+    crashedCopy: 'スコアはゼロから。この街から、もう一回いこ。',
     finished: '石垣、うちら到着。',
     finishedCopy:
       '街も雨も海も越えて、この夕暮れ。最後まで走ってくれて、ありがとな。',
@@ -53,7 +54,7 @@ export const COPY = {
     combo: 'COMBO',
     next: 'NEXT CITY',
     now: 'いまここ',
-    route: '24の街、ふたつの海。',
+    route: '34の街、ふたつの海。',
     routeCopy: '中野 → 新宿 → 横浜 → 京都 → 大阪 → 九州 → 那覇 → 石垣',
     guide: 'HOW TO DRIVE',
     steer: 'ハンドル',
@@ -62,15 +63,16 @@ export const COPY = {
     brakeGuide: 'S / ↓ でブレーキ',
     guideCopy:
       'アクセルはおまかせ。ハートで得点とブーストを回復。接触と路肩に気をつけてな。',
-    checkpointCopy: '街ごとにタイムとスコアを記録。港では船に乗りかえて操縦。',
+    checkpointCopy:
+      '分かれ道は行きたい方へ。街ごとに記録、港では船に乗りかえて操縦。',
     left: '左',
     right: '右',
     brake: 'BRAKE',
-    sound: '音楽',
-    muted: '音楽 OFF',
+    sound: '音',
+    muted: '音 OFF',
     unavailable: '音楽はただいまお休み。ゲームはそのまま遊べるで。',
     soundReady: 'HAPPY RETRO BOUNCE REACTOR',
-    soundTap: '音楽ボタンでもう一回スタート',
+    soundTap: '音ボタンでもう一回スタート',
     fullscreen: '全画面',
     motion: 'やさしい動き',
     event_heart: 'ハート GET',
@@ -86,6 +88,7 @@ export const COPY = {
     fallback: 'ブラウザでCanvasを有効にして遊んでな。',
   },
   en: {
+    chooseRoad: 'Choose your road',
     cityScore: 'City score',
     cityTime: 'City time',
     cityClear: 'CHECKPOINT',
@@ -127,9 +130,9 @@ export const COPY = {
     continue: 'Keep driving',
     restart: 'Restart in Nakano',
     checkpoint: 'Retry this city',
-    crashed: 'Catch your breath. Go again.',
+    crashed: 'CONTINUE?',
     crashedCopy:
-      'Your last city is saved. That Ishigaki sunset is still waiting.',
+      'Score reset. Continue from this city and make another run for the sunset.',
     finished: 'Ishigaki. We made it.',
     finishedCopy:
       'Through the cities, rain, and open sea. Thanks for sharing the ride.',
@@ -140,7 +143,7 @@ export const COPY = {
     combo: 'COMBO',
     next: 'NEXT CITY',
     now: 'YOU ARE HERE',
-    route: '24 cities. Two sea crossings.',
+    route: '34 cities. Two sea crossings.',
     routeCopy:
       'Nakano → Shinjuku → Yokohama → Kyoto → Osaka → Kyushu → Naha → Ishigaki',
     guide: 'HOW TO DRIVE',
@@ -151,15 +154,15 @@ export const COPY = {
     guideCopy:
       'Auto acceleration. Hearts refill boost and build your combo. Avoid traffic and the shoulder.',
     checkpointCopy:
-      'Time and score saved at each city. Take the helm between ports.',
+      'Steer left or right at junctions. City records save as you go. Take the helm between ports.',
     left: 'Left',
     right: 'Right',
     brake: 'BRAKE',
-    sound: 'Music',
-    muted: 'Music OFF',
+    sound: 'Sound',
+    muted: 'Sound OFF',
     unavailable: 'Music is unavailable right now. You can still play.',
     soundReady: 'HAPPY RETRO BOUNCE REACTOR',
-    soundTap: 'Tap Music to start the soundtrack',
+    soundTap: 'Tap Sound to start the soundtrack',
     fullscreen: 'Fullscreen',
     motion: 'Gentle motion',
     event_heart: 'HEART GET',
@@ -175,6 +178,7 @@ export const COPY = {
     fallback: 'Enable Canvas in your browser to play.',
   },
   it: {
+    chooseRoad: 'Scegli la strada',
     cityScore: 'Punti città',
     cityTime: 'Tempo città',
     cityClear: 'CHECKPOINT',
@@ -216,9 +220,9 @@ export const COPY = {
     continue: 'Continua a guidare',
     restart: 'Riparti da Nakano',
     checkpoint: 'Riprova questa città',
-    crashed: 'Riprendi fiato. Riproviamo.',
+    crashed: 'CONTINUA?',
     crashedCopy:
-      'Puoi ripartire dall’ultima città. Il tramonto di Ishigaki ti aspetta.',
+      'Punteggio azzerato. Riparti da questa città e raggiungi il tramonto.',
     finished: 'Ishigaki. Ce l’abbiamo fatta.',
     finishedCopy:
       'Città, pioggia e mare aperto. Grazie per aver viaggiato con noi.',
@@ -229,7 +233,7 @@ export const COPY = {
     combo: 'COMBO',
     next: 'PROSSIMA CITTÀ',
     now: 'SEI QUI',
-    route: '24 città. Due traversate.',
+    route: '34 città. Due traversate.',
     routeCopy:
       'Nakano → Shinjuku → Yokohama → Kyoto → Osaka → Kyushu → Naha → Ishigaki',
     guide: 'COME SI GIOCA',
@@ -240,15 +244,15 @@ export const COPY = {
     guideCopy:
       'Accelerazione automatica. I cuori ricaricano il turbo. Evita traffico e bordo strada.',
     checkpointCopy:
-      'Tempo e punti salvati a ogni città. Tra i porti, prendi il timone.',
+      'Scegli la strada agli incroci. Salvataggio a ogni città. Tra i porti, prendi il timone.',
     left: 'Sinistra',
     right: 'Destra',
     brake: 'FRENO',
-    sound: 'Musica',
-    muted: 'Musica OFF',
+    sound: 'Audio',
+    muted: 'Audio OFF',
     unavailable: 'Musica non disponibile. Puoi comunque giocare.',
     soundReady: 'HAPPY RETRO BOUNCE REACTOR',
-    soundTap: 'Tocca Musica per avviare il brano',
+    soundTap: 'Tocca Audio per avviare il brano',
     fullscreen: 'Schermo intero',
     motion: 'Movimenti delicati',
     event_heart: 'CUORE PRESO',

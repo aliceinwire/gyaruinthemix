@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { QUESTIONS, questionForStage } from '../public/game/src/questions.js';
+import {
+  QUESTIONS,
+  questionForStage,
+} from '../public/game-nightfall/src/questions.js';
 
 test('question bank has unique, sourced questions in the requested themes', () => {
   assert.ok(QUESTIONS.length >= 24);

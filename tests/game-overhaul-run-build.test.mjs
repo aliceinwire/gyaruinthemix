@@ -13,9 +13,12 @@ import {
   getRouteMission,
   routeMissionProgress,
   settleRouteReward,
-} from '../public/game/src/run-build.js';
-import { CAR_CATALOG, createMetaProgress } from '../public/game/src/garage.js';
-import { getJourneyChoices } from '../public/game/src/journey.js';
+} from '../public/game-nightfall/src/run-build.js';
+import {
+  CAR_CATALOG,
+  createMetaProgress,
+} from '../public/game-nightfall/src/garage.js';
+import { getJourneyChoices } from '../public/game-nightfall/src/journey.js';
 
 const route = (leg = 0, kind = 'ev', seed = 175) =>
   getJourneyChoices(leg, seed).find((node) => node.kind === kind);
@@ -557,7 +560,7 @@ import {
   retryRoute,
   exportCampaignSave,
   restoreCampaignSave,
-} from '../public/game/src/simulation.js';
+} from '../public/game-nightfall/src/simulation.js';
 const emptyRoad = (target) => {
   target.entities = [];
   target._stations = [];

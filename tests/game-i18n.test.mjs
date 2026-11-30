@@ -11,35 +11,35 @@ import {
   number,
   verbatim,
   i18n,
-} from '../public/game/src/i18n.js';
+} from '../public/game-nightfall/src/i18n.js';
 import {
   localizeText,
   localizeAttribute,
-} from '../public/game/src/localized-ui.js';
-import { getJourneyStage } from '../public/game/src/journey.js';
-import { getStoryScene } from '../public/game/src/tour-story.js';
+} from '../public/game-nightfall/src/localized-ui.js';
+import { getJourneyStage } from '../public/game-nightfall/src/journey.js';
+import { getStoryScene } from '../public/game-nightfall/src/tour-story.js';
 import {
   CREW_DIALOGUE_BUCKET_SECONDS,
   selectCrewDialogue,
-} from '../public/game/src/crew-dialogue.js';
+} from '../public/game-nightfall/src/crew-dialogue.js';
 import {
   STREET_ROLES,
   ROUTINE_HAZARDS,
-} from '../public/game/src/street-culture.js';
+} from '../public/game-nightfall/src/street-culture.js';
 import {
   createState,
   exportCampaignSave,
-} from '../public/game/src/simulation.js';
-import { questionForStage } from '../public/game/src/questions.js';
+} from '../public/game-nightfall/src/simulation.js';
+import { questionForStage } from '../public/game-nightfall/src/questions.js';
 import {
   SURVIVAL_UPGRADES,
   SURVIVAL_EVOLUTIONS,
   survivalOffers,
   survivalXpCost,
-} from '../public/game/src/survival.js';
-import { RUN_MOD_CATALOG } from '../public/game/src/run-build.js';
+} from '../public/game-nightfall/src/survival.js';
+import { RUN_MOD_CATALOG } from '../public/game-nightfall/src/run-build.js';
 
-const directory = new URL('../public/game/locales/', import.meta.url);
+const directory = new URL('../public/game-nightfall/locales/', import.meta.url);
 const readCatalog = async (code) =>
   JSON.parse(await readFile(new URL(code + '.json', directory), 'utf8'));
 const source = JSON.parse(
@@ -64,7 +64,7 @@ test('DJ set messages and controls have their own translations in every language
   const messages = new Set();
   for (const module of ['club-rhythm.js', 'club-rhythm-ui.js']) {
     const text = await readFile(
-      new URL(`../public/game/src/${module}`, import.meta.url),
+      new URL(`../public/game-nightfall/src/${module}`, import.meta.url),
       'utf8',
     );
     for (const [, value] of text.matchAll(/'([^'\r\n]*)'/g)) {
@@ -333,7 +333,7 @@ test('every narrative branch, street invitation, and menu premise has its own tr
   }
   ROUTINE_HAZARDS.forEach((hazard) => messages.add(hazard.name));
   const html = await readFile(
-    new URL('../public/game/index.html', import.meta.url),
+    new URL('../public/game-nightfall/index.html', import.meta.url),
     'utf8',
   );
   html

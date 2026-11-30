@@ -26,5 +26,5 @@ __pycache__/
 *.py[cod]
 
 /assets/music/
-/public/game/assets/music/
+/public/game-nightfall/assets/music/
 /public/game-test/assets/music/

@@ -89,7 +89,8 @@ for (const path of publicPaths) {
     )
       continue;
     assert.ok(
-      !href.includes('/game/') && !href.includes('/streaming-guidelines/'),
+      !href.includes('/game-nightfall/') &&
+        !href.includes('/streaming-guidelines/'),
       `${path}: hidden test pages must stay undiscoverable`,
     );
     if (getLocale(path) === 'en' && !href.startsWith('/en/')) {
@@ -173,21 +174,18 @@ console.log(
 );
 
 assert.match(
-  await read('game/index.html'),
+  await read('game-nightfall/index.html'),
   /name="robots" content="noindex, nofollow, noarchive"/,
 );
-assertReleaseFooter(await read('game/index.html'), 'game/index.html');
-assert.doesNotMatch(sitemap, /\/game(?:\/|["\s<>])/);
-assert.match(await read('robots.txt'), /Disallow: \/game\//);
-assert.match(await read('game-happy/index.html'), /id="happy-road"/);
-assert.match(
-  await read('game-happy/index.html'),
-  /noindex, nofollow, noarchive/,
+assertReleaseFooter(
+  await read('game-nightfall/index.html'),
+  'game-nightfall/index.html',
 );
+assert.doesNotMatch(sitemap, /\/game(?:-happy|-nightfall)?(?:\/|["\s<>])/);
+assert.match(await read('robots.txt'), /Disallow: \/game\//);
+assert.match(await read('game/index.html'), /id="happy-road"/);
+assert.match(await read('game/index.html'), /noindex, nofollow, noarchive/);
 assert.ok(
-  (
-    await readFile(
-      new URL('../dist/game-happy/art/sprites.png', import.meta.url),
-    )
-  ).length > 0,
+  (await readFile(new URL('../dist/game/art/sprites.png', import.meta.url)))
+    .length > 0,
 );

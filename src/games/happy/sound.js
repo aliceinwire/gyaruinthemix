@@ -1,7 +1,7 @@
 export const TRACK_ID = 't-b2254a27045ff97ea1c217a0';
 const sharedModules = [
-  '/game/src/stream-audio.js',
-  '/game/src/game-audio-config.js',
+  '/game-nightfall/src/stream-audio.js',
+  '/game-nightfall/src/game-audio-config.js',
 ];
 const loadSharedClient = () =>
   Promise.all(sharedModules.map((path) => import(/* @vite-ignore */ path)));

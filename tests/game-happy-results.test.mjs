@@ -1,3 +1,4 @@
+import { SCENES, cityNamed } from '../src/games/happy/itinerary.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
@@ -61,7 +62,7 @@ test('heart rewards continue increasing beyond the tenth heart', () => {
 });
 test('checkpoint results contain elapsed play time and the completed city bonus', () => {
   const run = drive();
-  run.progress = 29.99;
+  run.progress = SCENES[0].end - 0.01;
   run.elapsed = 28;
   run.score = 500;
   step(run, {}, 0.03);
@@ -84,7 +85,7 @@ test('checkpoint results contain elapsed play time and the completed city bonus'
 });
 test('city splits round-trip through checkpoint saves and preserve net score losses', () => {
   const run = drive();
-  run.progress = 29.99;
+  run.progress = SCENES[0].end - 0.01;
   run.elapsed = 30;
   run.score = 500;
   step(run, {}, 0.02);
@@ -106,7 +107,10 @@ test('old saves preserve combined totals without inventing city splits', () => {
     hearts: 10,
     elapsed: 116,
   });
-  assert.deepEqual(run.ledger.cities, [null, null, null, null]);
+  assert.deepEqual(
+    run.ledger.cities,
+    Array(cityNamed('HAKONE').index).fill(null),
+  );
   assert.equal(run.ledger.earlierTime, 116);
   assert.equal(run.ledger.earlierScore, 1800);
   assert.equal(currentCityResult(run).score, 0);
@@ -138,7 +142,7 @@ test('invalid ledger additions fall back safely while retaining the saved journe
     },
   ]) {
     const run = createRun({ ...save, ledger });
-    assert.equal(run.progress, 30);
+    assert.equal(run.progress, SCENES[1].start);
     assert.equal(run.score, 600);
     assert.deepEqual(run.ledger.cities, [null]);
   }
@@ -168,7 +172,7 @@ test('all city scores and times reconcile exactly after a complete journey', () 
   }
   assert.equal(run.status, 'finished');
   assert.equal(run.progress, END);
-  assert.equal(run.ledger.cities.length, 24);
+  assert.equal(run.ledger.cities.length, SCENES.length);
   assert.ok(run.ledger.cities.every((r, i) => r && r.index === i));
   assert.equal(
     run.ledger.cities.reduce((n, r) => n + r.score, 0),
@@ -179,7 +183,7 @@ test('all city scores and times reconcile exactly after a complete journey', () 
       1e-6,
   );
   assert.deepEqual(currentCityResult(run), {
-    ...run.ledger.cities[23],
+    ...run.ledger.cities.at(-1),
     name: 'ISHIGAKI',
   });
   const score = run.score,

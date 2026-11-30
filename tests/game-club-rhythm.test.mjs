@@ -8,13 +8,13 @@ import {
   performanceView,
   suspendPerformance,
   RADIO_PERFORMANCE_LENGTH,
-} from '../public/game/src/performance.js';
+} from '../public/game-nightfall/src/performance.js';
 import {
   clubOnsets,
   NOTE_LEAD,
   TAP_WINDOW,
-} from '../public/game/src/club-rhythm.js';
-import { TRACK_CHARTS } from '../public/game/src/track-charts.js';
+} from '../public/game-nightfall/src/club-rhythm.js';
+import { TRACK_CHARTS } from '../public/game-nightfall/src/track-charts.js';
 
 const track = { id: 'radio-track', duration: 180 };
 const transport = (currentTime, extra = {}) => ({

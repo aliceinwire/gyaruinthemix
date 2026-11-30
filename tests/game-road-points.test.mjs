@@ -6,7 +6,7 @@ import {
   createMetaProgress,
   equipStartingCar,
   roadPointProgress,
-} from '../public/game/src/garage.js';
+} from '../public/game-nightfall/src/garage.js';
 import {
   createState,
   update,
@@ -16,12 +16,12 @@ import {
   restoreNightfallSave,
   exportCampaignSave,
   restoreCampaignSave,
-} from '../public/game/src/simulation.js';
-import { getJourneyChoices } from '../public/game/src/journey.js';
+} from '../public/game-nightfall/src/simulation.js';
+import { getJourneyChoices } from '../public/game-nightfall/src/journey.js';
 import {
   getRouteMission,
   routeMissionProgress,
-} from '../public/game/src/run-build.js';
+} from '../public/game-nightfall/src/run-build.js';
 
 const tour = (options = {}) =>
   createState({

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
-import { SCENES } from '../../src/games/happy/route.js';
+import { SCENES, cityNamed } from '../../src/games/happy/itinerary.js';
+import { citySave } from './happy-save.mjs';
 import { formatDuration } from '../../src/games/happy/results.js';
 
 export async function checkHappyResults(context, page, { output }) {
@@ -17,32 +18,13 @@ export async function checkHappyResults(context, page, { output }) {
     throw new Error(`Game state did not arrive within ${limit}ms`);
   };
   const loadCity = async (checkpoint) => {
-    const cities = SCENES.slice(0, checkpoint).map((_, index) => ({
-      index,
-      time: 30,
-      score: 1000,
-    }));
     await page.evaluate(
       (save) =>
         localStorage.setItem(
           'gyaruinthemix.happy.journey.v1',
           JSON.stringify(save),
         ),
-      {
-        version: 1,
-        checkpoint,
-        score: checkpoint * 1000,
-        health: 100,
-        hearts: 0,
-        elapsed: checkpoint * 30,
-        ledger: {
-          cities,
-          startedAt: checkpoint * 30,
-          startScore: checkpoint * 1000,
-          earlierTime: 0,
-          earlierScore: 0,
-        },
-      },
+      citySave(checkpoint),
     );
     await page.reload();
     await page.locator('#start:not([disabled])').waitFor();
@@ -57,7 +39,7 @@ export async function checkHappyResults(context, page, { output }) {
   await page.locator('#start:not([disabled])').waitFor();
   await loadCity(0);
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
-  await advanceUntil(() => progress().then((p) => p >= 30), 45000);
+  await advanceUntil(() => progress().then((p) => p >= SCENES[0].end), 25000);
   assert.equal(await page.locator('#checkpoint-result').isVisible(), true);
   assert.match(await page.locator('#checkpoint-city').innerText(), /NAKANO/);
   assert.ok(
@@ -65,14 +47,17 @@ export async function checkHappyResults(context, page, { output }) {
       (await page.locator('#checkpoint-score').innerText()).replaceAll(',', ''),
     ) >= 300,
   );
-  assert.match(await page.locator('#checkpoint-time').innerText(), /^00:[234]/);
+  assert.match(
+    await page.locator('#checkpoint-time').innerText(),
+    /^00:1[0-9]\./,
+  );
   await page.locator('#pause').click();
   const frozen = await page.locator('#city-time').innerText();
   await page.clock.runFor(1000);
   assert.equal(await page.locator('#city-time').innerText(), frozen);
   await page.screenshot({ path: resolve(output, 'city-checkpoint.png') });
 
-  await loadCity(21);
+  await loadCity(cityNamed('KAGOSHIMA').index);
   assert.equal(await control(), 'car', 'The straight harbour road is playable');
   assert.equal(
     await page.locator('#drive-controls').evaluate((el) => el.inert),
@@ -81,7 +66,7 @@ export async function checkHappyResults(context, page, { output }) {
   await page.keyboard.down('ArrowLeft');
   await page.clock.runFor(180);
   await page.keyboard.up('ArrowLeft');
-  await advanceUntil(() => control().then((c) => c === 'automatic'), 12000);
+  await advanceUntil(() => control().then((c) => c === 'automatic'), 36000);
   assert.equal(
     await page.locator('#drive-controls').evaluate((el) => el.inert),
     true,
@@ -146,7 +131,7 @@ export async function checkHappyResults(context, page, { output }) {
   assert.ok((await number('boost')) > 99, 'Unloading clears held boost');
   await page.keyboard.up('Space');
 
-  await loadCity(23);
+  await loadCity(cityNamed('ISHIGAKI').index);
   await advanceUntil(() => phase().then((p) => p !== null), 40000);
   assert.equal(await page.locator('#overlay').isVisible(), false);
   assert.equal(await phase(), 'scene');
@@ -172,7 +157,7 @@ export async function checkHappyResults(context, page, { output }) {
   assert.equal(await phase(), 'cities');
   await page.clock.runFor(17000);
   await page.screenshot({ path: resolve(output, 'city-results-scroll.png') });
-  await advanceUntil(() => phase().then((p) => p === 'gap'), 40000);
+  await advanceUntil(() => phase().then((p) => p === 'gap'), 65000);
   await page.clock.runFor(1500);
   assert.equal(
     await phase(),
@@ -198,7 +183,7 @@ export async function checkHappyResults(context, page, { output }) {
     .evaluateAll((rows) =>
       rows.map((row) => [...row.cells].map((cell) => cell.textContent)),
     );
-  assert.equal(rows.length, 24);
+  assert.equal(rows.length, SCENES.length);
   assert.deepEqual(
     rows.map((r) => r[0]),
     SCENES.map((s) => s.name),

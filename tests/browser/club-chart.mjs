@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFile, mkdir } from 'node:fs/promises';
 import { resolve, extname } from 'node:path';
-import { createState, exportNightfallSave } from '../../public/game/src/simulation.js';
-import { NIGHTFALL_SAVE_KEY } from '../../public/game/src/save-store.js';
-import { CHROME_BOUNCE_CHART as chart, TRACK_CHARTS } from '../../public/game/src/track-charts.js';
+import { createState, exportNightfallSave } from '../../public/game-nightfall/src/simulation.js';
+import { NIGHTFALL_SAVE_KEY } from '../../public/game-nightfall/src/save-store.js';
+import { CHROME_BOUNCE_CHART as chart, TRACK_CHARTS } from '../../public/game-nightfall/src/track-charts.js';
 import { checkMusicDrive } from './music-drive.mjs';
-import { LANGUAGES } from '../../public/game/src/i18n.js';
+import { LANGUAGES } from '../../public/game-nightfall/src/i18n.js';
 
 function audioFixture(duration) {
   const samples = Math.ceil(duration * 8000), wav = Buffer.alloc(44 + samples * 2);
@@ -69,7 +69,7 @@ export async function checkClubChart(browser, { root, csp }) {
     });
     const page = await context.newPage();
     page.on('pageerror', error => errors.push(error.message));
-    await page.goto(origin + '/game/?lang=en');
+    await page.goto(origin + '/game-nightfall/?lang=en');
     await page.waitForFunction(() => globalThis.__HYPERDRIVE__?.snapshot().ready);
     assert.equal(await page.locator('#streaming-guidelines').getAttribute('href'), '/en/streaming-guidelines/');
     await page.locator('[data-action="play"]').click();

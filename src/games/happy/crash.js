@@ -8,7 +8,7 @@ export const CRASH_SECONDS = 2.85;
 export function crashPose(crash, gentle = false) {
   const age = Math.max(0, crash.age),
     rolling = clamp(age / 1.25),
-    reforming = age >= RETURN_AT,
+    reforming = !crash.fatal && age >= RETURN_AT,
     alpha = reforming
       ? smooth(RETURN_AT, CRASH_SECONDS, age)
       : 1 - smooth(1.8, RETURN_AT, age),

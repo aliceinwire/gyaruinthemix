@@ -7,13 +7,13 @@ import {
   getCarRoofLayout,
   drawCarRoof,
   preloadCarArt,
-} from '../public/game/src/car-art.js';
-import { preloadCabinCharacters } from '../public/game/src/cabin-characters.js';
+} from '../public/game-nightfall/src/car-art.js';
+import { preloadCabinCharacters } from '../public/game-nightfall/src/cabin-characters.js';
 import {
   drawCar,
   getCrewSeatLayout,
   heartVisualPosition,
-} from '../public/game/src/renderer.js';
+} from '../public/game-nightfall/src/renderer.js';
 
 class LocalImage {
   set src(url) {

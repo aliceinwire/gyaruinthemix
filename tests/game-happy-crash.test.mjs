@@ -118,21 +118,25 @@ test('braking still rolls a car that has gone fully off the road', () => {
   step(run, { brake: true }, 0.05);
   assert.equal(run.crash.cause, 'offroad');
 });
-test('fatal traffic impacts use the same automatic recovery and clear nearby traffic', () => {
+test('fatal traffic impacts reset the score and wait at the continue screen', () => {
   const car = TRAFFIC[0],
     run = atContact(car, CONTACT_DEPTH - 0.5);
   run.health = 10;
+  run.score = 7654;
   step(run, {}, 1 / 120);
   assert.equal(run.crash.cause, 'impact');
+  assert.equal(run.crash.fatal, true);
+  assert.equal(run.score, 0);
   advance(run, CRASH_SECONDS);
-  assert.equal(run.crash, null);
-  assert.equal(run.status, 'running');
-  assert.ok(run.health >= 45);
-  assert.ok(
-    !trafficAt(run.progress, run.traffic).some(
-      (o) => Math.abs(o.z - PLAYER_Z) < 95,
-    ),
-  );
+  assert.equal(run.status, 'crashed');
+  assert.equal(run.health, 0);
+  assert.equal(run.score, 0);
+  assert.equal(run.crash.returned, false);
+  const progress = run.progress,
+    elapsed = run.elapsed;
+  step(run, { boost: true, steer: 1 }, 0.25);
+  assert.equal(run.progress, progress);
+  assert.equal(run.elapsed, elapsed);
   assert.equal(Object.hasOwn(snapshot(run), 'traffic'), false);
   assert.equal(Object.hasOwn(snapshot(run), 'crash'), false);
 });

@@ -8,7 +8,7 @@ import {
   restoreCampaignSave,
   exportNightfallSave,
   restoreNightfallSave,
-} from '../public/game/src/simulation.js';
+} from '../public/game-nightfall/src/simulation.js';
 import {
   createMetaProgress,
   STARTING_UPGRADE_CATALOG,
@@ -17,18 +17,18 @@ import {
   CAR_CATALOG,
   getCarStats,
   restoreMetaProgress,
-} from '../public/game/src/garage.js';
+} from '../public/game-nightfall/src/garage.js';
 import {
   ZOMBIE_TYPES,
   addZombieEncounters,
-} from '../public/game/src/street-culture.js';
+} from '../public/game-nightfall/src/street-culture.js';
 import {
   drawZombieCharacter,
   preloadZombieCharacters,
   ZOMBIE_SHEET,
-} from '../public/game/src/zombie-art.js';
-import { getRoadCue } from '../public/game/src/road-feedback.js';
-import { getBuildModifiers } from '../public/game/src/run-build.js';
+} from '../public/game-nightfall/src/zombie-art.js';
+import { getRoadCue } from '../public/game-nightfall/src/road-feedback.js';
+import { getBuildModifiers } from '../public/game-nightfall/src/run-build.js';
 import {
   SURVIVAL_UPGRADES,
   survivalOffers,
@@ -41,7 +41,7 @@ import {
   recordSurvivalEvent,
   MUSIC_RULES_VERSION,
   createSurvivalRecords,
-} from '../public/game/src/survival.js';
+} from '../public/game-nightfall/src/survival.js';
 
 function fresh(options = {}) {
   return createState({

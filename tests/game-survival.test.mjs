@@ -1,7 +1,7 @@
 import {
   createMetaProgress,
   buyStartingUpgrade,
-} from '../public/game/src/garage.js';
+} from '../public/game-nightfall/src/garage.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -18,8 +18,11 @@ import {
   changeRouteBeforeStart,
   exportCampaignSave,
   buyUpgrade,
-} from '../public/game/src/simulation.js';
-import { createSaveStore, SAVE_KEY } from '../public/game/src/save-store.js';
+} from '../public/game-nightfall/src/simulation.js';
+import {
+  createSaveStore,
+  SAVE_KEY,
+} from '../public/game-nightfall/src/save-store.js';
 import {
   buyDraftReroll,
   draftRerollPrice,
@@ -39,8 +42,8 @@ import {
   SURVIVAL_EVOLUTIONS,
   SURVIVAL_MAX_LEVEL,
   survivalView,
-} from '../public/game/src/survival.js';
-import { getJourneyChoices } from '../public/game/src/journey.js';
+} from '../public/game-nightfall/src/survival.js';
+import { getJourneyChoices } from '../public/game-nightfall/src/journey.js';
 
 function fresh(seed = 175) {
   return createState({

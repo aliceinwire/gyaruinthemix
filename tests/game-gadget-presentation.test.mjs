@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hasItemIcon, itemIconRects } from '../public/game/src/item-icons.js';
+import {
+  hasItemIcon,
+  itemIconRects,
+} from '../public/game-nightfall/src/item-icons.js';
 import {
   streetCharacterIdentity,
   resolveStreetPose,
@@ -8,19 +11,22 @@ import {
   drawStreetCharacter,
   preloadStreetCharacters,
   STREET_CHARACTER_SHEET,
-} from '../public/game/src/street-characters.js';
-import { createState, update } from '../public/game/src/simulation.js';
+} from '../public/game-nightfall/src/street-characters.js';
+import {
+  createState,
+  update,
+} from '../public/game-nightfall/src/simulation.js';
 import {
   finaleCrowdCount,
   drawFinale,
   drawFinaleStage,
-} from '../public/game/src/campaign.js';
+} from '../public/game-nightfall/src/campaign.js';
 import {
   createRoadFeedback,
   captureRoadFeedback,
   drawRoadFeedback,
   updateRoadFeedback,
-} from '../public/game/src/road-feedback.js';
+} from '../public/game-nightfall/src/road-feedback.js';
 
 function canvas() {
   const calls = [];

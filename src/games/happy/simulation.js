@@ -10,6 +10,7 @@ import { ROLL_LIMIT, RETURN_AT, CRASH_SECONDS } from './crash.js';
 import { controlAt, advanceBoat } from './controls.js';
 import { state as boatState } from './boat.js';
 import { restoreResults, completeCity } from './results.js';
+import { cityIndexAt, cityNamed, OLD_CITY_NAMES } from './itinerary.js';
 
 export const END = 718;
 export const SAVE_KEY = 'gyaruinthemix.happy.journey.v1';
@@ -33,34 +34,34 @@ for (let time = 3, id = 0; time < 706; time += 2.35, id++) {
 }
 
 export function createRun(save) {
-  const checkpoint = validSave(save) ? save.checkpoint : 0;
-  const elapsed = validSave(save) ? save.elapsed : 0,
-    score = validSave(save) ? save.score : 0;
+  save = migrateSave(save);
+  const checkpoint = save?.checkpoint || 0;
+  const elapsed = save?.elapsed || 0,
+    score = save?.score || 0;
+  const progress = SCENES[checkpoint].start;
   return {
     status: 'ready',
-    progress: checkpoint * 30,
+    progress,
     elapsed,
     checkpoint,
     lane: 0,
     velocity: 0,
     speed: 0,
     boost: 100,
-    health: validSave(save) ? Math.max(55, save.health) : 100,
+    health: save ? Math.max(1, save.health) : 100,
     score,
-    ledger: restoreResults(
-      validSave(save) ? save : null,
-      checkpoint,
-      elapsed,
-      score,
-    ),
+    ledger: restoreResults(save, checkpoint, elapsed, score),
     checkpointResult: null,
     endingElapsed: 0,
     showEndingResults: true,
-    control: controlAt(checkpoint * 30).kind,
+    control: controlAt(progress).kind,
     controlEpoch: 0,
     boatYaw: 0,
     combo: 0,
-    hearts: validSave(save) ? save.hearts : 0,
+    hearts: save?.hearts || 0,
+    routeChoices: NAV.savedChoices(save?.routeChoices, progress),
+    routePreview: null,
+    routeEvent: null,
     invulnerable: 0,
     collision: 0,
     cameraLane: 0,
@@ -76,10 +77,11 @@ export function createRun(save) {
 }
 export function validSave(save) {
   return (
-    save?.version === 1 &&
+    [1, 2].includes(save?.version) &&
     Number.isInteger(save.checkpoint) &&
     save.checkpoint >= 0 &&
-    save.checkpoint < 24 &&
+    save.checkpoint <
+      (save.version === 1 ? OLD_CITY_NAMES.length : SCENES.length) &&
     ['score', 'health', 'hearts', 'elapsed'].every(
       (k) => Number.isFinite(save[k]) && save[k] >= 0,
     ) &&
@@ -89,15 +91,47 @@ export function validSave(save) {
     save.elapsed < 86400
   );
 }
+function migrateSave(save) {
+  if (!validSave(save)) return null;
+  if (save.version === 2) return save;
+  const checkpoint = cityNamed(OLD_CITY_NAMES[save.checkpoint]).index;
+  let ledger;
+  if (
+    Array.isArray(save.ledger?.cities) &&
+    save.ledger.cities.length === save.checkpoint &&
+    save.ledger.cities.every(
+      (row, index) => row === null || row?.index === index,
+    )
+  ) {
+    const cities = Array(checkpoint).fill(null);
+    save.ledger.cities.forEach((row, oldIndex) => {
+      if (!row) return;
+      const index = cityNamed(OLD_CITY_NAMES[oldIndex]).index;
+      cities[index] = { index, time: row.time, score: row.score };
+    });
+    ledger = { ...save.ledger, cities };
+  }
+  return {
+    ...save,
+    version: 2,
+    checkpoint,
+    ledger,
+    health: Math.max(55, save.health),
+  };
+}
 export function snapshot(run) {
   return {
-    version: 1,
+    version: 2,
     checkpoint: run.checkpoint,
     score: Math.floor(run.score),
     health: Math.round(run.health),
     hearts: run.hearts,
     elapsed: run.elapsed,
     ledger: structuredClone(run.ledger),
+    routeChoices: NAV.savedChoices(
+      run.routeChoices,
+      SCENES[run.checkpoint].start,
+    ),
   };
 }
 export function loadSave(storage) {
@@ -117,7 +151,8 @@ export function saveRun(storage, run) {
   }
 }
 export function cityAt(run) {
-  const scene = SCENES[Math.min(23, Math.floor(run.progress / 30))];
+  const scene =
+    SCENES[run.crash?.fatal ? run.checkpoint : cityIndexAt(run.progress)];
   return NAV.cityAt(run.progress, scene.name);
 }
 export function visiblePickups(run) {
@@ -132,15 +167,26 @@ function notify(run, event) {
   run.eventTime = 2.5;
 }
 function rollover(run, cause) {
+  if (cause === 'offroad') run.health = Math.max(0, run.health - 24);
+  const fatal = run.health <= 0;
   run.crash = {
     age: 0,
     direction: Math.sign(run.lane) || Math.sign(run.velocity) || 1,
     cause,
     returned: false,
+    fatal,
   };
   run.combo = 0;
-  run.score = Math.max(0, run.score - 150);
-  if (cause === 'offroad') run.health = Math.max(0, run.health - 24);
+  run.score = fatal ? 0 : Math.max(0, run.score - 150);
+  if (fatal) {
+    run.hearts = 0;
+    run.ledger.startScore = 0;
+    run.ledger.earlierScore = 0;
+    run.ledger.cities = run.ledger.cities.map(
+      (row) => row && { ...row, score: 0 },
+    );
+    run.checkpointResult = null;
+  }
   notify(run, 'rollover');
 }
 
@@ -167,13 +213,23 @@ function tick(run, input, dt) {
     run.crash.age += dt;
     run.speed *= Math.exp(-dt * 7);
     run.boost = Math.min(100, run.boost + dt * 4);
-    if (run.crash.age + 1e-8 >= RETURN_AT && !run.crash.returned) {
+    if (
+      !run.crash.fatal &&
+      run.crash.age + 1e-8 >= RETURN_AT &&
+      !run.crash.returned
+    ) {
       run.crash.returned = true;
       run.lane = 0;
       run.velocity = 0;
       clearRecoveryLane(run);
     }
     if (run.crash.age + 1e-8 >= CRASH_SECONDS) {
+      if (run.crash.fatal) {
+        run.status = 'crashed';
+        run.score = 0;
+        run.speed = 0;
+        return;
+      }
       run.crash = null;
       run.recoveries++;
       run.health = Math.max(45, run.health);
@@ -217,7 +273,7 @@ function tick(run, input, dt) {
   const response = run.speed < targetSpeed ? 0.95 : 3;
   run.speed += (targetSpeed - run.speed) * (1 - Math.exp(-response * dt));
   run.boost = clamp(run.boost + dt * (boosting ? -27 : 9), 0, 100);
-  const road = SCENES[Math.min(23, Math.floor(previous / 30))];
+  const road = SCENES[cityIndexAt(previous)];
   const grip = sailing ? 1.8 : road.type === 'mountain' ? 2.25 : 2.8;
   const oldLane = run.lane;
   run.velocity +=
@@ -244,8 +300,13 @@ function tick(run, input, dt) {
     END,
     sailing
       ? advanceBoat(previous, run.speed, dt)
-      : previous + dt * (guided ? 1 : run.speed / 340),
+      : previous +
+          dt *
+            (guided
+              ? 1
+              : (run.speed / 340) * NAV.routePace(previous, run.routeChoices)),
   );
+  if (!guided && !sailing) NAV.updateRouteChoice(run, previous, steer);
   run.score += dt * (guided ? 2 : sailing ? run.speed / 14.5 : run.speed / 34);
   if (!guided && !sailing) {
     if (Math.abs(run.lane) > 1.32) {
@@ -256,6 +317,10 @@ function tick(run, input, dt) {
     }
     const contact = previous < 630 ? resolveTraffic(run, previous) : '';
     if (contact) notify(run, contact);
+    if (run.health <= 0) {
+      rollover(run, 'impact');
+      return;
+    }
     if (Math.abs(run.lane) >= ROLL_LIMIT && run.speed >= 30) {
       rollover(run, 'offroad');
       return;
@@ -276,7 +341,7 @@ function tick(run, input, dt) {
       }
     }
   }
-  const checkpoint = Math.min(23, Math.floor(run.progress / 30));
+  const checkpoint = cityIndexAt(run.progress);
   if (checkpoint > run.checkpoint) {
     run.health = Math.min(100, run.health + 12);
     run.score += 300;

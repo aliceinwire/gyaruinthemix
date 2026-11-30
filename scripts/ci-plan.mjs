@@ -58,12 +58,12 @@ export function classify(path) {
     return affected([], testScopes(path));
   }
   if (
-    path.startsWith('public/game-happy/') ||
+    path.startsWith('public/game/') ||
     path.startsWith('src/games/happy/') ||
-    path === 'src/pages/game-happy.astro'
+    ['src/pages/game.astro', 'src/pages/game-happy.astro'].includes(path)
   )
     return affected(web, ['site', 'game']);
-  if (path.startsWith('public/game/'))
+  if (path.startsWith('public/game-nightfall/'))
     return affected(web, [
       'game',
       ...(/audio|radio|music|hls/.test(path) ? ['audio'] : []),

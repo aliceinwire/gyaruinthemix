@@ -107,7 +107,7 @@ test('delayed jobs cannot cancel newer checks or evict a waiting publisher', () 
 });
 
 test('game logic rebuilds only web variants and selects game checks', () => {
-  const result = plan(['public/game/src/simulation.js']);
+  const result = plan(['public/game-nightfall/src/simulation.js']);
   assert.deepEqual(
     Object.entries(result.build)
       .filter(([, enabled]) => enabled)
@@ -121,7 +121,7 @@ test('game logic rebuilds only web variants and selects game checks', () => {
 });
 
 test('game radio changes also exercise audio integration without rebuilding its server', () => {
-  const result = plan(['public/game/src/stream-audio.js']);
+  const result = plan(['public/game-nightfall/src/stream-audio.js']);
   assert.ok(result.scopes.includes('audio'));
   assert.equal(result.build['game-audio'], false);
   assert.ok(result.containers.include.some(({ audio }) => audio === 'true'));
@@ -176,7 +176,8 @@ test('documentation and tests never publish production images', () => {
 test('legacy mode publishes a coherent revision until the host is migrated', () => {
   assert.ok(
     Object.values(
-      plan(['public/game/main.js'], { componentReleases: false }).build,
+      plan(['public/game-nightfall/main.js'], { componentReleases: false })
+        .build,
     ).every(Boolean),
   );
 });
@@ -200,9 +201,9 @@ test('release comparisons retain unpublished merges and both sides of a rename',
   git('config', 'user.name', 'Arisu Tachibana');
   git('config', 'user.email', 'arisut@riseup.net');
   await mkdir(join(directory, 'src/pages'), { recursive: true });
-  await mkdir(join(directory, 'public/game'), { recursive: true });
+  await mkdir(join(directory, 'public/game-nightfall'), { recursive: true });
   await writeFile(join(directory, 'src/pages/index.astro'), 'original');
-  await writeFile(join(directory, 'public/game/main.js'), 'original');
+  await writeFile(join(directory, 'public/game-nightfall/main.js'), 'original');
   git('add', '.');
   git('commit', '-m', 'Initial sources');
   const released = git('rev-parse', 'HEAD');
@@ -210,8 +211,8 @@ test('release comparisons retain unpublished merges and both sides of a rename',
   git('add', '.');
   git('commit', '-m', 'Update website');
   await rename(
-    join(directory, 'public/game/main.js'),
-    join(directory, 'public/game/play.js'),
+    join(directory, 'public/game-nightfall/main.js'),
+    join(directory, 'public/game-nightfall/play.js'),
   );
   git('add', '.');
   git('commit', '-m', 'Move game entry');
@@ -219,8 +220,8 @@ test('release comparisons retain unpublished merges and both sides of a rename',
   try {
     process.chdir(directory);
     assert.deepEqual(changedFiles(released, head).sort(), [
-      'public/game/main.js',
-      'public/game/play.js',
+      'public/game-nightfall/main.js',
+      'public/game-nightfall/play.js',
       'src/pages/index.astro',
     ]);
     const old = componentInputs(released),

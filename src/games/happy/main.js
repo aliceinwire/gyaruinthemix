@@ -9,7 +9,8 @@ import {
   BEST_KEY,
   SAVE_KEY,
 } from './simulation.js';
-import { SCENES } from './route.js';
+import { SCENES, NAV } from './route.js';
+import { cityIndexAt } from './itinerary.js';
 import { COPY } from './i18n.js';
 import { controlAt } from './controls.js';
 import {
@@ -19,6 +20,7 @@ import {
   endingPresentation,
 } from './results.js';
 import { createSound } from './sound.js';
+import { createPickupSound } from './pickup-sound.js';
 import {
   installGestureInput,
   loadControlMode,
@@ -110,6 +112,10 @@ const sound = createSound(
     updateSound();
   },
 );
+const effects = createPickupSound({
+  canPlay: () => run.status === 'running',
+  isMuted: () => muted,
+});
 function updateSound() {
   $('music').textContent = t(muted ? 'muted' : 'sound');
   $('music').setAttribute('aria-pressed', String(!muted));
@@ -175,9 +181,10 @@ function showOverlay(mode) {
       target.focus({ preventScroll: true });
     });
 }
-function storeCheckpoint() {
-  checkpointSave = snapshot(run);
-  if (saveRun(storage, run)) saved = checkpointSave;
+function storeCheckpoint(recover = false) {
+  const checkpointRun = recover ? { ...run, health: 100 } : run;
+  checkpointSave = snapshot(checkpointRun);
+  if (saveRun(storage, checkpointRun)) saved = checkpointSave;
   else $('live-status').textContent = t('savingOff');
 }
 function start(continueSaved = false) {
@@ -186,6 +193,7 @@ function start(continueSaved = false) {
   run = createRun(continueSaved ? saved : null);
   run.reducedMotion = gentle;
   run.status = 'running';
+  effects.unlock();
   savedCheckpoint = run.checkpoint;
   checkpointSave = snapshot(run);
   clearInput();
@@ -206,6 +214,7 @@ function pause() {
   run.status = 'paused';
   clearInput();
   sound.pause();
+  effects.pause();
   showOverlay('paused');
   updateUI();
 }
@@ -213,6 +222,7 @@ function resume() {
   if (run.status !== 'paused') return;
   clearInput();
   run.status = 'running';
+  effects.unlock();
   showOverlay(null);
   canvas.focus({ preventScroll: true });
   if (!muted) void sound.play(run.elapsed);
@@ -244,7 +254,7 @@ function updateControlMode() {
 }
 function updateUI() {
   const city = cityAt(run),
-    index = Math.min(23, Math.floor(run.progress / 30)),
+    index = cityIndexAt(run.progress),
     control = controlAt(run.progress),
     playable =
       run.status === 'running' && !run.crash && control.kind !== 'automatic',
@@ -274,8 +284,9 @@ function updateUI() {
   $('ending-actions').hidden = run.status !== 'finished';
   $('city').textContent = city;
   $('next-city').textContent =
-    index < 23 ? SCENES[index + 1].name : 'TWILIGHT BEACH';
-  $('city-count').textContent = `${String(index + 1).padStart(2, '0')} / 24`;
+    index < SCENES.length - 1 ? SCENES[index + 1].name : 'TWILIGHT BEACH';
+  $('city-count').textContent =
+    `${String(index + 1).padStart(2, '0')} / ${SCENES.length}`;
   $('score').textContent = Math.floor(run.score).toLocaleString();
   $('best').textContent = Math.floor(best).toLocaleString();
   $('health').value = run.health;
@@ -321,6 +332,10 @@ function updateUI() {
             : '';
   $('road-message').textContent =
     event && run.status !== 'finished' ? t(event) : '';
+  const fork = NAV.upcoming(run.progress, NAV.routeChoicesAt(run));
+  if (fork && !run.routeChoices[fork.id] && playable)
+    $('road-message').textContent =
+      `${t('chooseRoad')}: ${t('left')} ${fork.left[0]} / ${t('right')} ${fork.right[0]}`;
   $('road-message').hidden = !$('checkpoint-result').hidden;
   if (city !== previousCity) {
     previousCity = city;
@@ -488,13 +503,19 @@ reduced.addEventListener('change', () => {
   needsDraw = true;
 });
 $('music').addEventListener('click', () => {
-  if (['unavailable', 'empty', 'tap-to-play'].includes(audioState) && !muted) {
+  if (audioState === 'tap-to-play' && !muted) {
+    effects.unlock();
     if (run.status === 'running') void sound.play(run.elapsed);
   } else {
     muted = !muted;
     sound.mute(muted);
-    if (muted) sound.pause();
-    else if (run.status === 'running') void sound.play(run.elapsed);
+    if (muted) {
+      sound.pause();
+      effects.pause();
+    } else if (run.status === 'running') {
+      effects.unlock();
+      void sound.play(run.elapsed);
+    }
   }
   updateSound();
 });
@@ -525,7 +546,10 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('pagehide', (event) => {
   pause();
-  if (!event.persisted) sound.destroy();
+  if (!event.persisted) {
+    sound.destroy();
+    effects.destroy();
+  }
 });
 let last = 0,
   uiAt = 0,
@@ -535,14 +559,17 @@ function loop(now) {
   last = now;
   if (run.status === 'running') {
     const wasCrashing = Boolean(run.crash);
+    const previousHearts = run.hearts;
     const epoch = run.controlEpoch;
     step(run, input(now), dt);
+    if (run.hearts > previousHearts) effects.pickup();
     if (epoch !== run.controlEpoch) {
       for (const code of physicallyHeld) blockedKeys.add(code);
       clearInput();
       updateUI();
     }
     if (!wasCrashing && run.crash) {
+      if (run.crash.fatal) storeCheckpoint(true);
       for (const code of physicallyHeld) blockedKeys.add(code);
       clearInput();
       $('live-status').textContent = t('event_rollover');
@@ -564,6 +591,7 @@ function loop(now) {
       } catch {}
       if (run.status === 'finished') saved = null;
       sound.pause();
+      effects.pause();
       clearInput();
       showOverlay(run.status === 'finished' ? null : run.status);
       updateUI();

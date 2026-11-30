@@ -9,12 +9,12 @@ import {
   buyUpgrade,
   ROUTES,
   ROUTE_OPTIONS,
-} from '../public/game/src/simulation.js';
+} from '../public/game-nightfall/src/simulation.js';
 
 import {
   createMetaProgress,
   buyStartingUpgrade,
-} from '../public/game/src/garage.js';
+} from '../public/game-nightfall/src/garage.js';
 function purchase(s, id) {
   const meta = createMetaProgress({
     completionPoints: 10,

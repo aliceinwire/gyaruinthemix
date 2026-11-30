@@ -4,6 +4,9 @@ import { extname, resolve } from 'node:path';
 import { checkHappyGestures } from './happy-gestures.mjs';
 import { checkHappyCrashes } from './happy-crashes.mjs';
 import { checkHappyResults } from './happy-results.mjs';
+import { checkHappyRoutes } from './happy-routes.mjs';
+import { cityNamed } from '../../src/games/happy/itinerary.js';
+import { citySave } from './happy-save.mjs';
 
 export async function checkHappyGame(browser, { root, csp }) {
   const origin = 'http://happy-game.local';
@@ -15,7 +18,7 @@ export async function checkHappyGame(browser, { root, csp }) {
     '.json': 'application/json',
     '.svg': 'image/svg+xml',
   };
-  const output = resolve(root, 'artifacts/browser/game-happy');
+  const output = resolve(root, 'artifacts/browser/game');
   await mkdir(output, { recursive: true });
   for (const [width, height] of [
     [320, 640],
@@ -64,7 +67,7 @@ export async function checkHappyGame(browser, { root, csp }) {
           window.happyCsp.push(e.effectiveDirective),
         );
       });
-      await page.goto(origin + '/game-happy/');
+      await page.goto(origin + '/game/');
       await page.waitForFunction(
         () => !document.querySelector('#start').disabled,
       );
@@ -141,21 +144,15 @@ export async function checkHappyGame(browser, { root, csp }) {
       });
       if (width === 1440) {
         // Load each saved coastal checkpoint through the same continue control.
-        for (const checkpoint of [21, 23]) {
+        for (const city of ['KAGOSHIMA', 'ISHIGAKI']) {
+          const checkpoint = cityNamed(city).index;
           await page.evaluate(
-            (checkpoint) =>
+            (save) =>
               localStorage.setItem(
                 'gyaruinthemix.happy.journey.v1',
-                JSON.stringify({
-                  version: 1,
-                  checkpoint,
-                  score: 100,
-                  health: 100,
-                  hearts: 0,
-                  elapsed: checkpoint * 30,
-                }),
+                JSON.stringify(save),
               ),
-            checkpoint,
+            citySave(checkpoint),
           );
           await page.reload();
           await page.waitForFunction(
@@ -165,6 +162,8 @@ export async function checkHappyGame(browser, { root, csp }) {
           await page.waitForFunction(
             () =>
               Number(document.querySelector('#journey-progress').value) > 630,
+            null,
+            { timeout: 35000 },
           );
           await page.locator('#pause').click();
           await page.screenshot({
@@ -173,6 +172,7 @@ export async function checkHappyGame(browser, { root, csp }) {
           });
         }
         await checkHappyResults(context, page, { output });
+        await checkHappyRoutes(page, { output });
       }
       assert.deepEqual(await page.evaluate(() => window.happyCsp), []);
       assert.deepEqual(errors, []);
