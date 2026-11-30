@@ -22,7 +22,6 @@ import {
 import { viewAt, BEACH } from '../src/games/happy/ports.js';
 import { fixture } from '../src/games/happy/signage.js';
 import { classify } from '../scripts/ci-plan.mjs';
-import { createSound, TRACK_ID } from '../src/games/happy/sound.js';
 
 const driving = () => {
   const run = createRun();
@@ -203,70 +202,4 @@ test('a complete drive reaches every checkpoint and both crossings with finite s
   assert.equal(run.status, 'finished');
   assert.equal(run.progress, END);
   assert.equal(checkpoints.size, SCENES.length);
-});
-
-test('soundtrack selection never substitutes another song or resumes after a late manual pause', async () => {
-  let resolveClient,
-    calls = 0,
-    options;
-  const client = {
-    state: { playing: false, currentTime: 0 },
-    setVolume() {},
-    setMuted() {},
-    pause() {},
-    destroy() {},
-    async loadCatalog() {
-      return [{ id: TRACK_ID }];
-    },
-    async selectTrack() {},
-    async play() {
-      calls++;
-      return true;
-    },
-    seek() {},
-  };
-  const sound = createSound(
-    {},
-    () => true,
-    () => {},
-    {
-      loadClient: () =>
-        new Promise((resolve) => {
-          resolveClient = resolve;
-        }),
-      fetchImpl: async () =>
-        new Response(
-          JSON.stringify({
-            tracks: [
-              { id: 'unrelated', title: 'Another song' },
-              { id: TRACK_ID, title: 'Happy Retro Bounce Reactor' },
-            ],
-          }),
-        ),
-    },
-  );
-  const pending = sound.play(0);
-  sound.pause();
-  resolveClient([
-    {
-      createStreamAudio(value) {
-        options = value;
-        return client;
-      },
-    },
-    { loadGameAudioConfig: async () => true },
-  ]);
-  assert.equal(await pending, false);
-  assert.equal(calls, 0);
-  const catalog = await (
-    await options.fetchImpl('/game-audio/v1/catalog')
-  ).json();
-  assert.deepEqual(
-    catalog.tracks.map((t) => t.id),
-    [TRACK_ID],
-  );
-  assert.equal(await sound.play(0), true);
-  assert.equal(calls, 1);
-  sound.destroy();
-  assert.equal(await sound.play(0), false);
 });

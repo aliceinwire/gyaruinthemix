@@ -95,6 +95,13 @@ test('package lock, shared footer and standalone game expose the same release', 
     game,
     /<small class="game-copyright">[^<]+<span data-release-version=/,
   );
+  const happy = await read('src/pages/game.astro');
+  assert.match(
+    happy,
+    /import \{ releaseVersion \} from '\.\.\/data\/release\.mjs'/,
+  );
+  assert.match(happy, /data-release-version=\{releaseVersion\}/);
+  assert.match(happy, /v\{releaseVersion\}/);
   const layout = await read('src/layouts/Layout.astro');
   assert.match(
     layout,

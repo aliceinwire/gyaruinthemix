@@ -1,6 +1,7 @@
 export function createPickupSound({
   canPlay = () => true,
   isMuted = () => false,
+  getVolume = () => 1,
   AudioContextClass = globalThis.AudioContext || globalThis.webkitAudioContext,
 } = {}) {
   let context = null,
@@ -29,11 +30,13 @@ export function createPickupSound({
       }
     },
     pickup() {
+      const volume = Math.max(0, Math.min(1, Number(getVolume()) || 0));
       if (
         !context ||
         context.state !== 'running' ||
         destroyed ||
         isMuted() ||
+        !volume ||
         !canPlay() ||
         voices.size >= 4
       )
@@ -45,7 +48,7 @@ export function createPickupSound({
       tone.frequency.setValueAtTime(880, now);
       tone.frequency.setValueAtTime(1320, now + 0.045);
       gain.gain.setValueAtTime(0, now);
-      gain.gain.linearRampToValueAtTime(0.11, now + 0.006);
+      gain.gain.linearRampToValueAtTime(0.11 * volume, now + 0.006);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
       tone.connect(gain);
       gain.connect(context.destination);

@@ -1,5 +1,7 @@
 ---
 import '../games/happy/style.css';
+import '../games/happy/radio.css';
+import { releaseVersion } from '../data/release.mjs';
 ---
 
 <!doctype html>
@@ -18,6 +20,7 @@ import '../games/happy/style.css';
     />
     <title>HAPPY RETRO BOUNCE REACTOR | GYARUINTHEMIX</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/game-nightfall/car-stereo.css" />
   </head>
   <body data-screen="menu">
     <header class="arcade-header">
@@ -279,13 +282,36 @@ import '../games/happy/style.css';
         >
       </aside>
     </main>
-    <footer class="arcade-footer">
-      <p id="sound-status">HAPPY RETRO BOUNCE REACTOR</p><span
-        >DJ ARINEE × DJ CHANA</span
+    <section
+      class="happy-radio-dock"
+      aria-label="カーステレオ"
+      data-copy-label="radio"
+    >
+      <div
+        id="car-stereo"
+        class="happy-radio"
+        aria-label="ギャルインザミックス 音楽プレイヤー"
+        data-copy-label="radioPlayer"
+      >
+      </div>
+      <p id="sound-status" class="sr-only" role="status">
+        HAPPY RETRO BOUNCE REACTOR
+      </p>
+    </section>
+    <footer class="game-copyright">
+      <span translate="no"
+        >copyright 2026 ギャルインザミックス. all rights reserved.</span
+      ><span data-release-version={releaseVersion} translate="no"
+        >{' · '}v{releaseVersion}</span
+      > · <a
+        id="streaming-guidelines"
+        href="/streaming-guidelines/"
+        target="_blank"
+        rel="noopener"
+        data-copy="streamingRules">実況・配信ルール</a
       >
     </footer>
     <p id="live-status" class="sr-only" role="status" aria-live="polite"></p>
-    <audio id="soundtrack" preload="none"></audio>
     <noscript
       ><p class="noscript">
         JavaScriptを有効にすると遊べるで。Enable JavaScript to play.
