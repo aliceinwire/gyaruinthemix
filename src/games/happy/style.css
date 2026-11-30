@@ -988,7 +988,7 @@ body[data-screen='finished'] .start-panel {
 }
 @media (max-width: 850px) {
   .score-panel strong {
-    font-size: clamp(10px, 3.3vw, 15px);
+    font-size: clamp(10px, 4.4cqw, 15px);
   }
   .ending-actions {
     width: min(100%, var(--play-space));
