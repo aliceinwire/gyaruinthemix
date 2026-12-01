@@ -61,6 +61,7 @@ export async function checkHappyScenery(browser, { root, csp }) {
         T,
         { landmarkTime },
         { assets },
+        { createCityBuildings },
       ] = await Promise.all([
         import('/__scenery/renderer.js'),
         import('/__scenery/route.js'),
@@ -69,6 +70,7 @@ export async function checkHappyScenery(browser, { root, csp }) {
         import('/__scenery/tunnels.js'),
         import('/__scenery/world.js'),
         import('/__scenery/assets.js'),
+        import('/__scenery/city-art.js'),
       ]);
       const canvas = document.createElement('canvas');
       canvas.width = canvas.height = 320;
@@ -290,9 +292,53 @@ export async function checkHappyScenery(browser, { root, csp }) {
           );
         }
       }
+      const cityAssets = await assets(),
+        cityBuildings = createCityBuildings(cityAssets.citySheets).map(
+          (art) => {
+            const data = art
+              .getContext('2d')
+              .getImageData(0, 0, art.width, art.height).data;
+            let hash = 2166136261,
+              opaque = 0;
+            for (const byte of data)
+              hash = Math.imul(hash ^ byte, 16777619) >>> 0;
+            for (let i = 3; i < data.length; i += 4) opaque += data[i] > 128;
+            return { hash, opaque };
+          },
+        ),
+        cityFrames = [];
+      for (const scene of R.SCENES) {
+        const offset =
+            scene.name === 'NAHA'
+              ? 676 - scene.start
+              : scene.name === 'ISHIGAKI'
+                ? 706 - scene.start
+                : Math.min(scene.duration * 0.74, 17),
+          run = runAt(scene.name, offset, -1);
+        capture(run, `${scene.name.toLowerCase()}-street.png`);
+        const pixels = canvas
+          .getContext('2d')
+          .getImageData(0, 176, 320, 105).data;
+        let hash = 2166136261;
+        for (const byte of pixels)
+          hash = Math.imul(hash ^ byte, 16777619) >>> 0;
+        cityFrames.push({ city: scene.name, hash });
+      }
+      for (const t of [646, 672, 680, 699, 704, 710, 716]) {
+        const run = Object.assign(createRun(), {
+          progress: t,
+          elapsed: t,
+          speed: 300,
+          status: 'paused',
+          reducedMotion: true,
+        });
+        capture(run, `port-street-${t}.png`);
+      }
       return {
         frames,
         sprites,
+        cityBuildings,
+        cityFrames,
         previewRoad,
         textCalls,
         nativeErrors,
@@ -304,6 +350,19 @@ export async function checkHappyScenery(browser, { root, csp }) {
       };
     });
     assert.equal(result.sprites.length, 67);
+    assert.equal(result.cityBuildings.length, 102);
+    assert.equal(
+      new Set(result.cityBuildings.map((s) => s.hash)).size,
+      102,
+      'Every city building contains distinct rendered pixels',
+    );
+    assert.ok(result.cityBuildings.every((s) => s.opaque > 150));
+    assert.equal(result.cityFrames.length, 34);
+    assert.equal(
+      new Set(result.cityFrames.map((s) => s.hash)).size,
+      34,
+      'Every city renders its own road and streetscape below the skyline',
+    );
     assert.equal(
       new Set(result.sprites.map((s) => s.hash)).size,
       67,

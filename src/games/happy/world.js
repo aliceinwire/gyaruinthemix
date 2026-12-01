@@ -1,4 +1,5 @@
 import { landmarksFor } from './landmarks.js';
+import { cityProfile } from './city-profiles.js';
 import { TUNNELS } from './tunnels.js';
 import * as dep0 from './route.js';
 const R = dep0;
@@ -15,6 +16,23 @@ const rand = random(0x7b3ea62),
   bins = new Map();
 let count = 0;
 function add(o) {
+  if (o.type === 'prop') {
+    const profile = R.profileAt(o.world),
+      scene = profile.scene,
+      city = cityProfile(scene.name);
+    o.city = scene.name;
+    const building = o.category === 'building' || o.category === 'background';
+    if (building) {
+      const variant = Math.floor(o.world / 31) % 3;
+      o.family = 'cityBuildings';
+      o.kind = city.index * 3 + variant;
+      o.size = city.buildingSizes[variant];
+    } else {
+      const variant = o.category === 'street' ? 2 : o.kind < 3 ? 0 : 1;
+      o.family = 'cityScenery';
+      o.kind = city.index * 3 + variant;
+    }
+  }
   const key = Math.floor(o.world / 512);
   if (!bins.has(key)) bins.set(key, []);
   bins.get(key).push(o);

@@ -1,6 +1,7 @@
 import atlas from './sprites.json' with { type: 'json' };
 import { createCanvas } from './canvas.js';
 import { LANDMARK_SHEETS } from './landmark-art.js';
+import { CITY_SHEETS } from './city-art.js';
 
 let pending;
 export function assets() {
@@ -14,8 +15,10 @@ export function assets() {
   pending ??= Promise.all([
     load('/game/art/sprites.png'),
     ...LANDMARK_SHEETS.map((sheet) => load(sheet.src)),
+    ...CITY_SHEETS.map((sheet) => load(sheet.src)),
+    load('/game/art/vegetation.png'),
   ])
-    .then(([image, ...landmarkSheets]) => {
+    .then(([image, ...sheets]) => {
       function sprite(entry) {
         const canvas = createCanvas(entry.width, entry.height);
         canvas
@@ -46,7 +49,12 @@ export function assets() {
             Array.isArray(value) ? value.map(sprite) : sprite(value),
           ]),
         ),
-        landmarkSheets,
+        landmarkSheets: sheets.slice(0, LANDMARK_SHEETS.length),
+        citySheets: sheets.slice(
+          LANDMARK_SHEETS.length,
+          LANDMARK_SHEETS.length + CITY_SHEETS.length,
+        ),
+        vegetationSheet: sheets.at(-1),
       };
     })
     .catch((error) => {

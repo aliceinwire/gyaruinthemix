@@ -1,4 +1,6 @@
 import { landmarksFor } from './landmarks.js';
+import { cityProfile } from './city-profiles.js';
+import { portCityProp } from './city-scenery.js';
 import * as dep0 from './ports.js';
 import * as dep1 from './boat.js';
 import * as dep2 from './markings.js';
@@ -18,7 +20,7 @@ const P = dep0,
 const { mix, smooth, clamp } = P;
 const wrap = (x, m) => ((x % m) + m) % m;
 function createMarine(ctx, palette, assets, peopleMotion, pixelText, lights) {
-  const color = (i) => palette[i];
+  const color = (i) => (typeof i === 'string' ? i : palette[i]);
   let view,
     roadRows,
     clipCache,
@@ -131,7 +133,11 @@ function createMarine(ctx, palette, assets, peopleMotion, pixelText, lights) {
   }
   function roadSurface(record, outer) {
     const points = record.shape.points,
-      shift = record.shift;
+      shift = record.shift,
+      city = cityProfile(
+        record.id.startsWith('origin') ? view.leg.origin : view.leg.destination,
+      ),
+      pavement = 1.2 + city.walk / 12;
     const left = [],
       right = [],
       outerLeft = [],
@@ -148,15 +154,22 @@ function createMarine(ctx, palette, assets, peopleMotion, pixelText, lights) {
         w = p.half;
       left.push(floor(p.x - nx * w, p.z + shift - nz * w));
       right.push(floor(p.x + nx * w, p.z + shift + nz * w));
-      outerLeft.push(floor(p.x - nx * (w + 1.2), p.z + shift - nz * (w + 1.2)));
+      outerLeft.push(
+        floor(p.x - nx * (w + pavement), p.z + shift - nz * (w + pavement)),
+      );
       outerRight.push(
-        floor(p.x + nx * (w + 1.2), p.z + shift + nz * (w + 1.2)),
+        floor(p.x + nx * (w + pavement), p.z + shift + nz * (w + pavement)),
       );
     }
     if (outer) {
       if (record.border !== false)
-        poly([...outerLeft, ...outerRight.reverse()], 8);
-    } else poly([...left, ...right.reverse()], record.surface ?? 2, true);
+        poly([...outerLeft, ...outerRight.reverse()], city.colors.paving);
+    } else
+      poly(
+        [...left, ...right.reverse()],
+        record.surface ?? city.colors.asphalt,
+        true,
+      );
   }
   function roadMarkings(roads, record) {
     if (record.marks === false) return;
@@ -195,7 +208,20 @@ function createMarine(ctx, palette, assets, peopleMotion, pixelText, lights) {
       };
       for (const side of [-1, 1])
         draw(side * (1 - 0.4 / ((a.half + b.half) / 2)), 0.5, 9);
-      if (Math.floor((segment.a.s ?? segment.a.x) / 13) % 2 === 0) {
+      if (
+        Math.floor(
+          (segment.a.s ?? segment.a.x) /
+            (8 +
+              cityProfile(
+                record.id.startsWith('origin')
+                  ? view.leg.origin
+                  : view.leg.destination,
+              ).dash /
+                12),
+        ) %
+          2 ===
+        0
+      ) {
         const lanes = (a.half + b.half) / 2 > 23 ? [-1 / 3, 1 / 3] : [0];
         for (const lane of lanes) draw(lane, 0.44, lanes.length === 1 ? 28 : 9);
       }
@@ -208,13 +234,11 @@ function createMarine(ctx, palette, assets, peopleMotion, pixelText, lights) {
     for (const r of network) roadMarkings(network, r);
   }
   function water(m) {
-    const tropical =
-        (m.profile.from.type === 'tropical' ? 1 - m.profile.mix : 0) +
-        (m.profile.to.type === 'tropical' ? m.profile.mix : 0),
-      rgb = (i) =>
-        [1, 3, 5].map((n) => parseInt(palette[i].slice(n, n + 2), 16)),
-      a = rgb(13),
-      b = rgb(10),
+    const rgb = (hex) =>
+        [1, 3, 5].map((n) => parseInt(hex.slice(n, n + 2), 16)),
+      a = rgb(cityProfile(view.leg.origin).colors.water),
+      b = rgb(cityProfile(view.leg.destination).colors.water),
+      tropical = clamp(view.b.distance / (view.leg.totalDistance || 1)),
       dusk = view.ending
         ? smooth(704, 717, m.t) * m.weather.twilight * 0.75
         : 0;
@@ -236,7 +260,7 @@ function createMarine(ctx, palette, assets, peopleMotion, pixelText, lights) {
         y,
         Math.max(1, (2.5 + Math.sin(i * 2.1)) * p),
         Math.max(1, p * 0.22),
-        i % 6 === 0 ? 10 : i % 3 === 0 ? 15 : 14,
+        i % 6 === 0 ? 52 : i % 3 === 0 ? 51 : 50,
       );
     }
     if (m.weather.finale) {
@@ -254,11 +278,21 @@ function createMarine(ctx, palette, assets, peopleMotion, pixelText, lights) {
   }
   function land(m) {
     const shift = view.originShift,
-      shore = view.shore,
-      originTropical = view.leg.origin === 'NAHA',
-      destTropical = true;
-    quad(-12000, 12000, -12000 + shift, -35 + shift, originTropical ? 31 : 30);
-    quad(-12000, 12000, shore, shore + 12000, destTropical ? 31 : 30);
+      shore = view.shore;
+    quad(
+      -12000,
+      12000,
+      -12000 + shift,
+      -35 + shift,
+      cityProfile(view.leg.origin).colors.land,
+    );
+    quad(
+      -12000,
+      12000,
+      shore,
+      shore + 12000,
+      cityProfile(view.leg.destination).colors.land,
+    );
     if (view.leg.destination === 'ISHIGAKI') {
       beach.land(view, m);
     }
@@ -474,29 +508,19 @@ function createMarine(ctx, palette, assets, peopleMotion, pixelText, lights) {
     for (let side = 0; side < 2; side++) {
       const destination = side === 1,
         base = destination ? shore : shift,
-        family =
-          destination || view.leg.origin === 'NAHA' ? 'tropical' : 'regional';
+        city = destination ? view.leg.destination : view.leg.origin;
       for (let row = 0; row < 3; row++) {
-        const step = row ? 73 : family === 'tropical' ? 32 : 48;
+        const step = row ? 73 : 38;
         for (let x = Math.ceil(-5000 / step) * step; x <= 5000; x += step) {
           const carry = !destination && view.leg.origin === 'NAHA',
             z = carry
               ? base - 137 - row * 120
-              : base + (destination ? 102 + row * 120 : -145 - row * 120),
-            kind =
-              family === 'tropical'
-                ? Math.abs(Math.floor(x / 32) + row) % 5 === 0
-                  ? 2
-                  : Math.abs(Math.floor(x / 32) + row) % 2
-                : Math.abs(Math.floor(x / 48) + row) % 4;
+              : base + (destination ? 102 + row * 120 : -145 - row * 120);
           out.push({
             type: 'prop',
             x: carry ? P.NAHA_OFFSET.x - (x + row * 19) : x + row * 19,
             z,
-            family,
-            kind,
-            width:
-              family === 'tropical' ? (kind === 2 ? 44 : 22) : 36 + row * 10,
+            ...portCityProp(city, Math.floor(x / step), row),
           });
         }
       }
@@ -533,7 +557,18 @@ function createMarine(ctx, palette, assets, peopleMotion, pixelText, lights) {
     out.push(...P.portSigns(view));
     out.push(...HARBOUR.containersAt(view));
     if (view.leg.destination === 'ISHIGAKI')
-      for (const o of P.beachScenery) out.push({ ...o, z: o.z + shore - 143 });
+      for (const o of P.beachScenery)
+        out.push({
+          ...o,
+          ...(o.type === 'prop'
+            ? {
+                family: 'cityScenery',
+                kind:
+                  cityProfile('ISHIGAKI').index * 3 + (o.kind === 3 ? 1 : 0),
+              }
+            : {}),
+          z: o.z + shore - 143,
+        });
     if (view.leg.destination === 'NAHA') {
       const x0 = P.NAHA_OFFSET.x,
         z0 = shore - 143 + P.NAHA_OFFSET.z;
