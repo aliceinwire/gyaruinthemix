@@ -156,3 +156,60 @@ test('both seated drawings put the hips, supporting palm and extended shoe on th
     );
   }
 });
+
+test('the jacket trim, silver vest and different boots stay readable throughout the rollover', async () => {
+  const fuchsia = new Set([0xaa4488, 0xbb2266, 0xdd3388, 0xff55aa, 0xff88cc]),
+    ivory = new Set([0xbbbbaa, 0xeeeecc, 0xd8d2b6, 0xf1e8c9]),
+    silver = new Set([...ivory, 0x59616a, 0x78828a, 0xa1ada6, 0x958a91]),
+    gold = new Set([0xffcc88, 0xb4916c, 0xd8be91]),
+    darkPrint = new Set([0x221133, 0x332244, 0x614c48]);
+  for (const actor of [0, 1])
+    for (const frame of poses.keys()) {
+      const data = await framePixels(actor, frame),
+        pixels = [];
+      for (let i = 0; i < width * height; i++) {
+        if (data[4 * i + 3])
+          pixels.push({
+            i,
+            x: i % width,
+            y: Math.floor(i / width),
+            color: data.readUIntBE(4 * i, 3),
+          });
+      }
+      const bottom = pixels.at(-1).y,
+        upperBody = pixels.filter((p) => p.y < hipY - 6),
+        legSide = actor === 0 ? 1 : -1,
+        boots = pixels.filter((p) =>
+          frame < 2
+            ? p.y > bottom - 12
+            : legSide * (p.x - hipX) > 12 && p.y > hipY - 12,
+        );
+      if (actor === 0) {
+        assert.ok(
+          upperBody.filter((p) => fuchsia.has(p.color)).length >= 18,
+          'Arinee’s pink collar and cuffs',
+        );
+        assert.ok(
+          boots.filter((p) => ivory.has(p.color)).length >= 18,
+          'Arinee’s ivory boot shafts',
+        );
+      } else {
+        assert.ok(
+          upperBody.filter((p) => silver.has(p.color)).length >= 28,
+          'Chana’s silver vest and white tank',
+        );
+        const spots = new Set(
+          boots.filter((p) => darkPrint.has(p.color)).map((p) => p.i),
+        );
+        const printEdges = boots.filter(
+          (p) =>
+            gold.has(p.color) &&
+            [-1, 1, -width, width].some((d) => spots.has(p.i + d)),
+        );
+        assert.ok(
+          printEdges.length >= 6,
+          'Distinct dark markings against the gold boot shafts',
+        );
+      }
+    }
+});
