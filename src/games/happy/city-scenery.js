@@ -1,5 +1,12 @@
 import { createCanvas } from './canvas.js';
 import { CITY_PROFILES, cityProfile } from './city-profiles.js';
+import {
+  buildingVariant,
+  buildingKind,
+  buildingSize,
+  sceneryNoise,
+  skylineBuildings,
+} from './building-layout.js';
 
 export const VEGETATION_KINDS = [
   'cedar',
@@ -319,25 +326,30 @@ export function createCityBackdrops(buildings, palette) {
       g.closePath();
       g.fill();
     }
-    const count = city.density > 0.75 ? 13 : city.density > 0.5 ? 8 : 3;
-    for (let i = 0; i < count; i++) {
-      const sprite = buildings[city.index * 3 + (i % 3)],
-        height = 14 + ((i * 7 + city.index * 3) % 23),
+    g.globalAlpha = 0.55;
+    for (const { variant, x, height, baseline } of skylineBuildings(
+      city.name,
+    )) {
+      const sprite = buildings[buildingKind(city.name, variant)],
         width = (sprite.width * height) / sprite.height;
-      g.drawImage(sprite, (i * 480) / count, 110 - height, width, height);
+      g.drawImage(sprite, x, baseline - height, width, height);
     }
+    g.globalAlpha = 1;
     return canvas;
   });
 }
 
 export function portCityProp(name, ordinal, row) {
   const city = cityProfile(name),
-    building = row > 0 || Math.abs(ordinal) % 3 !== 1,
-    variant = Math.abs(ordinal + row) % 3;
+    seed = city.index * 10739 + ordinal * 1399 + row * 2371,
+    building = sceneryNoise(seed + 1) > 0.2,
+    variant = buildingVariant(name, ordinal, 0, row);
   return {
     family: building ? 'cityBuildings' : 'cityScenery',
-    kind: city.index * 3 + (building ? variant : 0),
-    width: building ? 45 + row * 7 + city.buildingSizes[variant] / 20 : 24,
+    kind: building ? buildingKind(name, variant) : city.index * 3,
+    width: building ? buildingSize(name, variant) / 6 : 24,
+    jitterX: (sceneryNoise(seed + 5) - 0.5) * 14,
+    jitterZ: (sceneryNoise(seed + 7) - 0.5) * 24,
     city: name,
   };
 }

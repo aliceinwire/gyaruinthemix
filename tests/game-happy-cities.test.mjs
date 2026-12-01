@@ -7,7 +7,14 @@ import {
   CITY_PROFILES,
   cityProfile,
 } from '../src/games/happy/city-profiles.js';
-import { CITY_SHEETS } from '../src/games/happy/city-art.js';
+import { CITY_SHEETS, CITY_ART_SHEETS } from '../src/games/happy/city-art.js';
+import {
+  CITY_BUILDING_VARIANTS,
+  buildingVariant,
+  buildingKind,
+  propDimensions,
+  skylineBuildings,
+} from '../src/games/happy/building-layout.js';
 import {
   streetMaterial,
   drawStreetRow,
@@ -46,19 +53,20 @@ test('all 34 cities own their buildings, district and road treatment', () => {
   assert.equal(PALETTE.length, 64);
 });
 
-test('the street atlases contain 102 different transparent building silhouettes', async () => {
-  const hashes = new Set();
+test('the street atlases contain 306 different transparent building silhouettes', async () => {
+  const hashes = new Set(),
+    silhouettes = new Set();
   let count = 0;
-  for (const sheet of CITY_SHEETS) {
+  for (const sheet of CITY_ART_SHEETS) {
     const bytes = await readFile(
       new URL(`../public${sheet.src}`, import.meta.url),
     );
     const image = sharp(bytes),
       metadata = await image.metadata(),
       width = metadata.width / sheet.cities.length,
-      height = metadata.height / 3;
+      height = metadata.height / sheet.rows;
     assert.ok(metadata.hasAlpha);
-    for (let row = 0; row < 3; row++)
+    for (let row = 0; row < sheet.rows; row++)
       for (let col = 0; col < sheet.cities.length; col++) {
         const data = await image
           .clone()
@@ -77,11 +85,100 @@ test('the street atlases contain 102 different transparent building silhouettes'
         );
         assert.ok(solid > 300, `${sheet.cities[col]} ${row}: visible building`);
         hashes.add(createHash('sha256').update(data).digest('hex'));
+        silhouettes.add(
+          createHash('sha256')
+            .update(
+              Uint8Array.from({ length: width * height }, (_, i) =>
+                data[i * 4 + 3] >= 128 ? 255 : 0,
+              ),
+            )
+            .digest('hex'),
+        );
         count++;
       }
   }
-  assert.equal(count, 102);
-  assert.equal(hashes.size, 102);
+  assert.equal(count, 34 * CITY_BUILDING_VARIANTS);
+  assert.equal(hashes.size, count);
+  assert.equal(
+    silhouettes.size,
+    count,
+    'Architecture varies in shape, not just colour',
+  );
+});
+
+test('each street shuffles its city architecture without adjacent duplicates or a three-house cycle', () => {
+  for (const name of Object.keys(CITY_PROFILES))
+    for (const side of [-1, 1])
+      for (const row of [0, 1, 2, 3]) {
+        const variants = Array.from({ length: 72 }, (_, i) =>
+          buildingVariant(name, i - 18, side, row),
+        );
+        assert.equal(
+          new Set(variants).size,
+          row ? 6 : name === 'NAKANO' ? 8 : 9,
+        );
+        for (let i = 1; i < variants.length; i++)
+          assert.notEqual(variants[i], variants[i - 1]);
+        assert.ok(
+          variants.slice(3).filter((v, i) => v === variants[i]).length < 24,
+        );
+        assert.deepEqual(
+          variants,
+          Array.from({ length: 72 }, (_, i) =>
+            buildingVariant(name, i - 18, side, row),
+          ),
+        );
+      }
+});
+
+test('the Sun Mall entrance occurs once and never fills the ordinary housing rows', () => {
+  const entrances = new Set();
+  for (let t = 0; t < 12; t += 0.5)
+    for (const prop of objects(R.distanceAt(t)))
+      if (
+        prop.family === 'cityBuildings' &&
+        prop.kind === buildingKind('NAKANO', 2)
+      ) {
+        assert.equal(prop.districtFeature, true);
+        entrances.add(prop.world);
+      }
+  assert.equal(entrances.size, 1);
+});
+
+test('horizon houses stay small, grounded and irregularly grouped', () => {
+  for (const city of Object.values(CITY_PROFILES)) {
+    const skyline = skylineBuildings(city.name),
+      max = city.density > 0.75 ? 17 : 9;
+    assert.ok(skyline.length > 0);
+    assert.ok(skyline.every((b) => b.baseline === 119 && b.height <= max));
+    assert.ok(
+      skyline.every(
+        (b) => (b.height * (city.density > 0.75 ? 48 : 57)) / 120 < 7,
+      ),
+    );
+    assert.ok(
+      new Set(skyline.slice(1).map((b, i) => b.x - skyline[i].x)).size > 1,
+    );
+    assert.ok(skyline.every((b) => city.name !== 'NAKANO' || b.variant !== 2));
+  }
+});
+
+test('ordinary and background buildings follow the same depth scale down to the horizon', () => {
+  const sprite = { width: 120, height: 144, referenceWidth: 160 },
+    object = { size: 180, heightScale: 1 },
+    near = propDimensions(sprite, object, 22 / 100),
+    middle = propDimensions(sprite, object, 22 / 400),
+    far = propDimensions(sprite, object, 22 / 1600);
+  assert.ok(Math.abs(near.h / middle.h - 4) < 0.1);
+  assert.ok(Math.abs(near.w / middle.w - 4) < 0.3);
+  assert.ok(
+    far.w < 3 && far.h < 3,
+    'Distant homes do not grow to a minimum three-pixel facade',
+  );
+  assert.deepEqual(
+    propDimensions(sprite, { ...object, category: 'background' }, 22 / 400),
+    middle,
+  );
 });
 
 test('all city vegetation has detailed transparent artwork for its species', async () => {
@@ -131,20 +228,26 @@ test('ordinary buildings and street props are selected from their own city only'
   for (const scene of R.SCENES) {
     const found = new Set(),
       city = cityProfile(scene.name);
-    for (const offset of [2, 5, scene.duration * 0.65])
+    for (let offset = 0; offset < scene.duration; offset += 2)
       for (const o of objects(R.distanceAt(scene.start + offset))) {
         if (o.type !== 'prop' || o.city !== scene.name) continue;
         assert.ok(
           ['cityBuildings', 'cityScenery'].includes(o.family),
           `${scene.name}: ${o.family}`,
         );
-        assert.ok(o.kind >= city.index * 3 && o.kind < city.index * 3 + 3);
-        if (o.family === 'cityBuildings') found.add(o.kind % 3);
+        const variants =
+          o.family === 'cityBuildings' ? CITY_BUILDING_VARIANTS : 3;
+        assert.ok(
+          o.kind >= city.index * variants &&
+            o.kind < (city.index + 1) * variants,
+        );
+        if (o.family === 'cityBuildings')
+          found.add(o.kind % CITY_BUILDING_VARIANTS);
       }
     assert.equal(
       found.size,
-      3,
-      `${scene.name}: all three building designs are used`,
+      CITY_BUILDING_VARIANTS,
+      `${scene.name}: every building design is used`,
     );
   }
 });
@@ -159,12 +262,17 @@ test('both ferry shores use the buildings and vegetation of their own city', () 
         const prop = portCityProp(name, ordinal, row);
         assert.equal(prop.city, name);
         assert.ok(
-          prop.kind >= city.index * 3 && prop.kind < city.index * 3 + 3,
+          prop.kind >=
+            city.index *
+              (prop.family === 'cityBuildings' ? CITY_BUILDING_VARIANTS : 3) &&
+            prop.kind <
+              (city.index + 1) *
+                (prop.family === 'cityBuildings' ? CITY_BUILDING_VARIANTS : 3),
         );
         assert.ok(prop.width > 20 && prop.width < 100);
         if (prop.family === 'cityBuildings') kinds.add(prop.kind);
       }
-    assert.equal(kinds.size, 3);
+    assert.equal(kinds.size, CITY_BUILDING_VARIANTS);
     for (const other of seen.values())
       assert.ok([...kinds].every((kind) => !other.has(kind)));
     seen.set(name, kinds);

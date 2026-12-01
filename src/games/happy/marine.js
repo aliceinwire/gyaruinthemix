@@ -510,17 +510,20 @@ function createMarine(ctx, palette, assets, peopleMotion, pixelText, lights) {
         base = destination ? shore : shift,
         city = destination ? view.leg.destination : view.leg.origin;
       for (let row = 0; row < 3; row++) {
-        const step = row ? 73 : 38;
+        const step = row ? 83 : 53;
         for (let x = Math.ceil(-5000 / step) * step; x <= 5000; x += step) {
           const carry = !destination && view.leg.origin === 'NAHA',
             z = carry
               ? base - 137 - row * 120
               : base + (destination ? 102 + row * 120 : -145 - row * 120);
+          const prop = portCityProp(city, Math.floor(x / step), row);
           out.push({
+            ...prop,
             type: 'prop',
-            x: carry ? P.NAHA_OFFSET.x - (x + row * 19) : x + row * 19,
-            z,
-            ...portCityProp(city, Math.floor(x / step), row),
+            x: carry
+              ? P.NAHA_OFFSET.x - (x + row * 19 + prop.jitterX)
+              : x + row * 19 + prop.jitterX,
+            z: z + prop.jitterZ,
           });
         }
       }

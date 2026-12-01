@@ -8,7 +8,7 @@ import {
   LANDMARK_ART,
 } from '../src/games/happy/landmark-art.js';
 import { LANDMARKS, landmarkArtCell } from '../src/games/happy/landmarks.js';
-import { CITY_SHEETS } from '../src/games/happy/city-art.js';
+import { CITY_ART_SHEETS } from '../src/games/happy/city-art.js';
 import { createTranslator } from '../public/game/radio/src/i18n.js';
 
 test('every city landmark owns a distinct transparent sprite with no generic fallback', async () => {
@@ -72,7 +72,7 @@ test('the artwork loader waits for every city atlas, caches success and retries 
       this.path = value;
       requested.push(value);
       queueMicrotask(() =>
-        fail && value.endsWith('landmarks-okinawa.png')
+        fail && value.endsWith('streets-southern-islands-neighborhoods.png')
           ? this.onerror()
           : this.onload(),
       );
@@ -97,11 +97,11 @@ test('the artwork loader waits for every city atlas, caches success and retries 
     assert.equal(await assets(), loaded);
     assert.equal(
       requested.length,
-      2 * (2 + LANDMARK_SHEETS.length + CITY_SHEETS.length),
+      2 * (2 + LANDMARK_SHEETS.length + CITY_ART_SHEETS.length),
     );
     assert.deepEqual(
       loaded.citySheets.map((sheet) => sheet.path),
-      CITY_SHEETS.map((sheet) => sheet.src),
+      CITY_ART_SHEETS.map((sheet) => sheet.src),
     );
     assert.equal(loaded.vegetationSheet.path, '/game/art/vegetation.png');
   } finally {

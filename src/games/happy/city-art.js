@@ -1,5 +1,6 @@
 import { createCanvas } from './canvas.js';
 import { cityProfile } from './city-profiles.js';
+import { CITY_BUILDING_VARIANTS } from './building-layout.js';
 
 export const CITY_SHEETS = [
   {
@@ -42,17 +43,27 @@ export const CITY_SHEETS = [
   },
 ];
 
+export const CITY_ART_SHEETS = CITY_SHEETS.flatMap((sheet) => [
+  { ...sheet, rows: 3, offset: 0 },
+  {
+    ...sheet,
+    src: sheet.src.replace('.png', '-neighborhoods.png'),
+    rows: 6,
+    offset: 3,
+  },
+]);
+
 export function createCityBuildings(sheets) {
-  const sprites = new Array(102);
-  for (let sheetIndex = 0; sheetIndex < CITY_SHEETS.length; sheetIndex++) {
-    const layout = CITY_SHEETS[sheetIndex],
+  const sprites = new Array(34 * CITY_BUILDING_VARIANTS);
+  for (let sheetIndex = 0; sheetIndex < CITY_ART_SHEETS.length; sheetIndex++) {
+    const layout = CITY_ART_SHEETS[sheetIndex],
       image = sheets[sheetIndex];
     if (!image?.width || !image?.height)
       throw new Error(`Artwork unavailable: ${layout.src}`);
     const width = image.width / layout.cities.length,
-      height = image.height / 3;
+      height = image.height / layout.rows;
     layout.cities.forEach((city, column) => {
-      for (let variant = 0; variant < 3; variant++) {
+      for (let variant = 0; variant < layout.rows; variant++) {
         const canvas = createCanvas(160, 192),
           g = canvas.getContext('2d');
         g.imageSmoothingEnabled = false;
@@ -97,7 +108,11 @@ export function createCityBuildings(sheets) {
             right - left + 1,
             bottom - top + 1,
           );
-        sprites[cityProfile(city).index * 3 + variant] = cropped;
+        sprites[
+          cityProfile(city).index * CITY_BUILDING_VARIANTS +
+            layout.offset +
+            variant
+        ] = cropped;
       }
     });
   }

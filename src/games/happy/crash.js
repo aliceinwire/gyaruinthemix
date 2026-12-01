@@ -16,7 +16,12 @@ export function crashPose(crash, gentle = false) {
     flight = age >= 1.17 ? 1 : clamp((age - 0.12) / 1.05),
     ejection = smooth(0, 1, flight),
     seat = smooth(0.68, 0.96, flight),
-    landing = smooth(0.76, 1, flight);
+    landing = smooth(0.76, 1, flight),
+    spread = smooth(0, 0.45, flight),
+    compression =
+      !gentle && age >= 1.17 && age < 1.41
+        ? Math.sin(((age - 1.17) / 0.24) * Math.PI) * 0.08
+        : 0;
   return {
     reforming,
     alpha,
@@ -29,9 +34,8 @@ export function crashPose(crash, gentle = false) {
     drift: direction * smooth(0, 1.3, age) * 9,
     dust: (1 - smooth(0.7, 1.8, age)) * smooth(0, 0.2, age),
     people: [0, 1].map((index) => ({
-      x:
-        (index ? 10 : -10) * (1 - ejection) +
-        (-direction * 56 + (index ? 20 : -20)) * ejection,
+      // The driver leaves the right seat; both silhouettes have room to land.
+      x: (index ? -1 : 1) * (10 + 16 * spread) - direction * 64 * ejection,
       y:
         flight >= 1
           ? 0
@@ -45,6 +49,9 @@ export function crashPose(crash, gentle = false) {
       seat,
       landing,
       landed: flight >= 1,
+      frame: flight < 0.23 ? 0 : flight < 0.56 ? 1 : flight < 0.88 ? 2 : 3,
+      scaleX: 1 + compression * 0.4,
+      scaleY: 1 - compression,
     })),
   };
 }
