@@ -3,199 +3,193 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 export async function checkCrashArtwork(page, { output }) {
-  const result = await page.evaluate(async () => {
-    const [
-      { makeRenderer, PALETTE },
-      { assets },
-      {
-        createCrashCharacters,
-        CRASH_CHARACTER_POSES,
-        CRASH_HEAD_FRAMES,
-        CRASH_HEAD_ROWS,
-        CRASH_CHARACTER_SIZE,
-      },
-      { createRun },
-    ] = await Promise.all([
-      import('/__scenery/renderer.js'),
-      import('/__scenery/assets.js'),
-      import('/__scenery/crash-characters.js'),
-      import('/__scenery/simulation.js'),
-    ]);
+  const samples = await page.evaluate(async () => {
+    const [{ makeRenderer }, { assets }, { CRASH_ART }, { createRun }] =
+      await Promise.all([
+        import('/__scenery/renderer.js'),
+        import('/__scenery/assets.js'),
+        import('/__scenery/crash-characters.js'),
+        import('/__scenery/simulation.js'),
+      ]);
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 320;
     const renderer = await makeRenderer(canvas),
       g = canvas.getContext('2d'),
-      crew = (await assets()).occupants,
-      actors = createCrashCharacters(PALETTE, crew),
-      known = new Map(),
-      measured = new WeakMap();
-    const measure = (sprite) => {
-      if (measured.has(sprite)) return measured.get(sprite);
-      const data = sprite
-        .getContext('2d')
-        .getImageData(0, 0, sprite.width, sprite.height).data;
-      let hash = 2166136261,
-        opaque = 0,
-        left = sprite.width,
-        right = 0,
-        top = sprite.height,
-        bottom = 0;
-      const colors = new Set();
-      for (const byte of data) hash = Math.imul(hash ^ byte, 16777619) >>> 0;
-      for (let i = 0; i < data.length; i += 4) {
-        if (data[i + 3] <= 128) continue;
-        const x = (i / 4) % sprite.width,
-          y = Math.floor(i / 4 / sprite.width);
-        opaque++;
-        left = Math.min(left, x);
-        right = Math.max(right, x);
-        top = Math.min(top, y);
-        bottom = Math.max(bottom, y);
-        colors.add(`${data[i]},${data[i + 1]},${data[i + 2]}`);
-      }
-      const result = {
-        hash,
-        opaque,
-        colors: colors.size,
-        left,
-        right,
-        top,
-        bottom,
-      };
-      measured.set(sprite, result);
-      return result;
-    };
-    for (const [index, actor] of actors.entries())
-      for (const [frame, pose] of CRASH_CHARACTER_POSES.entries()) {
-        const head = crew[index * 3 + CRASH_HEAD_FRAMES[frame]],
-          x = actor[pose].anchorX + Math.round(-head.anchorX),
-          expected = head.image
-            .getContext('2d')
-            .getImageData(0, 0, 24, CRASH_HEAD_ROWS).data,
-          actual = actor[pose]
-            .getContext('2d')
-            .getImageData(x, 0, 24, CRASH_HEAD_ROWS).data;
-        let changedHeadPixels = 0;
-        for (let i = 0; i < expected.length; i += 4) {
-          if (expected[i + 3] === 0 && actual[i + 3] !== 0) changedHeadPixels++;
-          if (
-            expected[i + 3] === 255 &&
-            [0, 1, 2, 3].some((n) => expected[i + n] !== actual[i + n])
-          )
-            changedHeadPixels++;
-        }
-        known.set(measure(actor[pose]).hash, {
-          actor: index,
-          pose,
-          changedHeadPixels,
-          ...measure(actor[pose]),
-        });
-      }
-    let calls = [];
-    const original = g.drawImage;
+      art = await assets(),
+      { width, height, hipX, hipY, poses } = CRASH_ART,
+      source = document.createElement('canvas');
+    source.width = art.crashSheet.width;
+    source.height = art.crashSheet.height;
+    const sg = source.getContext('2d', { willReadFrequently: true });
+    sg.drawImage(art.crashSheet, 0, 0);
+    const bounds = [0, 1].map((actor) =>
+      poses.map((_, frame) => {
+        const { data } = sg.getImageData(
+          frame * width,
+          actor * height,
+          width,
+          height,
+        );
+        let left = width,
+          right = 0,
+          top = height,
+          bottom = 0;
+        for (let y = 0; y < height; y++)
+          for (let x = 0; x < width; x++) {
+            if (!data[(y * width + x) * 4 + 3]) continue;
+            left = Math.min(left, x);
+            right = Math.max(right, x);
+            top = Math.min(top, y);
+            bottom = Math.max(bottom, y);
+          }
+        return { left, right, top, bottom };
+      }),
+    );
+    const original = g.drawImage,
+      samples = [];
+    let crew = [],
+      cars = [];
     g.drawImage = function (image, ...args) {
-      if (
-        image?.width === CRASH_CHARACTER_SIZE &&
-        Number.isFinite(image.anchorY)
-      ) {
-        const m = measure(image),
-          transform = g.getTransform(),
+      const transform = g.getTransform();
+      if (image === art.crashSheet) {
+        const [sx, sy, sw, sh, dx, dy, dw, dh] = args,
+          frame = sx / width,
+          actor = sy / height,
+          box = bounds[actor][frame],
           point = (x, y) =>
-            transform.transformPoint({ x: args[0] + x, y: args[1] + y }),
-          foot = point(image.anchorX, image.anchorY),
+            transform.transformPoint({
+              x: dx + (x * dw) / sw,
+              y: dy + (y * dh) / sh,
+            }),
           corners = [
-            [m.left, m.top],
-            [m.right, m.top],
-            [m.left, m.bottom],
-            [m.right, m.bottom],
-          ].map(([x, y]) => point(x, y));
-        calls.push({
-          ...known.get(m.hash),
-          footX: foot.x,
-          footY: foot.y,
+            point(box.left, box.top),
+            point(box.left, box.bottom),
+            point(box.right, box.top),
+            point(box.right, box.bottom),
+          ];
+        crew.push({
+          actor,
+          pose: poses[frame],
+          hipY: point(hipX, hipY).y,
           left: Math.min(...corners.map((p) => p.x)),
           right: Math.max(...corners.map((p) => p.x)),
           top: Math.min(...corners.map((p) => p.y)),
           bottom: Math.max(...corners.map((p) => p.y)),
         });
+      } else if (
+        image === art.occupants[0].image ||
+        image === art.occupants[3].image
+      ) {
+        crew.push({
+          actor: image === art.occupants[0].image ? 0 : 1,
+          pose: 'cockpit',
+        });
+      } else if (image === art.cars[0]) {
+        const cut = args[1],
+          left = args[4],
+          right = left + args[6],
+          top = args[5],
+          bottom = top + args[7];
+        const xs = [
+          [left, top],
+          [right, top],
+          [left, bottom],
+          [right, bottom],
+        ].map(([x, y]) => transform.transformPoint({ x, y }).x);
+        cars.push({
+          cut,
+          peopleDrawn: crew.length,
+          left: Math.min(...xs),
+          right: Math.max(...xs),
+        });
       }
       return original.call(this, image, ...args);
     };
-    const samples = [],
-      frames = [];
-    for (const direction of [-1, 1])
-      for (const gentle of [false, true])
-        for (const age of [0.12, 0.32, 0.58, 0.84, 1.08, 1.2, 1.4, 1.7]) {
-          const run = Object.assign(createRun(), {
-            status: 'paused',
-            progress: 5,
-            elapsed: 5,
-            lane: direction * 1.91,
-            cameraLane: direction * 1.91,
-            speed: 0,
-            reducedMotion: gentle,
-            crash: {
-              age,
+    try {
+      for (const direction of [-1, 1])
+        for (const gentle of [false, true])
+          for (const age of [0.12, 0.32, 0.58, 0.84, 1.08, 1.2, 1.4, 1.7]) {
+            const run = Object.assign(createRun(), {
+              status: 'paused',
+              progress: 5,
+              elapsed: 5,
+              lane: direction * 1.91,
+              cameraLane: direction * 1.91,
+              speed: 0,
+              reducedMotion: gentle,
+              crash: {
+                age,
+                direction,
+                cause: 'offroad',
+                fatal: false,
+                returned: false,
+              },
+            });
+            crew = [];
+            cars = [];
+            renderer.draw(run);
+            samples.push({
               direction,
-              cause: 'offroad',
-              fatal: false,
-              returned: false,
-            },
-          });
-          calls = [];
-          renderer.draw(run);
-          samples.push({ direction, gentle, age, people: calls });
-          frames.push({
-            name: `crash-${direction}-${gentle}-${age}.png`,
-            png: canvas.toDataURL(),
-          });
-        }
-    g.drawImage = original;
-    return { sprites: [...known.values()], samples, frames };
+              gentle,
+              age,
+              crew,
+              cars,
+              png: canvas.toDataURL(),
+            });
+          }
+    } finally {
+      g.drawImage = original;
+    }
+    return samples;
   });
-  assert.equal(result.sprites.length, 8);
-  for (const sprite of result.sprites) {
-    assert.ok(sprite.opaque > 450 && sprite.colors >= 12);
-    assert.ok(sprite.bottom - sprite.top > 35);
-    assert.equal(
-      sprite.changedHeadPixels,
-      0,
-      'Crash hair, faces and tops retain the cockpit pixels',
-    );
-  }
-  for (const sample of result.samples) {
-    assert.equal(
-      sample.people.length,
-      2,
-      'One complete drawing per person, without double exposure',
-    );
+
+  const expected = new Map([
+    [0.12, 'cockpit'],
+    [0.32, 'launch'],
+    [0.58, 'tuck'],
+    [0.84, 'brace'],
+    [1.08, 'seated'],
+  ]);
+  for (const { age, direction, crew, cars } of samples) {
     assert.deepEqual(
-      sample.people.map((p) => p.actor),
+      crew.map((p) => p.actor),
       [0, 1],
+      'Exactly one drawing per passenger',
     );
-    if (sample.age < 1.17) continue;
-    assert.ok(sample.people.every((p) => p.pose === 'seated'));
-    assert.ok(
-      Math.abs(sample.people[0].footY - sample.people[1].footY) < 0.01,
-      'Both seated characters stay planted at the same road height',
-    );
-    for (const p of sample.people)
+    assert.ok(crew.every((p) => p.pose === (expected.get(age) ?? 'seated')));
+    if (age === 0.12) {
       assert.ok(
-        p.left >= 0 && p.right <= 320 && p.top >= 32 && p.bottom < 282,
-        `${sample.direction}/${sample.gentle}/${sample.age}: complete visible seated silhouette`,
+        cars.at(-1).cut > 0 && cars.at(-1).peopleDrawn === 2,
+        'Original occupants emerge behind the actual near door',
       );
+    }
+    if (age < 1.17) continue;
+    for (const p of crew) {
+      assert.equal(
+        p.hipY,
+        268,
+        'The seated pelvis stays on the asphalt, including during compression',
+      );
+      assert.ok(Math.abs(p.bottom - p.hipY) <= 1);
+      assert.ok(p.left >= 0 && p.right < 320 && p.top >= 32 && p.bottom < 282);
+    }
     assert.ok(
-      sample.people[0].left > sample.people[1].right,
-      'Neither seated character covers the other',
+      crew[0].left > crew[1].right,
+      'The seated silhouettes do not overlap',
+    );
+    const car = cars[0];
+    assert.ok(
+      direction > 0 ? crew[0].right < car.left : crew[1].left > car.right,
+      'Both characters and even their extended feet are clear of the car',
     );
   }
   await mkdir(output, { recursive: true });
-  for (const frame of result.frames)
+  for (const { age, gentle, direction, png } of samples)
     await writeFile(
-      resolve(output, frame.name),
-      Buffer.from(frame.png.split(',')[1], 'base64'),
+      resolve(output, `crash-${direction}-${gentle}-${age}.png`),
+      Buffer.from(png.split(',')[1], 'base64'),
     );
   console.log(
-    'PASS original cockpit crew artwork, full-body crash poses and grounded seated landings on both road edges',
+    'PASS cockpit release, individual full-body frames and grounded landings on both road edges',
   );
 }

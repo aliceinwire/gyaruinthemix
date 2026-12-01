@@ -9,6 +9,7 @@ import {
 } from '../src/games/happy/landmark-art.js';
 import { LANDMARKS, landmarkArtCell } from '../src/games/happy/landmarks.js';
 import { CITY_ART_SHEETS } from '../src/games/happy/city-art.js';
+import { CRASH_ART } from '../src/games/happy/crash-characters.js';
 import { createTranslator } from '../public/game/radio/src/i18n.js';
 
 test('every city landmark owns a distinct transparent sprite with no generic fallback', async () => {
@@ -97,12 +98,13 @@ test('the artwork loader waits for every city atlas, caches success and retries 
     assert.equal(await assets(), loaded);
     assert.equal(
       requested.length,
-      2 * (2 + LANDMARK_SHEETS.length + CITY_ART_SHEETS.length),
+      2 * (3 + LANDMARK_SHEETS.length + CITY_ART_SHEETS.length),
     );
     assert.deepEqual(
       loaded.citySheets.map((sheet) => sheet.path),
       CITY_ART_SHEETS.map((sheet) => sheet.src),
     );
+    assert.equal(loaded.crashSheet.path, CRASH_ART.src);
     assert.equal(loaded.vegetationSheet.path, '/game/art/vegetation.png');
   } finally {
     if (previousImage === undefined) delete globalThis.Image;

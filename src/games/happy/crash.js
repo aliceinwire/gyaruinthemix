@@ -7,7 +7,7 @@ export const CRASH_SECONDS = 2.85;
 /** All animation uses accident time, so pausing or stopping the road is safe. */
 export function crashPose(crash, gentle = false) {
   const age = Math.max(0, crash.age),
-    rolling = clamp(age / 1.25),
+    rolling = clamp((age - 0.12) / 1.13),
     reforming = !crash.fatal && age >= RETURN_AT,
     alpha = reforming
       ? smooth(RETURN_AT, CRASH_SECONDS, age)
@@ -35,7 +35,7 @@ export function crashPose(crash, gentle = false) {
     dust: (1 - smooth(0.7, 1.8, age)) * smooth(0, 0.2, age),
     people: [0, 1].map((index) => ({
       // The driver leaves the right seat; both silhouettes have room to land.
-      x: (index ? -1 : 1) * (10 + 16 * spread) - direction * 64 * ejection,
+      x: (index ? -1 : 1) * (10 + 11 * spread) - direction * 76 * ejection,
       y:
         flight >= 1
           ? 0
