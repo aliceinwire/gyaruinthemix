@@ -1,4 +1,7 @@
 import { createLandmarkSprites } from './landmarks.js';
+import { createCityBuildings } from './city-art.js';
+import { createCityScenery, createCityBackdrops } from './city-scenery.js';
+import { streetMaterial, drawStreetRow } from './city-roads.js';
 import {
   tunnelAt,
   tunnelAtWorld,
@@ -68,6 +71,38 @@ const PALETTE = [
   '#ffeeaa',
   '#447755',
   '#669966',
+  '#1e2330',
+  '#2c3140',
+  '#3d4250',
+  '#59616a',
+  '#78828a',
+  '#a1ada6',
+  '#d8d2b6',
+  '#f1e8c9',
+  '#223f38',
+  '#315747',
+  '#48765a',
+  '#608b61',
+  '#82a465',
+  '#b4b37a',
+  '#5c6950',
+  '#a4a17b',
+  '#21485c',
+  '#2c6579',
+  '#398599',
+  '#55a5ad',
+  '#8fc8bd',
+  '#273f58',
+  '#4a667a',
+  '#72909f',
+  '#958a91',
+  '#b7a0a3',
+  '#614c48',
+  '#876a58',
+  '#b4916c',
+  '#d8be91',
+  '#8f6a8b',
+  '#b88ba8',
 ];
 const RGB = PALETTE.map((s) => [
   parseInt(s.slice(1, 3), 16),
@@ -81,7 +116,7 @@ for (let k = 0; k < 4096; k++) {
     b = (k & 15) * 17;
   let best = 0,
     d = Infinity;
-  for (let j = 0; j < 32; j++) {
+  for (let j = 0; j < RGB.length; j++) {
     const p = RGB[j],
       v = (r - p[0]) ** 2 + (g - p[1]) ** 2 + (b - p[2]) ** 2;
     if (v < d) {
@@ -307,39 +342,6 @@ function colorBlend(a, b, v) {
     cb = RGB[b];
   return `rgb(${Math.round(blend(ca[0], cb[0], v))},${Math.round(blend(ca[1], cb[1], v))},${Math.round(blend(ca[2], cb[2], v))})`;
 }
-const THEMES = {
-  local: [23, 4, 6, 2, 1, 8, 28, 9],
-  city: [3, 6, 4, 11, 12, 7, 10, 8],
-  country: [30, 31, 5, 2, 1, 8, 9, 9],
-  mountain: [30, 31, 4, 1, 2, 7, 9, 9],
-  traditional: [4, 23, 6, 2, 1, 8, 28, 9],
-  coast: [30, 31, 6, 2, 11, 8, 9, 9],
-  tropical: [31, 30, 8, 2, 11, 9, 10, 9],
-};
-const materialCache = new Map();
-function material(profile) {
-  const step = Math.round(profile.mix * 32),
-    key = profile.from.type + '-' + profile.to.type + '-' + step;
-  if (!materialCache.has(key)) {
-    const a = THEMES[profile.from.type],
-      b = THEMES[profile.to.type],
-      names = [
-        'land',
-        'tile',
-        'paving',
-        'asphalt',
-        'asphaltAlt',
-        'curb',
-        'edge',
-        'stripe',
-      ],
-      r = {};
-    for (let i = 0; i < names.length; i++)
-      r[names[i]] = colorBlend(a[i], b[i], step / 32);
-    materialCache.set(key, r);
-  }
-  return materialCache.get(key);
-}
 async function makeRenderer(canvas) {
   const PLAYER = Array.from({ length: SECONDS * FPS + 1 }, () => ({
     lane: 0,
@@ -359,6 +361,9 @@ async function makeRenderer(canvas) {
     ctx = canvas.getContext('2d', { willReadFrequently: true });
   ctx.imageSmoothingEnabled = false;
   a.cityLandmarks = createLandmarkSprites(a.landmarkSheets);
+  a.cityBuildings = createCityBuildings(a.citySheets);
+  a.cityScenery = createCityScenery(PALETTE, a.vegetationSheet);
+  a.cityBackdrops = createCityBackdrops(a.cityBuildings, PALETTE);
   a.crashCharacters = createCrashCharacters(PALETTE);
   const lights = dep8.createVehicleLights(ctx, PALETTE, a.cars);
   const marine = dep9.createMarine(ctx, PALETTE, a, peopleMotion, text, lights);
@@ -479,6 +484,7 @@ async function makeRenderer(canvas) {
     ctx.globalAlpha = 1;
   }
   const fogCache = new Map();
+  let fogPixels = 0;
   function fogged(sprite, level, city) {
     if (level === 0) return sprite;
     let map = fogCache.get(sprite);
@@ -497,6 +503,14 @@ async function makeRenderer(canvas) {
       g.fillStyle = PALETTE[city ? 12 : 5];
       g.fillRect(0, 0, sprite.width, sprite.height);
       map.set(key, c);
+      fogPixels += c.width * c.height;
+    }
+    fogCache.delete(sprite);
+    fogCache.set(sprite, map);
+    while (fogPixels > 6000000 && fogCache.size > 1) {
+      const [oldSprite, levels] = fogCache.entries().next().value;
+      fogPixels -= oldSprite.width * oldSprite.height * levels.size;
+      fogCache.delete(oldSprite);
     }
     return map.get(key);
   }
@@ -507,14 +521,9 @@ async function makeRenderer(canvas) {
     ctx.clip();
     const paint = (scene, alpha) => {
       if (alpha < 0.01) return;
-      const index =
-          scene.landscape === 'mountains'
-            ? 0
-            : scene.landscape === 'hills'
-              ? 1
-              : 2,
-        sprite = a.terrain[index],
-        height = index === 0 ? 48 : index === 1 ? 27 : 25;
+      const sprite = a.cityBackdrops[scene.index],
+        height =
+          scene.type === 'mountain' ? 72 : scene.type === 'city' ? 48 : 57;
       ctx.globalAlpha = alpha * 0.75;
       ctx.drawImage(
         fogged(sprite, 3, m.city > 0.5 ? 1 : 0),
@@ -594,7 +603,7 @@ async function makeRenderer(canvas) {
       if (!r) continue;
       const p = r.scale,
         world = r.world,
-        mat = material(r.profile),
+        mat = streetMaterial(r.profile),
         bridge = R.bridgeAt(world),
         shore = r.profile.shore,
         fork = NAV.forkAt(world, forks),
@@ -604,13 +613,13 @@ async function makeRenderer(canvas) {
           fork ? NAV.branchOffset(fork, world, p, m.routeChoices) : 0,
         );
       const curb = Math.max(1, Math.round(3 * p)),
-        walk = Math.max(1, Math.round(23 * p));
+        walk = Math.max(1, Math.round(mat.walk * p));
       ctx.fillStyle = mat.land;
       ctx.fillRect(0, y, 320, 1);
       const tropical =
           (r.profile.from.type === 'tropical' ? 1 - r.profile.mix : 0) +
           (r.profile.to.type === 'tropical' ? r.profile.mix : 0),
-        seaColour = colorBlend(13, 10, tropical);
+        seaColour = mat.water;
       if (bridge && bridge.kind !== 'flyover') {
         ctx.fillStyle = seaColour;
         ctx.fillRect(0, y, 320, 1);
@@ -619,9 +628,9 @@ async function makeRenderer(canvas) {
         ctx.fillRect(0, y, Math.max(0, cross.union[0].left - curb - walk), 1);
       }
       if ((bridge && bridge.kind !== 'flyover') || shore > 0.5) {
-        if ((y + Math.floor(m.t * 4)) % 7 < 2) {
+        if ((y + Math.floor(m.t * 2)) % 7 < 2) {
           ctx.fillStyle = PALETTE[tropical > 0.5 ? 9 : 15];
-          ctx.globalAlpha = 0.45;
+          ctx.globalAlpha = 0.24;
           const ranges = [[0, Math.max(0, cross.union[0].left - walk - curb)]];
           if (bridge)
             ranges.push([cross.union.at(-1).right + walk + curb, 320]);
@@ -633,15 +642,6 @@ async function makeRenderer(canvas) {
             )
               ctx.fillRect(xx, y, Math.min(b - xx, 3 + Math.round(p * 8)), 1);
           ctx.globalAlpha = 1;
-        }
-      } else if (
-        r.profile.from.type === 'city' ||
-        r.profile.from.type === 'traditional' ||
-        r.profile.from.type === 'local'
-      ) {
-        if (world % 48 < 1.6) {
-          ctx.fillStyle = mat.tile;
-          ctx.fillRect(0, y, 320, 1);
         }
       } else if (y % 2 === 0 && p > 0.012) {
         ctx.fillStyle = mat.tile;
@@ -671,9 +671,7 @@ async function makeRenderer(canvas) {
       ctx.fillStyle =
         shelter && shelter.kind === 'closed'
           ? PALETTE[Math.floor(world / 96) % 2 ? 1 : 11]
-          : Math.floor(world / 96) % 2
-            ? mat.asphalt
-            : mat.asphaltAlt;
+          : mat.asphalt;
       for (const u of cross.union)
         ctx.fillRect(
           Math.round(u.left),
@@ -681,6 +679,7 @@ async function makeRenderer(canvas) {
           Math.max(1, Math.round(u.right) - Math.round(u.left)),
           1,
         );
+      drawStreetRow(ctx, r, cross, mat, PALETTE, bridge);
       const line = Math.max(1, Math.round(1.5 * p));
       for (const road of cross.roads) {
         ctx.fillStyle = mat.edge;
@@ -690,7 +689,7 @@ async function makeRenderer(canvas) {
             ctx.fillRect(Math.round(edge), y, line, 1);
         }
         const neutral = cross.overlap || (fork && world - fork.world < 24);
-        if (!neutral && world % 48 < 23) {
+        if (!neutral && world % (mat.dash + mat.gap) < mat.dash) {
           ctx.fillStyle = mat.stripe;
           for (const mark of [-1 / 3, 1 / 3])
             ctx.fillRect(
@@ -766,10 +765,11 @@ async function makeRenderer(canvas) {
   function prop(o, m) {
     const p = project(o.z, m, true),
       sprite = a[o.family][o.kind],
-      w = Math.max(2, Math.round(sprite.width * p.scale)),
+      unit = o.size ? o.size / (sprite.referenceWidth || sprite.width) : 1,
+      w = Math.max(2, Math.round(sprite.width * unit * p.scale)),
       h = Math.max(
         3,
-        Math.round(sprite.height * p.scale * (o.heightScale || 1)),
+        Math.round(sprite.height * unit * p.scale * (o.heightScale || 1)),
       );
     const x =
         Math.round(
@@ -803,6 +803,20 @@ async function makeRenderer(canvas) {
           : 1100;
     ctx.globalAlpha =
       (1 - smooth(far * 0.78, far, o.z)) * (1 - smooth(627, 630, m.t));
+    if (o.z < 700) {
+      ctx.fillStyle = 'rgba(17,16,26,.22)';
+      ctx.beginPath();
+      ctx.ellipse(
+        x + w / 2,
+        y - 1,
+        w * 0.43,
+        Math.max(1, 3 * p.scale),
+        0,
+        0,
+        TAU,
+      );
+      ctx.fill();
+    }
     ctx.drawImage(fogged(sprite, haze, m.city > 0.5 ? 1 : 0), x, y - h, w, h);
     ctx.globalAlpha = 1;
   }
@@ -823,8 +837,12 @@ async function makeRenderer(canvas) {
     }
     if (o.family === 'roadside' && o.category === 'building' && o.z > 390)
       return null;
-    const w = Math.max(2, Math.round(s.width * p.scale)),
-      h = Math.max(3, Math.round(s.height * p.scale * (o.heightScale || 1))),
+    const unit = o.size ? o.size / (s.referenceWidth || s.width) : 1,
+      w = Math.max(2, Math.round(s.width * unit * p.scale)),
+      h = Math.max(
+        3,
+        Math.round(s.height * unit * p.scale * (o.heightScale || 1)),
+      ),
       x =
         Math.round(
           p.center +

@@ -1,4 +1,5 @@
 import { SCENES, END, sceneAt } from './itinerary.js';
+import { cityProfile } from './city-profiles.js';
 import * as dep0 from './navigation.js';
 import * as dep1 from './boat.js';
 import dep2 from './timing.json' with { type: 'json' };
@@ -135,12 +136,8 @@ function lateralAt(travel, z, choices) {
   const centre = (x) => {
     const scene = atTime(x / RATE),
       u = clamp((x / RATE - scene.start) / scene.duration);
-    const local =
-      scene.name === 'HAMAMATSU'
-        ? 4500 * Math.sin(u * Math.PI * 2)
-        : scene.name === 'HAKONE'
-          ? 1800 * Math.sin(u * Math.PI * 2)
-          : 0;
+    const street = cityProfile(scene.name),
+      local = street.bend * Math.sin(u * Math.PI * street.waves);
     return (
       22000 * Math.sin(x / 2200) +
       5300 * Math.sin(x / 850 + 0.4) +
