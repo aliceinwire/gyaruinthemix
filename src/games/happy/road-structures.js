@@ -2,11 +2,12 @@ import * as R from './route.js';
 
 export function structureSpan(o, m) {
   const length =
-    o.type === 'retaining'
+    o.length ??
+    (o.type === 'retaining'
       ? 25
       : o.kind === 'guard' || o.type === 'forkRail'
         ? 39
-        : 31;
+        : 31);
   return {
     near: Math.max(8, o.z - length / 2, (o.start ?? -Infinity) - m.travel),
     far: Math.min(o.z + length / 2, (o.stop ?? Infinity) - m.travel),
@@ -14,6 +15,9 @@ export function structureSpan(o, m) {
 }
 
 export const KANMON_TOWERS = [1 / 6, 5 / 6];
+export function ayumiArchHeight(u) {
+  return 26 + 240 * Math.sin(Math.PI * R.clamp(u));
+}
 export function suspensionCableHeight(u) {
   const [a, b] = KANMON_TOWERS;
   if (u < a) return 110 + 750 * (u / a) ** 0.7;
@@ -46,6 +50,55 @@ export function createRoadStructures(ctx, palette) {
     ctx.lineTo(...b);
     ctx.stroke();
   };
+  function ayumi(o, m) {
+    const { near, far } = structureSpan(o, m);
+    if (far <= near) return;
+    const a = R.point(near, m),
+      b = R.point(far, m),
+      height = (world) =>
+        ayumiArchHeight((world - o.start) / (o.stop - o.start));
+    for (const side of [-1, 1]) {
+      const x = (p) => p.center + side * (p.half + 18 * p.scale),
+        beam = (h0, h1, thickness, color) =>
+          poly(
+            [
+              [x(a), a.y - h0 * a.scale],
+              [x(b), b.y - h1 * b.scale],
+              [x(b), b.y - h1 * b.scale + Math.max(1, thickness * b.scale)],
+              [x(a), a.y - h0 * a.scale + Math.max(1, thickness * a.scale)],
+            ],
+            color,
+          ),
+        ah = height(a.world),
+        bh = height(b.world);
+      beam(ah, bh, 10, 23);
+      beam(ah, bh, 6, 24);
+      beam(ah, bh, 2, 25);
+      beam(25, 25, 7, 24);
+      beam(25, 25, 2, 25);
+      beam(-3, -3, 14, 23);
+      beam(-3, -3, 3, 24);
+      const spacing = (o.stop - o.start) / 12;
+      for (
+        let k = Math.max(1, Math.ceil((a.world - o.start) / spacing));
+        k < 12;
+        k++
+      ) {
+        const world = o.start + k * spacing;
+        if (world >= b.world) break;
+        const p = R.point(world - m.travel, m),
+          top = p.y - (height(world) - 9) * p.scale;
+        line([x(p), top], [x(p), p.y - 25 * p.scale], 7, 2 * p.scale);
+        rect(
+          x(p) - 2 * p.scale,
+          p.y - 28 * p.scale,
+          4 * p.scale,
+          5 * p.scale,
+          28,
+        );
+      }
+    }
+  }
   function tower(o, m) {
     const p = R.point(o.z, m),
       s = p.scale,
@@ -139,5 +192,5 @@ export function createRoadStructures(ctx, palette) {
       2 * Math.min(a.scale, b.scale),
     );
   }
-  return { tower, pier, retaining };
+  return { tower, pier, retaining, ayumi };
 }

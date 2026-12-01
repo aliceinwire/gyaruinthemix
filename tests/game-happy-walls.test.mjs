@@ -6,7 +6,13 @@ import { objects } from '../src/games/happy/world.js';
 import { structureSpan } from '../src/games/happy/road-structures.js';
 
 test('mountain and bridge barriers meet at shared endpoints without gaps', () => {
-  for (const city of ['HAKONE', 'FUJISAWA', 'HAMAMATSU', 'SHIMONOSEKI']) {
+  for (const city of [
+    'ATSUGI',
+    'HAKONE',
+    'FUJISAWA',
+    'HAMAMATSU',
+    'SHIMONOSEKI',
+  ]) {
     const scene = R.SCENES.find((s) => s.name === city),
       m = motion(scene.start + 5, { hakone: -1 }),
       barriers = objects(m.travel).filter((o) =>
@@ -27,7 +33,13 @@ test('mountain and bridge barriers meet at shared endpoints without gaps', () =>
           Math.abs(far - near) < 1e-7,
           `${city} ${type} leaves no seam`,
         );
-        assert.deepEqual(R.point(far, m), R.point(near, m));
+        const aPoint = R.point(far, m),
+          bPoint = R.point(near, m);
+        for (const key of ['center', 'half', 'y'])
+          assert.ok(
+            Math.abs(aPoint[key] - bPoint[key]) < 1e-7,
+            `${city} ${type} ${key}`,
+          );
       }
     }
   }

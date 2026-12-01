@@ -257,6 +257,19 @@ export async function checkHappyScenery(browser, { root, csp }) {
             supportOnRoad++;
         }
       }
+      const ayumiFrames = [];
+      for (const offset of [3.5, 4.05, 4.6, 5.2, 6.0, 6.45, 6.7]) {
+        const run = runAt('ATSUGI', offset, -1);
+        capture(run, `ayumi-crossing-${offset}.png`);
+        const pixels = canvas
+          .getContext('2d')
+          .getImageData(0, 32, 320, 250).data;
+        let steel = 0;
+        for (let i = 0; i < pixels.length; i += 4)
+          if (pixels[i] === 170 && pixels[i + 1] === 85 && pixels[i + 2] === 68)
+            steel++;
+        ayumiFrames.push({ offset, steel });
+      }
       capture(runAt('SHIMONOSEKI', 13, -1), 'kanmon-drive.png');
       for (const city of [
         'NAKANO',
@@ -284,15 +297,16 @@ export async function checkHappyScenery(browser, { root, csp }) {
         textCalls,
         nativeErrors,
         supportOnRoad,
+        ayumiFrames,
         clippedPixels,
         occludedHearts,
         atlas: atlas.toDataURL(),
       };
     });
-    assert.equal(result.sprites.length, 68);
+    assert.equal(result.sprites.length, 67);
     assert.equal(
       new Set(result.sprites.map((s) => s.hash)).size,
-      68,
+      67,
       'Every landmark has unique rendered pixels',
     );
     assert.deepEqual(
@@ -309,6 +323,13 @@ export async function checkHappyScenery(browser, { root, csp }) {
       assert.ok(sprite.width >= 15 && sprite.height >= 15, sprite.name);
       assert.ok(sprite.opaque >= 150 && sprite.colors >= 3, sprite.name);
     }
+    for (const frame of result.ayumiFrames.filter(
+      (f) => f.offset > 4 && f.offset < 6.5,
+    ))
+      assert.ok(
+        frame.steel > 5,
+        `Ayumi's red arch stays visible while crossing at ${frame.offset}`,
+      );
     assert.deepEqual(result.nativeErrors, []);
     assert.ok(
       result.clippedPixels > 100000,

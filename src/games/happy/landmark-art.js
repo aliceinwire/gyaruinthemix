@@ -17,7 +17,7 @@ export const LANDMARK_SHEETS = [
       'FUJISAWA/SEA CANDLE',
       'FUJISAWA/ENOSHIMA JINJA',
       'ATSUGI/IIYAMA KANNON',
-      'ATSUGI/AYUMI BRIDGE',
+      null,
       'ODAWARA/ODAWARA CASTLE',
       'ODAWARA/HOTOKU NINOMIYA',
     ],
@@ -105,6 +105,6 @@ export const LANDMARK_SHEETS = [
 ];
 export const LANDMARK_ART = new Map(
   LANDMARK_SHEETS.flatMap((sheet, sheetIndex) =>
-    sheet.sites.map((id, cell) => [id, { sheetIndex, cell }]),
+    sheet.sites.flatMap((id, cell) => (id ? [[id, { sheetIndex, cell }]] : [])),
   ),
 );

@@ -25,7 +25,10 @@ function choice(a) {
 }
 export function landmarkTime(scene, site) {
   const end = Math.min(scene.end, scene.start < 630 ? 630 : scene.end),
-    desired = scene.start + (end - scene.start) * (site.order ? 0.76 : 0.38),
+    desired =
+      scene.start +
+      (end - scene.start) *
+        (site.order ? 0.76 : scene.name === 'ATSUGI' ? 0.5 : 0.38),
     tunnels = TUNNELS.filter((t) => t.city === scene.name),
     clear = (time) =>
       tunnels.every(
@@ -213,8 +216,22 @@ for (const scene of R.SCENES) {
   if (scene.bridge) {
     const { start, end: stop } = R.bridgeRange(scene);
     const style = R.bridgeAt((start + stop) / 2).style;
-    for (let world = start + 12; world < stop; world += 31)
-      add({ world, start, stop, kind: scene.bridge, style, type: 'rail' });
+    if (style === 'ayumi') {
+      for (let near = start; near < stop; near += 31) {
+        const far = Math.min(near + 31, stop);
+        add({
+          world: (near + far) / 2,
+          length: far - near,
+          start,
+          stop,
+          kind: scene.bridge,
+          style,
+          type: 'rail',
+        });
+      }
+    } else
+      for (let world = start + 12; world < stop; world += 31)
+        add({ world, start, stop, kind: scene.bridge, style, type: 'rail' });
     if (style === 'hamanako')
       for (let world = start + 260; world < stop - 160; world += 450)
         add({ world, start, stop, style, type: 'pier' });

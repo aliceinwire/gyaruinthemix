@@ -26,10 +26,7 @@ const places = {
     ['SEA CANDLE', 'candle', 0, 700],
     ['ENOSHIMA JINJA', 'torii', 0, 650],
   ],
-  ATSUGI: [
-    ['IIYAMA KANNON', 'shrine', 4, 800],
-    ['AYUMI BRIDGE', 'bridge', 1, 1200],
-  ],
+  ATSUGI: [['IIYAMA KANNON', 'shrine', 4, 800]],
   ODAWARA: [
     ['ODAWARA CASTLE', 'castle', 0, 1100],
     ['HOTOKU NINOMIYA', 'torii', 1, 650],

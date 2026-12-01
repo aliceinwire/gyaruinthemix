@@ -7,7 +7,7 @@ const itinerary = [
   ['KAWASAKI', 17, 'city', 140, 0.8, 'river', 0, 'hills', 'R1'],
   ['YOKOHAMA', 23, 'city', 210, 0.9, 'flyover', 1, 'bay', 'K1'],
   ['FUJISAWA', 17, 'coast', 160, 0.4, null, 1, 'bay', 'R134'],
-  ['ATSUGI', 17, 'country', 380, 0.4, 'river', 0, 'hills', 'R129'],
+  ['ATSUGI', 17, 'country', 380, 0.4, 'arch', 0, 'hills', 'R129'],
   ['ODAWARA', 21, 'coast', 430, 0.25, null, 1, 'hills', 'R1'],
   ['HAKONE', 26, 'mountain', 1450, 0.05, null, 0, 'mountains', 'R1'],
   ['MISHIMA', 17, 'country', 640, 0.2, null, 0, 'mountains', 'R1'],
