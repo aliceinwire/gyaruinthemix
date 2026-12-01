@@ -1,5 +1,10 @@
 import { landmarksFor } from './landmarks.js';
 import { cityProfile } from './city-profiles.js';
+import {
+  buildingVariant,
+  buildingKind,
+  buildingSize,
+} from './building-layout.js';
 import { TUNNELS } from './tunnels.js';
 import * as dep0 from './route.js';
 const R = dep0;
@@ -15,6 +20,8 @@ function random(seed) {
 const rand = random(0x7b3ea62),
   bins = new Map();
 let count = 0;
+const lastBuilding = new Map();
+const frontageCount = new Map();
 function add(o) {
   if (o.type === 'prop') {
     const profile = R.profileAt(o.world),
@@ -23,15 +30,33 @@ function add(o) {
     o.city = scene.name;
     const building = o.category === 'building' || o.category === 'background';
     if (building) {
-      const variant = Math.floor(o.world / 31) % 3;
+      const key = `${scene.name}/${o.side}/${o.row || 0}`,
+        frontage = frontageCount.get(scene.name) || 0;
+      let variant =
+        o.variant ??
+        buildingVariant(
+          scene.name,
+          o.row ? o.ordinal : frontage,
+          o.row ? o.side : 0,
+          o.row || 0,
+        );
+      if (!o.row && o.variant === undefined)
+        frontageCount.set(scene.name, frontage + 1);
+      if (o.variant === undefined && lastBuilding.get(key) === variant) {
+        variant = o.row ? 3 + ((variant - 2) % 6) : (variant + 1) % 9;
+        if (scene.name === 'NAKANO' && variant === 2) variant = 3;
+      }
+      lastBuilding.set(key, variant);
       o.family = 'cityBuildings';
-      o.kind = city.index * 3 + variant;
-      o.size = city.buildingSizes[variant];
+      o.kind = buildingKind(scene.name, variant);
+      o.size = buildingSize(scene.name, variant);
     } else {
       const variant = o.category === 'street' ? 2 : o.kind < 3 ? 0 : 1;
       o.family = 'cityScenery';
       o.kind = city.index * 3 + variant;
     }
+    delete o.variant;
+    delete o.ordinal;
   }
   const key = Math.floor(o.world / 512);
   if (!bins.has(key)) bins.set(key, []);
@@ -126,8 +151,14 @@ for (let world = 40; world < end; world += 31)
         category = 'nature';
       }
     }
+    if (
+      category === 'building' &&
+      rand() > cityProfile(scene.name).density * 0.5 + 0.25
+    )
+      continue;
     add({
       world: pos,
+      ordinal: Math.floor(world / 31),
       side,
       family,
       kind,
@@ -206,6 +237,8 @@ for (let world = 25; world < end; world += 63)
       }
       add({
         world: pos,
+        ordinal: Math.floor(world / 63),
+        row: row + 1,
         side,
         family,
         kind,
@@ -215,6 +248,17 @@ for (let world = 25; world < end; world += 63)
         heightScale: 0.92 + rand() * 0.18,
       });
     }
+const nakano = R.SCENES.find((scene) => scene.name === 'NAKANO');
+add({
+  world: R.distanceAt(nakano.start + nakano.duration * 0.55) + R.PLAYER_Z,
+  side: 1,
+  type: 'prop',
+  category: 'building',
+  variant: 2,
+  districtFeature: true,
+  offset: 75,
+  heightScale: 1,
+});
 for (const scene of R.SCENES) {
   for (const site of landmarksFor(scene.name)) {
     const time = landmarkTime(scene, site);

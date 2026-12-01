@@ -17,7 +17,7 @@ export function createCrashCharacters(palette, occupants) {
   return [0, 1].map((actor) =>
     Object.fromEntries(
       CRASH_CHARACTER_POSES.map((pose, frame) => {
-        const canvas = createCanvas(CRASH_CHARACTER_SIZE, 56),
+        const canvas = createCanvas(CRASH_CHARACTER_SIZE, 64),
           g = canvas.getContext('2d'),
           cx = 24,
           head = occupants[actor * 3 + CRASH_HEAD_FRAMES[frame]],
@@ -78,8 +78,17 @@ export function createCrashCharacters(palette, occupants) {
           }
         };
         const limb = (a, b, c, width = 4) => {
-          stroke(a, b, width + 2, 1);
-          stroke(a, b, width, c);
+          const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1,
+            nx = -(b[1] - a[1]) / length,
+            ny = (b[0] - a[0]) / length,
+            outline = (start, end) => [
+              [a[0] + nx * start, a[1] + ny * start],
+              [b[0] + nx * end, b[1] + ny * end],
+              [b[0] - nx * end, b[1] - ny * end],
+              [a[0] - nx * start, a[1] - ny * start],
+            ];
+          poly(outline(width / 2 + 1, width / 2 + 0.5), 1);
+          poly(outline(width / 2, width / 2 - 0.5), c);
           stroke(
             [a[0] - 1, a[1]],
             [b[0] - 1, b[1]],
@@ -88,22 +97,26 @@ export function createCrashCharacters(palette, occupants) {
           );
         };
         const boot = (x, y, side = 1) => {
+          const toe = side < 0 ? x - 6 : x + 6;
           poly(
             [
-              [x - 4, y - 2],
-              [x + 3, y - 2],
-              [x + 3, y + 3],
-              [x + side * 6, y + 4],
-              [x + side * 6, y + 6],
-              [x - 4, y + 6],
+              [x - 3, y - 4],
+              [x + 3, y - 4],
+              [x + 3, y + 1],
+              [Math.max(x + 3, toe), y + 3],
+              [Math.max(x + 3, toe), y + 5],
+              [Math.min(x - 3, toe), y + 5],
+              [Math.min(x - 3, toe), y + 3],
+              [x - 3, y + 1],
             ],
             1,
           );
-          rect(x - 2, y - 1, 4, 5, 2);
-          rect(x - 2, y, 1, 3, 6);
-          rect(x - 3, y + 5, side > 0 ? 10 : 6, 1, 0);
-          rect(x, y, 2, 1, 8);
-          rect(x, y + 2, 2, 1, 7);
+          rect(x - 2, y - 3, 4, 6, 2);
+          rect(x - 2, y - 2, 1, 4, 6);
+          rect(Math.min(x - 2, toe + 1), y + 3, 7, 1, 3);
+          rect(Math.min(x - 3, toe), y + 5, 9, 1, 0);
+          rect(x, y - 2, 2, 1, 8);
+          rect(x, y, 2, 1, 7);
         };
         const hand = (x, y) => {
           rect(x - 2, y - 1, 6, 4, 1);
@@ -115,37 +128,37 @@ export function createCrashCharacters(palette, occupants) {
         };
         const poses = [
             {
-              hip: 33,
+              hip: 37,
               knees: [
-                [14, 37],
-                [31, 39],
+                [17, 46],
+                [31, 47],
               ],
               feet: [
-                [8, 44],
-                [34, 46],
+                [12, 54],
+                [34, 56],
               ],
               elbows: [
-                [9, 22],
-                [38, 26],
+                [11, 25],
+                [36, 26],
               ],
               hands: [
-                [5, 16],
-                [43, 21],
+                [9, 16],
+                [39, 19],
               ],
             },
             {
-              hip: 31,
+              hip: 35,
               knees: [
-                [14, 34],
-                [30, 33],
+                [15, 37],
+                [33, 35],
               ],
               feet: [
-                [12, 39],
-                [32, 40],
+                [13, 46],
+                [34, 44],
               ],
               elbows: [
-                [11, 27],
-                [36, 27],
+                [11, 28],
+                [36, 28],
               ],
               hands: [
                 [15, 22],
@@ -153,52 +166,46 @@ export function createCrashCharacters(palette, occupants) {
               ],
             },
             {
-              hip: 31,
+              hip: 35,
               knees: [
-                [14, 34],
-                [33, 34],
+                [15, 36],
+                [33, 36],
               ],
               feet: [
-                [9, 39],
-                [38, 39],
+                [13, 46],
+                [35, 46],
               ],
               elbows: [
-                [11, 29],
-                [37, 29],
+                [12, 31],
+                [36, 31],
               ],
               hands: [
-                [7, 36],
-                [41, 36],
+                [10, 41],
+                [38, 41],
               ],
             },
             {
-              hip: 29,
+              hip: 36,
               knees: [
-                [13, 31],
-                [35, 31],
+                [12, 33],
+                [36, 33],
               ],
               feet: [
-                [10, 36],
-                [38, 36],
+                [15, 49],
+                [33, 49],
               ],
               elbows: [
-                [10, 30],
-                [38, 30],
+                [12, 35],
+                [36, 35],
               ],
               hands: [
-                [5, 39],
-                [43, 39],
+                [7, 49],
+                [40, 49],
               ],
             },
           ],
           p = poses[frame],
           shirt = actor ? 6 : 2;
-        for (let side = 0; side < 2; side++) {
-          limb([cx + (side ? 4 : -4), p.hip], p.knees[side], 26, 5);
-          limb(p.knees[side], p.feet[side], 26, 4);
-          rect(p.knees[side][0] - 2, p.knees[side][1] - 2, 4, 3, 27);
-          boot(...p.feet[side], side ? 1 : -1);
-        }
         poly(
           [
             [17, 19],
@@ -221,8 +228,10 @@ export function createCrashCharacters(palette, occupants) {
           ],
           shirt,
         );
-        rect(18, 21, 2, p.hip - 23, actor ? 8 : 17);
-        rect(28, 22, 2, p.hip - 23, actor ? 5 : 3);
+        rect(18, 23, 2, p.hip - 27, actor ? 8 : 17);
+        rect(28, 23, 2, p.hip - 27, actor ? 5 : 3);
+        rect(20, p.hip - 7, 8, 1, actor ? 7 : 3);
+        rect(21, p.hip - 6, 7, 1, actor ? 8 : 2);
         if (actor) {
           rect(22, 22, 2, 5, 8);
           rect(24, 23, 1, 1, 9);
@@ -253,6 +262,29 @@ export function createCrashCharacters(palette, occupants) {
           rect(palm[0] - 2, palm[1] - 3, 4, 1, actor ? 8 : 29);
           hand(...palm);
         }
+        // Bent thighs sit in front of the hips; calves remain visible below each knee.
+        for (let side = 0; side < 2; side++) {
+          const hip = [cx + (side ? 4 : -4), p.hip + 1],
+            knee = p.knees[side],
+            ankle = p.feet[side];
+          limb(hip, knee, 26, 6);
+          limb(hip, [(hip[0] + knee[0]) / 2, (hip[1] + knee[1]) / 2], 5, 6);
+          rect(hip[0] - 2, hip[1] - 1, 4, 1, 7);
+          limb(knee, ankle, 26, 4);
+          poly(
+            [
+              [knee[0] - 2, knee[1] - 1],
+              [knee[0] - 1, knee[1] - 3],
+              [knee[0] + 1, knee[1] - 3],
+              [knee[0] + 2, knee[1]],
+              [knee[0] + 1, knee[1] + 2],
+              [knee[0] - 2, knee[1] + 2],
+            ],
+            27,
+          );
+          rect(knee[0] + 2, knee[1] + 1, 1, 3, 25);
+          boot(...ankle, side ? 1 : -1);
+        }
         // Copy the actual cockpit artwork, including its face, hair and collar.
         g.clearRect(headX, 0, 24, CRASH_HEAD_ROWS);
         g.imageSmoothingEnabled = false;
@@ -278,9 +310,9 @@ export function createCrashCharacters(palette, occupants) {
           12,
           4,
         );
-        const pixels = g.getImageData(0, 0, 48, 56).data;
+        const pixels = g.getImageData(0, 0, canvas.width, canvas.height).data;
         let bottom = 0;
-        for (let y = 0; y < 56; y++)
+        for (let y = 0; y < canvas.height; y++)
           for (let x = 0; x < 48; x++)
             if (pixels[(y * 48 + x) * 4 + 3] > 128) bottom = y;
         canvas.anchorX = cx;

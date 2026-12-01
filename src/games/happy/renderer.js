@@ -1,5 +1,6 @@
 import { createLandmarkSprites } from './landmarks.js';
 import { createCityBuildings } from './city-art.js';
+import { propDimensions } from './building-layout.js';
 import { createCityScenery, createCityBackdrops } from './city-scenery.js';
 import { streetMaterial, drawStreetRow } from './city-roads.js';
 import {
@@ -531,7 +532,7 @@ async function makeRenderer(canvas) {
       ctx.drawImage(
         fogged(sprite, 3, m.city > 0.5 ? 1 : 0),
         Math.round(-20 - m.bend * 0.15),
-        Math.round(m.horizon - height + 2),
+        Math.round(m.horizon - height),
         360,
         height,
       );
@@ -768,12 +769,7 @@ async function makeRenderer(canvas) {
   function prop(o, m) {
     const p = project(o.z, m, true),
       sprite = a[o.family][o.kind],
-      unit = o.size ? o.size / (sprite.referenceWidth || sprite.width) : 1,
-      w = Math.max(2, Math.round(sprite.width * unit * p.scale)),
-      h = Math.max(
-        3,
-        Math.round(sprite.height * unit * p.scale * (o.heightScale || 1)),
-      );
+      { w, h } = propDimensions(sprite, o, p.scale);
     const x =
         Math.round(
           p.center +
@@ -840,12 +836,7 @@ async function makeRenderer(canvas) {
     }
     if (o.family === 'roadside' && o.category === 'building' && o.z > 390)
       return null;
-    const unit = o.size ? o.size / (s.referenceWidth || s.width) : 1,
-      w = Math.max(2, Math.round(s.width * unit * p.scale)),
-      h = Math.max(
-        3,
-        Math.round(s.height * unit * p.scale * (o.heightScale || 1)),
-      ),
+    const { w, h } = propDimensions(s, o, p.scale),
       x =
         Math.round(
           p.center +

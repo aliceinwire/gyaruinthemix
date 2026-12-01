@@ -223,3 +223,42 @@ test('all crash poses keep the actual cockpit head pixels and extend a complete 
     assert.ok(actor.seated.anchorY < actor.launch.anchorY);
   assert.throws(() => createCrashCharacters(PALETTE), /artwork unavailable/);
 });
+
+test('seated figures have two visible bent legs and boots below the hips', async () => {
+  const { actors } = await artwork(),
+    skin = [26, 27].map((i) => PALETTE[i]);
+  for (const actor of actors) {
+    const sprite = actor.seated,
+      data = sprite
+        .getContext('2d')
+        .getImageData(0, 0, sprite.width, sprite.height).data,
+      pixel = (x, y) => {
+        const i = (y * sprite.width + x) * 4;
+        return {
+          alpha: data[i + 3],
+          color:
+            '#' +
+            [...data.subarray(i, i + 3)]
+              .map((n) => n.toString(16).padStart(2, '0'))
+              .join(''),
+        };
+      };
+    for (const x of [14, 34]) {
+      const shin = Array.from({ length: 8 }, (_, i) => pixel(x, 35 + i));
+      assert.ok(
+        shin.filter((p) => p.alpha === 255 && skin.includes(p.color)).length >=
+          6,
+        'Each raised knee has a visible lower leg instead of disappearing behind the shorts',
+      );
+      assert.equal(pixel(x, 49).alpha, 255, 'Each lower leg ends in a boot');
+    }
+    for (let y = 43; y <= 50; y++)
+      for (let x = 21; x <= 27; x++)
+        assert.equal(
+          pixel(x, y).alpha,
+          0,
+          'The legs remain separate below the hips',
+        );
+    assert.ok(sprite.anchorY >= 51, 'The seated pose retains leg length');
+  }
+});
