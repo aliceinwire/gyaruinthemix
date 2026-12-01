@@ -19,10 +19,7 @@ import { assets } from './assets.js';
 import { trafficAt } from './traffic.js';
 import { visiblePickups } from './simulation.js';
 import { crashPose } from './crash.js';
-import {
-  createCrashCharacters,
-  CRASH_CHARACTER_POSES,
-} from './crash-characters.js';
+import { CRASH_ART } from './crash-characters.js';
 import { drawEndingResults } from './ending-results.js';
 import { controlAt } from './controls.js';
 import * as dep0 from './route.js';
@@ -368,7 +365,6 @@ async function makeRenderer(canvas) {
   a.cityBuildings = createCityBuildings(a.citySheets);
   a.cityScenery = createCityScenery(PALETTE, a.vegetationSheet);
   a.cityBackdrops = createCityBackdrops(a.cityBuildings, PALETTE);
-  a.crashCharacters = createCrashCharacters(PALETTE, a.occupants);
   const lights = dep8.createVehicleLights(ctx, PALETTE, a.cars);
   const marine = dep9.createMarine(ctx, PALETTE, a, peopleMotion, text, lights);
   const drawTunnels = createTunnelRenderer(ctx, PALETTE);
@@ -1305,13 +1301,14 @@ async function makeRenderer(canvas) {
       return;
     }
     const position = playerPosition(n, m),
+      roadY = m.crashPosition?.y ?? PLAYER_Y,
       x = position.x + pose.drift,
-      y = PLAYER_Y - 16;
+      y = roadY - a.cars[0].height / 2;
     ctx.save();
     ctx.globalAlpha = pose.alpha;
     ctx.fillStyle = PALETTE[0];
     ctx.beginPath();
-    ctx.ellipse(x, PLAYER_Y, 25 - pose.lift * 0.2, 3, 0, 0, TAU);
+    ctx.ellipse(x, roadY, 25 - pose.lift * 0.2, 3, 0, 0, TAU);
     ctx.fill();
     if (pose.dust > 0)
       for (let i = 0; i < 9; i++) {
@@ -1321,7 +1318,7 @@ async function makeRenderer(canvas) {
         ctx.globalAlpha = pose.alpha;
         cloud(
           x + dx,
-          PLAYER_Y - 3 + dy,
+          roadY - 3 + dy,
           4 + (i % 3),
           pose.dust * 0.35,
           i,
@@ -1329,56 +1326,88 @@ async function makeRenderer(canvas) {
         );
       }
     ctx.globalAlpha = pose.alpha;
-    const drawCar = () => {
+    const car = a.cars[0],
+      age = activeGame.crash.age,
+      inCockpit = age < 0.2,
+      { width, height, hipX, hipY } = CRASH_ART;
+    const drawCar = (cut = 0) => {
       ctx.save();
       ctx.translate(Math.round(x), Math.round(y - pose.lift));
       ctx.rotate(pose.angle);
-      ctx.drawImage(a.cars[0], -28, -18);
+      ctx.drawImage(
+        car,
+        0,
+        cut,
+        car.width,
+        car.height - cut,
+        -car.width / 2,
+        cut - car.height / 2,
+        car.width,
+        car.height - cut,
+      );
       ctx.restore();
     };
-    drawCar();
     for (const [i, person] of pose.people.entries()) {
-      const px = position.x + person.x,
-        py = PLAYER_Y + person.y,
-        actor = a.crashCharacters[i],
-        sprite = actor[CRASH_CHARACTER_POSES[person.frame]],
-        pivot = 26 * (1 - person.seat),
-        shadow = 1 - Math.min(0.7, -person.y / 100);
+      const legSide = i === 0 ? 1 : -1,
+        shadow = 1 - Math.min(0.75, -person.y / 90);
       ctx.fillStyle = PALETTE[0];
-      ctx.globalAlpha = pose.alpha * shadow;
+      ctx.globalAlpha = pose.alpha * shadow * 0.36;
       ctx.beginPath();
       ctx.ellipse(
-        Math.round(px),
-        PLAYER_Y + 1,
-        (14 + person.seat * 8) * person.scaleX,
+        Math.round(position.x + person.x + legSide * 5 * person.seat),
+        roadY + 1,
+        8 + 10 * person.seat,
         2,
         0,
         0,
         TAU,
       );
       ctx.fill();
-      ctx.globalAlpha = pose.alpha;
+    }
+    ctx.globalAlpha = pose.alpha;
+    drawCar();
+    for (const [i, person] of pose.people.entries()) {
+      const px = Math.round(position.x + person.x),
+        py = Math.round(roadY + person.y - 17 * (1 - person.seat));
       ctx.save();
-      ctx.translate(Math.round(px), Math.round(py - pivot));
+      ctx.translate(px, py);
       ctx.rotate(person.angle);
       ctx.scale(person.scaleX, person.scaleY);
-      ctx.drawImage(sprite, -sprite.anchorX, pivot - sprite.anchorY);
+      if (inCockpit) {
+        const rider = a.occupants[i * 3];
+        ctx.drawImage(
+          rider.image,
+          Math.round(-rider.anchorX),
+          -rider.anchorY - 5,
+        );
+      } else {
+        ctx.drawImage(
+          a.crashSheet,
+          person.frame * width,
+          i * height,
+          width,
+          height,
+          -hipX,
+          -hipY,
+          width,
+          height,
+        );
+      }
       ctx.restore();
-      ctx.globalAlpha = pose.alpha;
-      if (person.landed)
-        for (let star = 0; star < 3; star++) {
-          const angle =
-              (star * TAU) / 3 +
-              (activeGame.reducedMotion ? 0 : activeGame.crash.age * 2),
-            sx = Math.round(px + Math.cos(angle) * 12),
-            sy = Math.round(
-              py - actor.seated.anchorY - 4 + Math.sin(angle) * 3,
-            );
-          ctx.fillStyle = PALETTE[29];
-          ctx.fillRect(sx - 2, sy, 5, 1);
-          ctx.fillRect(sx, sy - 2, 1, 5);
+      if (person.landed) {
+        const phase = activeGame.reducedMotion ? 0 : age * 2;
+        ctx.fillStyle = PALETTE[29];
+        for (let star = 0; star < 2; star++) {
+          const angle = phase + star * Math.PI,
+            sx = px + Math.round(Math.cos(angle) * 7),
+            sy = py - 36 + Math.round(Math.sin(angle) * 2);
+          ctx.fillRect(sx - 1, sy, 3, 1);
+          ctx.fillRect(sx, sy - 1, 1, 3);
         }
+      }
     }
+    // The near door hides the lower bodies until they clear the cockpit.
+    if (age < 0.34) drawCar(Math.round(car.height * 0.3));
     ctx.restore();
   }
   function cloud(cx, cy, radius, fade, seed, city) {
