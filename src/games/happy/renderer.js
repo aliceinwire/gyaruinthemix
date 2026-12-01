@@ -18,7 +18,10 @@ import { assets } from './assets.js';
 import { trafficAt } from './traffic.js';
 import { visiblePickups } from './simulation.js';
 import { crashPose } from './crash.js';
-import { createCrashCharacters } from './crash-characters.js';
+import {
+  createCrashCharacters,
+  CRASH_CHARACTER_POSES,
+} from './crash-characters.js';
 import { drawEndingResults } from './ending-results.js';
 import { controlAt } from './controls.js';
 import * as dep0 from './route.js';
@@ -364,7 +367,7 @@ async function makeRenderer(canvas) {
   a.cityBuildings = createCityBuildings(a.citySheets);
   a.cityScenery = createCityScenery(PALETTE, a.vegetationSheet);
   a.cityBackdrops = createCityBackdrops(a.cityBuildings, PALETTE);
-  a.crashCharacters = createCrashCharacters(PALETTE);
+  a.crashCharacters = createCrashCharacters(PALETTE, a.occupants);
   const lights = dep8.createVehicleLights(ctx, PALETTE, a.cars);
   const marine = dep9.createMarine(ctx, PALETTE, a, peopleMotion, text, lights);
   const drawTunnels = createTunnelRenderer(ctx, PALETTE);
@@ -1323,14 +1326,15 @@ async function makeRenderer(canvas) {
       for (let i = 0; i < 9; i++) {
         const spread = 7 + activeGame.crash.age * 18,
           dx = Math.sin(i * 2.4) * spread,
-          dy = Math.cos(i * 3.1) * 6;
-        ctx.globalAlpha = pose.alpha * pose.dust * 0.5;
-        ctx.fillStyle = PALETTE[i % 2 ? 8 : 7];
-        ctx.fillRect(
-          Math.round(x + dx),
-          Math.round(PLAYER_Y - 4 + dy),
+          dy = Math.cos(i * 3.1) * 4 - activeGame.crash.age * 6;
+        ctx.globalAlpha = pose.alpha;
+        cloud(
+          x + dx,
+          PLAYER_Y - 3 + dy,
           4 + (i % 3),
-          3,
+          pose.dust * 0.35,
+          i,
+          m.city > 0.5,
         );
       }
     ctx.globalAlpha = pose.alpha;
@@ -1346,6 +1350,8 @@ async function makeRenderer(canvas) {
       const px = position.x + person.x,
         py = PLAYER_Y + person.y,
         actor = a.crashCharacters[i],
+        sprite = actor[CRASH_CHARACTER_POSES[person.frame]],
+        pivot = 26 * (1 - person.seat),
         shadow = 1 - Math.min(0.7, -person.y / 100);
       ctx.fillStyle = PALETTE[0];
       ctx.globalAlpha = pose.alpha * shadow;
@@ -1353,7 +1359,7 @@ async function makeRenderer(canvas) {
       ctx.ellipse(
         Math.round(px),
         PLAYER_Y + 1,
-        10 + person.seat * 5,
+        (14 + person.seat * 8) * person.scaleX,
         2,
         0,
         0,
@@ -1362,21 +1368,17 @@ async function makeRenderer(canvas) {
       ctx.fill();
       ctx.globalAlpha = pose.alpha;
       ctx.save();
-      ctx.translate(Math.round(px), Math.round(py));
+      ctx.translate(Math.round(px), Math.round(py - pivot));
       ctx.rotate(person.angle);
-      for (const [sprite, alpha] of [
-        [actor.flight, 1 - person.seat],
-        [actor.seated, person.seat],
-      ]) {
-        if (alpha <= 0) continue;
-        ctx.globalAlpha = pose.alpha * alpha;
-        ctx.drawImage(sprite, -sprite.anchorX, -sprite.anchorY);
-      }
+      ctx.scale(person.scaleX, person.scaleY);
+      ctx.drawImage(sprite, -sprite.anchorX, pivot - sprite.anchorY);
       ctx.restore();
       ctx.globalAlpha = pose.alpha;
       if (person.landed)
         for (let star = 0; star < 3; star++) {
-          const angle = (star * TAU) / 3 + activeGame.crash.age * 2,
+          const angle =
+              (star * TAU) / 3 +
+              (activeGame.reducedMotion ? 0 : activeGame.crash.age * 2),
             sx = Math.round(px + Math.cos(angle) * 12),
             sy = Math.round(
               py - actor.seated.anchorY - 4 + Math.sin(angle) * 3,

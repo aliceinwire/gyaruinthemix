@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { extname, resolve } from 'node:path';
+import { checkCrashArtwork } from './happy-crash-artwork.mjs';
 
 export async function checkHappyScenery(browser, { root, csp }) {
   const origin = 'http://happy-scenery.local';
@@ -410,6 +411,9 @@ export async function checkHappyScenery(browser, { root, csp }) {
       resolve(output, 'landmarks.png'),
       Buffer.from(result.atlas.split(',')[1], 'base64'),
     );
+    await checkCrashArtwork(page, {
+      output: resolve(root, 'artifacts/browser/game/crashes'),
+    });
     assert.deepEqual(errors, []);
   } finally {
     await context.close();

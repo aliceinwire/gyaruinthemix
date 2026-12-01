@@ -246,7 +246,7 @@ test('both ejected actors and the car have finite poses throughout the recovery'
       );
       assert.ok(pose.alpha >= 0 && pose.alpha <= 1);
       assert.equal(pose.people.length, 2);
-      assert.ok(pose.people[1].x - pose.people[0].x >= 20 - 1e-8);
+      assert.ok(pose.people[0].x - pose.people[1].x >= 20 - 1e-8);
       assert.equal(pose.reforming, age >= RETURN_AT);
       for (const p of pose.people)
         assert.ok([p.x, p.y, p.angle].every(Number.isFinite));
