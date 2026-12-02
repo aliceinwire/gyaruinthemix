@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { SCENES, cityNamed } from '../../src/games/happy/itinerary.js';
 import { citySave } from './happy-save.mjs';
@@ -38,6 +39,8 @@ export async function checkHappyResults(context, page, { output }) {
   await page.goto(url);
   await page.locator('#start:not([disabled])').waitFor();
   await loadCity(0);
+  assert.equal(await page.locator('#result-share').isVisible(), false);
+  assert.equal(await page.locator('#ending-share').isVisible(), false);
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   await advanceUntil(() => progress().then((p) => p >= SCENES[0].end), 25000);
   assert.equal(await page.locator('#checkpoint-result').isVisible(), true);
@@ -147,6 +150,56 @@ export async function checkHappyResults(context, page, { output }) {
       );
   const pose = await posePixels();
   const score = await page.locator('#score').innerText();
+  await page.locator('#ending-share').click();
+  const share = page.locator('#score-share-dialog');
+  assert.equal(await share.isVisible(), true);
+  const save = share.locator('#save-score-card');
+  await save.waitFor();
+  const caption = await share.locator('#share-caption').inputValue();
+  assert.ok(caption.includes(score));
+  assert.ok(caption.includes('#HappyRetroBounceReactor'));
+  const draft = new URL(
+    await share.locator('#open-x-draft').getAttribute('href'),
+  );
+  assert.equal(draft.origin, 'https://x.com');
+  assert.equal(
+    draft.searchParams.get('text') + '\n' + draft.searchParams.get('url'),
+    caption,
+  );
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    save.click(),
+  ]);
+  assert.equal(
+    download.suggestedFilename(),
+    `happy-retro-score-${score.replaceAll(',', '')}.png`,
+  );
+  const png = await readFile(await download.path());
+  assert.equal(png.subarray(1, 4).toString(), 'PNG');
+  assert.equal(png.readUInt32BE(16), 960);
+  assert.equal(png.readUInt32BE(20), 960);
+  const card = share.locator('#score-card');
+  const beachCard = await card.evaluate((el) => el.toDataURL());
+  assert.ok(
+    await card.evaluate(async (canvas, encoded) => {
+      const bytes = Uint8Array.from(atob(encoded), (ch) => ch.charCodeAt(0));
+      const bitmap = await createImageBitmap(
+        new Blob([bytes], { type: 'image/png' }),
+      );
+      const ctx = new OffscreenCanvas(bitmap.width, bitmap.height).getContext(
+        '2d',
+      );
+      ctx.drawImage(bitmap, 0, 0);
+      bitmap.close();
+      const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      const preview = canvas
+        .getContext('2d')
+        .getImageData(0, 0, canvas.width, canvas.height).data;
+      return pixels.every((value, index) => value === preview[index]);
+    }, png.toString('base64')),
+  );
+  await page.keyboard.press('Escape');
+  assert.equal(await share.isVisible(), false);
   await page.clock.runFor(2400);
   assert.equal(
     await phase(),
@@ -178,6 +231,11 @@ export async function checkHappyResults(context, page, { output }) {
   );
   await page.screenshot({ path: resolve(output, 'city-results-total.png') });
   await page.locator('#ending-results').click();
+  await page.locator('#result-share').click();
+  await save.waitFor();
+  assert.equal(await card.evaluate((el) => el.toDataURL()), beachCard);
+  assert.equal(await share.locator('#share-caption').inputValue(), caption);
+  await share.locator('form button').click();
   const rows = await page
     .locator('#city-results-rows tr')
     .evaluateAll((rows) =>

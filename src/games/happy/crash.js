@@ -9,9 +9,11 @@ export function crashPose(crash, gentle = false) {
   const age = Math.max(0, crash.age),
     rolling = clamp((age - 0.12) / 1.13),
     reforming = !crash.fatal && age >= RETURN_AT,
-    alpha = reforming
-      ? smooth(RETURN_AT, CRASH_SECONDS, age)
-      : 1 - smooth(1.8, RETURN_AT, age),
+    alpha = crash.fatal
+      ? 1
+      : reforming
+        ? smooth(RETURN_AT, CRASH_SECONDS, age)
+        : 1 - smooth(1.8, RETURN_AT, age),
     direction = crash.direction,
     flight = age >= 1.17 ? 1 : clamp((age - 0.12) / 1.05),
     ejection = smooth(0, 1, flight),

@@ -954,9 +954,95 @@ body[data-controls='gestures'][data-screen='running'] #happy-road {
   padding: 8px;
   font-size: 12px;
 }
-body[data-screen='finished'] .start-panel {
+body[data-screen='finished'] .start-panel,
+body[data-screen='crashed'] .start-panel {
   max-height: 100%;
   overflow-y: auto;
+}
+body[data-screen='finished'] #ending-share {
+  display: none;
+}
+body[data-screen='finished'] .start-actions,
+body[data-screen='crashed'] .start-actions {
+  flex-wrap: wrap;
+}
+#score-share-dialog {
+  width: min(29rem, calc(100% - 1rem));
+  max-height: calc(100dvh - 1rem);
+  padding: 1rem;
+  border: 1px solid #88436a;
+  border-radius: 6px;
+  color: #fff4e6;
+  background: #1b1023;
+  overflow-y: auto;
+}
+#score-share-dialog::backdrop {
+  background: #0c0615ca;
+}
+.share-header,
+.share-caption-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.share-header h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+#score-card {
+  width: min(100%, 40dvh);
+  height: auto;
+  margin: 0.75rem auto;
+  border: 1px solid var(--line);
+}
+.share-caption-label {
+  color: var(--cyan);
+}
+.share-caption-label button {
+  font-size: 0.875rem;
+}
+#share-caption {
+  width: 100%;
+  margin-top: 0.25rem;
+  padding: 0.5rem;
+  resize: vertical;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font: inherit;
+  line-height: 1.4;
+  color: #fff4e6;
+  background: #120b1b;
+}
+#share-status {
+  margin: 0.75rem 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+.share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.share-actions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #69435f;
+  border-radius: 4px;
+  background: #23142b;
+}
+.share-actions a:hover {
+  border-color: var(--pink);
+}
+@media (max-width: 600px) and (orientation: portrait) {
+  .ending-actions {
+    flex-wrap: wrap;
+  }
+  .ending-actions button {
+    flex-basis: calc(50% - 8px);
+  }
 }
 #city-results-report {
   margin-top: 18px;

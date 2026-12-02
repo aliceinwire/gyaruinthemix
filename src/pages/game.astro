@@ -118,6 +118,14 @@ import { releaseVersion } from '../data/release.mjs';
                 <button id="replay-results" hidden data-copy="replayResults"
                   >リザルトをもう一回</button
                 >
+                <button
+                  id="result-share"
+                  type="button"
+                  hidden
+                  class="primary"
+                  aria-haspopup="dialog"
+                  data-copy="shareScore">Xでスコアをシェア</button
+                >
               </div>
               <section id="city-results-report" hidden>
                 <h3 data-copy="cityResults">街ごとのリザルト</h3>
@@ -201,6 +209,13 @@ import { releaseVersion } from '../data/release.mjs';
           左右にスワイプでハンドル、長押しでブースト。下へスワイプして押さえるとブレーキ。
         </p>
         <div id="ending-actions" class="ending-actions" hidden>
+          <button
+            id="ending-share"
+            type="button"
+            class="primary"
+            aria-haspopup="dialog"
+            data-copy="shareScore">Xでスコアをシェア</button
+          >
           <button id="ending-restart" data-copy="restart"
             >中野からやり直す</button
           >
@@ -320,6 +335,50 @@ import { releaseVersion } from '../data/release.mjs';
         data-copy="streamingRules">実況・配信ルール</a
       >
     </footer>
+    <dialog id="score-share-dialog" aria-labelledby="share-heading">
+      <header class="share-header">
+        <h2 id="share-heading" data-copy="shareScore">Xでスコアをシェア</h2>
+        <form method="dialog">
+          <button data-copy="shareClose">閉じる</button>
+        </form>
+      </header>
+      <canvas
+        id="score-card"
+        width="960"
+        height="960"
+        role="img"
+        aria-label="スコア画像"></canvas>
+      <div class="share-caption-label">
+        <label for="share-caption" data-copy="shareCaption">投稿文</label>
+        <button id="copy-score-caption" type="button" data-copy="shareCopy"
+          >投稿文をコピー</button
+        >
+      </div>
+      <textarea id="share-caption" rows="3" readonly></textarea>
+      <p id="share-status" role="status" aria-live="polite"></p>
+      <div class="share-actions">
+        <button
+          id="share-score-file"
+          type="button"
+          class="primary"
+          hidden
+          data-copy="shareFile">画像と文章をシェア</button
+        >
+        <a id="save-score-card" download hidden data-copy="shareSave"
+          >画像を保存</a
+        >
+        <a
+          id="open-x-draft"
+          target="_blank"
+          rel="noopener noreferrer"
+          hidden
+          data-copy="shareDraft">Xの投稿画面を開く</a
+        >
+        <button id="retry-score-card" type="button" hidden data-copy="retry"
+          >もう一回読み込む</button
+        >
+      </div>
+    </dialog>
     <p id="live-status" class="sr-only" role="status" aria-live="polite"></p>
     <noscript
       ><p class="noscript">

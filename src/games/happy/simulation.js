@@ -180,6 +180,7 @@ function rollover(run, cause) {
     returned: false,
     fatal,
   };
+  if (fatal) run.crash.scoreAtImpact = Math.floor(run.score);
   run.combo = 0;
   run.score = fatal ? 0 : Math.max(0, run.score - 150);
   if (fatal) {

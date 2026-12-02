@@ -197,6 +197,10 @@ test('fatal traffic impacts reset the score and wait at the continue screen', ()
   assert.equal(run.score, 0);
   advance(run, CRASH_SECONDS);
   assert.equal(run.status, 'crashed');
+  assert.equal(run.crash.scoreAtImpact, 7654);
+  const pose = crashPose(run.crash);
+  assert.equal(pose.alpha, 1);
+  assert.ok(pose.people.every((person) => person.landed));
   assert.equal(run.health, 0);
   assert.equal(run.score, 0);
   assert.equal(run.crash.returned, false);

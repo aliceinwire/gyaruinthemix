@@ -16,6 +16,26 @@ export const COPY = {
     earlierSave: '前のセーブ分',
     notRecorded: '記録なし',
     replayResults: 'リザルトをもう一回',
+    shareScore: 'Xでスコアをシェア',
+    runScore: '今回のスコア',
+    shareFinish:
+      '『Happy Retro Bounce Reactor』で中野から石垣まで完走！ {score}点、タイムは{time}やで。',
+    shareGameOver:
+      '『Happy Retro Bounce Reactor』で{city}まで来たで！ 今回は{score}点、タイムは{time}。',
+    shareFile: '画像と文章をシェア',
+    shareSave: '画像を保存',
+    shareDraft: 'Xの投稿画面を開く',
+    shareCaption: '投稿文',
+    shareCopy: '投稿文をコピー',
+    shareClose: '閉じる',
+    sharePreparing: 'スコア画像を作成中…',
+    shareNativeHint:
+      '「画像と文章をシェア」を押して、共有先にXを選んでな。Xが見つからへんときは、画像を保存して投稿画面で添付してな。',
+    shareManualHint:
+      '画像を保存してからXの投稿画面を開いて、保存した画像を添付してな。',
+    shareCopied: '投稿文をコピーしたで。',
+    shareSelectText: '選択した投稿文をコピーしてな。',
+    shareImageError: 'スコア画像を作れへんかった。もう一回試してな。',
     boatGuide:
       '左右スワイプで船を操縦、長押しでブースト。下へスワイプして押さえるとブレーキ。',
     automaticGuide: '乗りかえ中。操作はもうちょい待ってな。',
@@ -109,6 +129,26 @@ export const COPY = {
     earlierSave: 'Earlier save',
     notRecorded: 'Not recorded',
     replayResults: 'Replay results',
+    shareScore: 'Share score on X',
+    runScore: 'Run score',
+    shareFinish:
+      'I drove from Nakano to Ishigaki in {time} and scored {score} points in Happy Retro Bounce Reactor!',
+    shareGameOver:
+      'I made it to {city} in {time} with {score} points in Happy Retro Bounce Reactor!',
+    shareFile: 'Share image and text',
+    shareSave: 'Save score image',
+    shareDraft: 'Open X draft',
+    shareCaption: 'Post text',
+    shareCopy: 'Copy post text',
+    shareClose: 'Close',
+    sharePreparing: 'Preparing your score image…',
+    shareNativeHint:
+      'Choose X after tapping “Share image and text”. You can also save the image and attach it in the X draft.',
+    shareManualHint:
+      'Save your score image, then open the X draft and attach the saved image.',
+    shareCopied: 'Post text copied.',
+    shareSelectText: 'Copy the selected post text.',
+    shareImageError: 'The score image could not be created. Try again.',
     boatGuide:
       'Swipe left/right to steer the boat. Hold to boost. Swipe down and hold to brake.',
     automaticGuide: 'Changing seats. Controls return after the manoeuvre.',
@@ -204,6 +244,26 @@ export const COPY = {
     earlierSave: 'Salvataggio precedente',
     notRecorded: 'Non registrato',
     replayResults: 'Rivedi risultati',
+    shareScore: 'Condividi il punteggio su X',
+    runScore: 'Punteggio della corsa',
+    shareFinish:
+      'Da Nakano a Ishigaki in {time}, con {score} punti in Happy Retro Bounce Reactor!',
+    shareGameOver:
+      'In Happy Retro Bounce Reactor ho raggiunto {city} in {time} con {score} punti!',
+    shareFile: 'Condividi immagine e testo',
+    shareSave: 'Salva immagine',
+    shareDraft: 'Apri la bozza su X',
+    shareCaption: 'Testo del post',
+    shareCopy: 'Copia il testo',
+    shareClose: 'Chiudi',
+    sharePreparing: 'Preparazione dell’immagine…',
+    shareNativeHint:
+      'Tocca “Condividi immagine e testo” e scegli X. Puoi anche salvare l’immagine e allegarla alla bozza su X.',
+    shareManualHint:
+      'Salva l’immagine, poi apri la bozza su X e allegala al post.',
+    shareCopied: 'Testo copiato.',
+    shareSelectText: 'Copia il testo selezionato.',
+    shareImageError: 'Impossibile creare l’immagine del punteggio. Riprova.',
     boatGuide:
       'Scorri a sinistra/destra per guidare la barca. Tieni premuto per il turbo. Scorri in basso e tieni premuto per frenare.',
     automaticGuide: 'Cambio di posto. I comandi tornano dopo la manovra.',
