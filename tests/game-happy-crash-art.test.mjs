@@ -213,3 +213,32 @@ test('the jacket trim, silver vest and different boots stay readable throughout 
       }
     }
 });
+
+test('Chana keeps her left-facing profile from bracing to sitting', async () => {
+  const cheek = new Set([0xcc7755, 0xdd9977]),
+    blonde = new Set([0xffcc88, 0xffeeaa, 0xd8be91]);
+  for (const pose of ['brace', 'seated']) {
+    const data = await framePixels(1, poses.indexOf(pose));
+    let cheekRows = 0,
+      trailingHighlights = 0;
+    for (let y = hipY - 26; y <= hipY - 21; y++) {
+      const row = data.subarray(y * width * 4, (y + 1) * width * 4);
+      let left = 0;
+      while (left < width && !row[left * 4 + 3]) left++;
+      if (left >= hipX) continue;
+      if (
+        [0, 1, 2].every((dx) => cheek.has(row.readUIntBE((left + dx) * 4, 3)))
+      ) {
+        cheekRows++;
+        for (let x = left + 7; x < width; x++) {
+          if (row[4 * x + 3] && blonde.has(row.readUIntBE(4 * x, 3)))
+            trailingHighlights++;
+        }
+      }
+    }
+    assert.ok(
+      cheekRows >= 2 && trailingHighlights > 0,
+      `${pose}: the cheek leads on the left and the ponytail trails on the right`,
+    );
+  }
+});
