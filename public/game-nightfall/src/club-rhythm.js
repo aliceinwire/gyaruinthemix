@@ -1,26 +1,12 @@
 import { chartForTrack, chartSectionAt } from './track-charts.js';
+import { musicOnsets as clubOnsets } from '../../game/radio/src/music-reactivity.js';
+export { clubOnsets };
 
 export const CLUB_SET_SECONDS = 20;
 export const NOTE_LEAD = 1.2;
 export const TAP_WINDOW = .14;
 export const DJ_ACTIONS = Object.freeze(['boost', 'charge', 'rush']);
 const pattern = ['boost', 'charge', 'boost', 'rush', 'charge', 'boost', 'rush', 'charge'];
-const onsetCache = new WeakMap();
-
-/** Use measured bass attacks when available; do not invent a recording's BPM. */
-export function clubOnsets(timeline) {
-  if (!timeline?.data || !Number.isInteger(timeline.frames) || timeline.frames < 3 || timeline.data.length !== timeline.frames * 5) return [];
-  if (onsetCache.has(timeline)) return onsetCache.get(timeline);
-  const peaks = [];
-  for (let i = 2; i < timeline.frames - 1; i++) {
-    const value = timeline.data[i * 5], before = timeline.data[(i - 1) * 5];
-    const floor = Math.min(before, timeline.data[(i - 2) * 5]);
-    if (value >= 65 && value - floor >= 18 && value >= before && value > timeline.data[(i + 1) * 5] &&
-        (!peaks.length || i / 20 - peaks.at(-1) >= .28)) peaks.push(i / 20);
-  }
-  onsetCache.set(timeline, peaks);
-  return peaks;
-}
 export function createClubRhythm() {
   return { radio: true, rhythm: true, started: false, elapsed: 0, hits: 0, misses: 0, mistakes: 0,
     combo: 0, bestCombo: 0, judged: 0, completed: [], notes: [], serial: 0, nextNoteAt: NOTE_LEAD, countInUntil: NOTE_LEAD,

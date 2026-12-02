@@ -48,3 +48,22 @@ export function readMusicTimeline(timeline, time) {
   return Object.freeze({ active: true, bands, bass: bands[0], mid: (bands[1] + bands[2]) / 2,
     treble: (bands[3] + bands[4]) / 2, energy: bands.reduce((sum, value) => sum + value, 0) / 5 });
 }
+
+const onsetCache = new WeakMap();
+const noOnsets = Object.freeze([]);
+
+/** Bass attacks in media-clock seconds, shared by rhythm cues and dancing. */
+export function musicOnsets(timeline) {
+  if (!timeline?.data || !Number.isInteger(timeline.frames) || timeline.frames < 3 ||
+      timeline.data.length !== timeline.frames * 5) return noOnsets;
+  if (onsetCache.has(timeline)) return onsetCache.get(timeline);
+  const peaks = [];
+  for (let i = 2; i < timeline.frames - 1; i++) {
+    const value = timeline.data[i * 5], before = timeline.data[(i - 1) * 5];
+    const floor = Math.min(before, timeline.data[(i - 2) * 5]);
+    if (value >= 65 && value - floor >= 18 && value >= before && value > timeline.data[(i + 1) * 5] &&
+        (!peaks.length || i / 20 - peaks.at(-1) >= .28)) peaks.push(i / 20);
+  }
+  onsetCache.set(timeline, peaks);
+  return peaks;
+}

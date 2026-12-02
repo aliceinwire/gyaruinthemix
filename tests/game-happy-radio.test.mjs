@@ -210,6 +210,44 @@ test('missing Happy never automatically substitutes another song, while the radi
   assert.equal(f.state.track.id, other.id);
   f.sound.destroy();
 });
+test('crew follows the active media clock, selected recording and audible transport', async () => {
+  const f = fixture();
+  await ready(f);
+  assert.equal(f.sound.playback, null);
+  await f.sound.play(0);
+  f.state.currentTime = 12.345;
+  assert.deepEqual(f.sound.playback, {
+    time: 12.345,
+    audible: true,
+    theme: true,
+    onsets: null,
+    levels: null,
+  });
+  f.view.equalizer.onsets = [0.7, 1.2, 1.65];
+  f.view.equalizer.reactivity = { active: true, bass: 0.8, treble: 0.3 };
+  f.view.controller.next();
+  f.view.controller.seek(1.2);
+  assert.equal(f.sound.playback.theme, false);
+  assert.equal(f.sound.playback.time, 1.2);
+  assert.equal(f.sound.playback.onsets, f.view.equalizer.onsets);
+  assert.equal(f.sound.playback.levels, f.view.equalizer.reactivity);
+  for (const interrupted of [
+    { status: 'buffering' },
+    { seeking: true },
+    { muted: true },
+    { volume: 0 },
+    { ended: true },
+  ]) {
+    const previous = { ...f.state };
+    Object.assign(f.state, interrupted);
+    assert.equal(f.sound.playback.audible, false);
+    assert.equal(f.sound.playback.onsets, null);
+    Object.assign(f.state, { seeking: false, ended: false }, previous);
+  }
+  f.view.controller.toggle();
+  assert.equal(f.sound.playback, null);
+  f.sound.destroy();
+});
 test('a renamed Happy track is preferred without hiding the rest of the library', async () => {
   const renamed = { ...happy, id: 't-' + 'b'.repeat(24) };
   const f = fixture({ tracks: [other, renamed] });
