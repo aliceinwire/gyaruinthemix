@@ -55,6 +55,7 @@ export async function checkHappyResults(context, page, { output }) {
     /^00:1[0-9]\./,
   );
   await page.locator('#pause').click();
+  assert.equal(await page.locator('#result-share').isVisible(), false);
   const frozen = await progress();
   await page.clock.runFor(1000);
   assert.equal(await progress(), frozen);
@@ -176,9 +177,21 @@ export async function checkHappyResults(context, page, { output }) {
   );
   const png = await readFile(await download.path());
   assert.equal(png.subarray(1, 4).toString(), 'PNG');
-  assert.equal(png.readUInt32BE(16), 960);
-  assert.equal(png.readUInt32BE(20), 960);
+  assert.ok(png.readUInt32BE(16) >= 960);
+  assert.ok(png.readUInt32BE(20) > png.readUInt32BE(16));
   const card = share.locator('#score-card');
+  assert.deepEqual(await card.evaluate((el) => [el.width, el.height]), [
+    png.readUInt32BE(16),
+    png.readUInt32BE(20),
+  ]);
+  assert.ok(
+    await share
+      .locator('#share-preview')
+      .evaluate((el) => el.scrollHeight > el.clientHeight),
+  );
+  const sharedRows = (await share.locator('#score-splits').textContent())
+    .split('\n')
+    .slice(1);
   const beachCard = await card.evaluate((el) => el.toDataURL());
   assert.ok(
     await card.evaluate(async (canvas, encoded) => {
@@ -243,6 +256,10 @@ export async function checkHappyResults(context, page, { output }) {
     );
   assert.equal(rows.length, SCENES.length);
   assert.deepEqual(
+    sharedRows,
+    rows.map((row) => row.join(' / ')),
+  );
+  assert.deepEqual(
     rows.map((r) => r[0]),
     SCENES.map((s) => s.name),
   );
@@ -258,6 +275,8 @@ export async function checkHappyResults(context, page, { output }) {
     await page.locator('#total-time').innerText(),
     formatDuration(ledger),
   );
+  assert.ok(caption.includes(await page.locator('#total-time').innerText()));
+  assert.ok(caption.includes(await page.locator('#total-score').innerText()));
   await page.locator('#replay-results').click();
   await page.clock.runFor(200);
   assert.equal(await phase(), 'scene');

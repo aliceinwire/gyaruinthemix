@@ -990,11 +990,19 @@ body[data-screen='crashed'] .start-actions {
   margin: 0;
   font-size: 1.15rem;
 }
-#score-card {
-  width: min(100%, 40dvh);
-  height: auto;
-  margin: 0.75rem auto;
+#share-preview {
+  max-height: 46dvh;
+  margin: 0.75rem 0;
+  overflow: auto;
+  overscroll-behavior: contain;
   border: 1px solid var(--line);
+}
+#share-preview:focus-visible {
+  outline: 2px solid var(--cyan);
+}
+#score-card {
+  width: 100%;
+  height: auto;
 }
 .share-caption-label {
   color: var(--cyan);

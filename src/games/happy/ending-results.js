@@ -48,40 +48,64 @@ export function drawEndingResults(ctx, game, text) {
 }
 
 export function drawScoreCard(canvas, scene, result, text) {
-  // Design in the game's 320-pixel coordinate system and export at 3x.
-  canvas.width = canvas.height = 960;
+  const width = 288,
+    tableTop = 169,
+    rowHeight = 11;
+  const missing = result.rows.some((row) => row.score === null);
+  const bottom = tableTop + result.rows.length * rowHeight;
+  const height = bottom + (missing ? 20 : 7);
+  canvas.width = width * 4;
+  canvas.height = height * 4;
   const ctx = canvas.getContext('2d');
-  ctx.scale(3, 3);
+  ctx.scale(4, 4);
   ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = '#13081e';
-  ctx.fillRect(0, 0, 320, 320);
+  ctx.fillRect(0, 0, width, height);
+  const textWidth = (word) => word.length * 6 - 1;
+  const right = (word, edge, y, color, scale = 1) =>
+    text(ctx, word, edge - textWidth(word) * scale, y, color, scale);
+  const edge = width - 11;
 
-  const right = (word, y, color) =>
-    text(ctx, word, 308 - (word.length * 6 - 1), y, color);
-  text(ctx, 'GYARUINTHEMIX', 12, 7, 20);
-  text(ctx, 'HAPPY RETRO BOUNCE REACTOR', 12, 19, 9);
-  right(result.city, 7, 10);
-  right(result.finished ? 'FINISH' : 'GAME OVER', 19, 21);
-  // Keep the original proportions and the car and crew at the foot of the frame.
-  ctx.drawImage(scene, 0, 51, 320, 224, 0, 32, 320, 224);
+  text(ctx, 'GYARUINTHEMIX', 11, 6, 20);
+  text(ctx, 'HAPPY RETRO BOUNCE REACTOR', 11, 17, 9);
+  right(result.city, edge, 6, 10);
+  right('FINISH', edge, 17, 21);
+  // Keep the crew and their car in the Ishigaki beach panorama.
+  ctx.drawImage(scene, 16, 192, width, 73, 0, 29, width, 73);
   ctx.fillStyle = '#dd3388';
-  ctx.fillRect(0, 30, 320, 2);
-  ctx.fillRect(0, 256, 320, 2);
+  ctx.fillRect(0, 27, width, 2);
+  ctx.fillRect(0, 102, width, 2);
 
-  text(ctx, 'FINAL SCORE', 12, 266, 21);
-  text(ctx, 'RUN TIME', 208, 266, 10);
+  text(ctx, 'TOTAL SCORE', 11, 111, 21);
+  right('TOTAL TIME', edge, 111, 10);
   const number = String(result.score);
-  const scoreScale = Math.min(5, Math.floor(184 / (number.length * 6 - 1)));
-  text(ctx, number, 12, 296 - Math.floor((7 * scoreScale) / 2), 29, scoreScale);
-  const timeScale = result.time.length <= 8 ? 2 : 1;
-  text(
-    ctx,
-    result.time,
-    208,
-    296 - Math.floor((7 * timeScale) / 2),
-    9,
-    timeScale,
+  const scoreScale = Math.min(4, Math.floor(145 / textWidth(number)));
+  const timeScale = Math.min(2, Math.floor(107 / textWidth(result.time)));
+  text(ctx, number, 11, 136 - Math.floor((7 * scoreScale) / 2), 29, scoreScale);
+  right(result.time, edge, 136 - Math.floor((7 * timeScale) / 2), 9, timeScale);
+
+  const scores = result.rows.map((row) =>
+    row.score === null ? '--' : String(row.score),
   );
-  ctx.fillStyle = '#50354c';
-  ctx.fillRect(196, 265, 1, 48);
+  const timeEdge = edge - Math.max(64, ...scores.map(textWidth)) - 12;
+  ctx.fillStyle = '#35203d';
+  ctx.fillRect(0, 155, width, tableTop - 155);
+  text(ctx, 'CITY', 28, 159, 9);
+  right('TIME', timeEdge, 159, 10);
+  right('SCORE', edge, 159, 21);
+  result.rows.forEach((row, index) => {
+    const y = tableTop + rowHeight * index;
+    if (index % 2 === 0) {
+      ctx.fillStyle = '#201328';
+      ctx.fillRect(0, y, width, rowHeight);
+    }
+    const carry = row.name === 'EARLIER SAVE';
+    if (!carry) text(ctx, String(index + 1).padStart(2, '0'), 10, y + 2, 15);
+    text(ctx, row.name, 28, y + 2, carry ? 21 : 9);
+    right(row.time, timeEdge, y + 2, 10);
+    right(scores[index], edge, y + 2, 29);
+  });
+  ctx.fillStyle = '#dd3388';
+  ctx.fillRect(0, bottom + 2, width, 1);
+  if (missing) text(ctx, '--  SPLIT NOT RECORDED', 11, bottom + 8, 9);
 }

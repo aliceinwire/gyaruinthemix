@@ -1,30 +1,50 @@
 import { canonicalUrl } from '../../data/urls.mjs';
 import { COPY } from './i18n.js';
-import { finalScore, formatDuration } from './results.js';
+import { formatDuration, resultsRows } from './results.js';
 import { SCENES } from './itinerary.js';
 
 export function scorePost(run, language) {
-  const finished = run.status === 'finished';
-  if (!finished && run.status !== 'crashed') return null;
-  const score = finalScore(run);
+  if (run.status !== 'finished') return null;
+  const score = Math.floor(run.score);
   const result = {
-    finished,
     score,
     city: SCENES[run.checkpoint].name,
     time: formatDuration(run.elapsed),
+    rows: resultsRows(run).map(({ name, time, score }) => ({
+      name,
+      time: formatDuration(time),
+      score,
+    })),
   };
   const copy = COPY[language];
-  const summary = (finished ? copy.shareFinish : copy.shareGameOver)
+  const summary = copy.shareFinish
+    .replace('{cities}', String(SCENES.length))
     .replace('{score}', score.toLocaleString(language))
-    .replace('{time}', result.time)
-    .replace('{city}', result.city);
+    .replace('{time}', result.time);
+  const description = [
+    [copy.cityLabel, copy.timeLabel, copy.score].join(' / '),
+    ...result.rows.map((row) =>
+      [
+        row.name === 'EARLIER SAVE' ? copy.earlierSave : row.name,
+        row.time,
+        row.score === null
+          ? copy.notRecorded
+          : row.score.toLocaleString(language),
+      ].join(' / '),
+    ),
+  ].join('\n');
   const artistTag =
     language === 'ja' ? '#ギャルインザミックス' : '#GYARUINTHEMIX';
   const text = `${summary}\n${artistTag} #HappyRetroBounceReactor`;
   const url = canonicalUrl('/game/');
   const intent = new URL('https://x.com/intent/tweet');
   intent.search = new URLSearchParams({ text, url, lang: language }).toString();
-  return { result, caption: `${text}\n${url}`, intent: intent.href };
+  return {
+    result,
+    description,
+    caption: `${text}\n${url}`,
+    intent: intent.href,
+  };
 }
 
 export function createScoreShare(dialog, platform = globalThis.navigator) {
@@ -95,6 +115,7 @@ export function createScoreShare(dialog, platform = globalThis.navigator) {
     const filename = `happy-retro-score-${post.result.score}.png`;
     save.download = filename;
     card.setAttribute('aria-label', post.caption.split('\n')[0]);
+    find('score-splits').textContent = post.description;
     status.textContent = copy.sharePreparing;
     if (!dialog.open) dialog.showModal();
     function failed() {
@@ -105,6 +126,7 @@ export function createScoreShare(dialog, platform = globalThis.navigator) {
     }
     try {
       render(card, game, post.result);
+      find('share-preview').scrollTop = 0;
       card.toBlob((blob) => {
         if (current !== revision || !dialog.open) return;
         if (!blob) {

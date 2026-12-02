@@ -19,9 +19,7 @@ export const COPY = {
     shareScore: 'Xでスコアをシェア',
     runScore: '今回のスコア',
     shareFinish:
-      '『Happy Retro Bounce Reactor』で中野から石垣まで完走！ {score}点、タイムは{time}やで。',
-    shareGameOver:
-      '『Happy Retro Bounce Reactor』で{city}まで来たで！ 今回は{score}点、タイムは{time}。',
+      '『Happy Retro Bounce Reactor』で中野から石垣まで{cities}都市を完走！ 合計{score}点、タイムは{time}やで。',
     shareFile: '画像と文章をシェア',
     shareSave: '画像を保存',
     shareDraft: 'Xの投稿画面を開く',
@@ -132,9 +130,7 @@ export const COPY = {
     shareScore: 'Share score on X',
     runScore: 'Run score',
     shareFinish:
-      'I drove from Nakano to Ishigaki in {time} and scored {score} points in Happy Retro Bounce Reactor!',
-    shareGameOver:
-      'I made it to {city} in {time} with {score} points in Happy Retro Bounce Reactor!',
+      'I cleared the {cities}-city run from Nakano to Ishigaki in Happy Retro Bounce Reactor! Total score {score}, total time {time}.',
     shareFile: 'Share image and text',
     shareSave: 'Save score image',
     shareDraft: 'Open X draft',
@@ -247,9 +243,7 @@ export const COPY = {
     shareScore: 'Condividi il punteggio su X',
     runScore: 'Punteggio della corsa',
     shareFinish:
-      'Da Nakano a Ishigaki in {time}, con {score} punti in Happy Retro Bounce Reactor!',
-    shareGameOver:
-      'In Happy Retro Bounce Reactor ho raggiunto {city} in {time} con {score} punti!',
+      'Ho completato tutte le {cities} tappe da Nakano a Ishigaki in Happy Retro Bounce Reactor! Punteggio totale {score}, tempo totale {time}.',
     shareFile: 'Condividi immagine e testo',
     shareSave: 'Salva immagine',
     shareDraft: 'Apri la bozza su X',
