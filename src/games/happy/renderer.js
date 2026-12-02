@@ -20,7 +20,7 @@ import { trafficAt } from './traffic.js';
 import { visiblePickups } from './simulation.js';
 import { crashPose } from './crash.js';
 import { CRASH_ART } from './crash-characters.js';
-import { drawEndingResults } from './ending-results.js';
+import { drawEndingResults, drawScoreCard } from './ending-results.js';
 import { controlAt } from './controls.js';
 import * as dep0 from './route.js';
 import * as dep1 from './markings.js';
@@ -1805,6 +1805,15 @@ async function makeRenderer(canvas) {
       ctx.putImageData(endingBackground, 0, 0);
       drawEndingResults(ctx, game, text);
       return ctx.getImageData(0, 0, SIZE, SIZE).data;
+    },
+    scoreCard(target, game, result) {
+      this.draw(game);
+      let scene = canvas;
+      if (game.status === 'finished') {
+        scene = createCanvas(SIZE, SIZE);
+        scene.getContext('2d').putImageData(endingBackground, 0, 0);
+      }
+      drawScoreCard(target, scene, result, text);
     },
   };
 }

@@ -13,9 +13,15 @@ import { SCENES, NAV } from './route.js';
 import { cityIndexAt } from './itinerary.js';
 import { COPY } from './i18n.js';
 import { controlAt } from './controls.js';
-import { formatDuration, resultsRows, endingPresentation } from './results.js';
+import {
+  formatDuration,
+  resultsRows,
+  endingPresentation,
+  finalScore,
+} from './results.js';
 import { createSound } from './sound.js';
 import { createPickupSound } from './pickup-sound.js';
+import { createScoreShare } from './score-share.js';
 import {
   installGestureInput,
   loadControlMode,
@@ -57,6 +63,8 @@ run.reducedMotion = window.matchMedia(
   '(prefers-reduced-motion: reduce)',
 ).matches;
 const canvas = $('happy-road');
+const shareDialog = $('score-share-dialog');
+const scoreShare = createScoreShare(shareDialog);
 let controlMode = loadControlMode(storage);
 let gestureState = { steer: 0, boost: false, brake: false };
 const gestures = installGestureInput(canvas, {
@@ -167,10 +175,13 @@ function updateOverlay() {
   $('restart').hidden = overlay === 'menu';
   $('view-sunset').hidden = overlay !== 'finished';
   $('replay-results').hidden = overlay !== 'finished';
+  $('result-share').hidden = !['finished', 'crashed'].includes(overlay);
   $('city-results-report').hidden = overlay !== 'finished';
   $('result').hidden = !['finished', 'crashed'].includes(overlay);
   $('result').textContent =
-    `${t('score')} ${Math.floor(run.score).toLocaleString()} / ${t('best')} ${Math.floor(best).toLocaleString()}`;
+    overlay === 'crashed'
+      ? `${t('runScore')} ${finalScore(run).toLocaleString(language)}`
+      : `${t('score')} ${Math.floor(run.score).toLocaleString(language)} / ${t('best')} ${Math.floor(best).toLocaleString(language)}`;
   $('load-status').hidden = overlay !== 'menu';
   $('load-status').textContent = t(ready ? 'ready' : 'loading');
   $('start').disabled = !ready;
@@ -202,6 +213,7 @@ function storeCheckpoint(recover = false) {
 }
 function start(continueSaved = false) {
   if (!ready) return;
+  scoreShare.close();
   const gentle = reduced.checked;
   run = createRun(continueSaved ? saved : null);
   run.reducedMotion = gentle;
@@ -410,6 +422,7 @@ const keymap = {
 const physicallyHeld = new Set();
 const blockedKeys = new Set();
 document.addEventListener('keydown', (event) => {
+  if (shareDialog.open) return;
   if (
     event.target.closest('select,input,a,button,[role=slider],.happy-radio') &&
     event.code !== 'Escape'
@@ -487,6 +500,12 @@ $('view-sunset').addEventListener('click', sunset);
 $('ending-sunset').addEventListener('click', sunset);
 $('ending-restart').addEventListener('click', () => start());
 $('ending-results').addEventListener('click', () => showOverlay('finished'));
+for (const button of [$('result-share'), $('ending-share')])
+  button.addEventListener('click', () => {
+    scoreShare.open(run, language, (target, game, result) =>
+      renderer.scoreCard(target, game, result),
+    );
+  });
 $('replay-results').addEventListener('click', () => {
   run.showEndingResults = true;
   run.endingElapsed = 0;

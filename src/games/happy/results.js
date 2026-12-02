@@ -77,6 +77,13 @@ export function resultsRows(run) {
     });
   return rows;
 }
+export function finalScore(run) {
+  return Math.floor(
+    run.status === 'crashed'
+      ? (run.crash?.scoreAtImpact ?? run.score)
+      : run.score,
+  );
+}
 export function formatDuration(seconds) {
   if (!safe(seconds) || seconds < 0) return '--:--.--';
   const hundredths = Math.floor(seconds * 100 + 1e-6),
