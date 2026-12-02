@@ -122,17 +122,9 @@ export async function checkHappyRoutes(page, { output }) {
     await page.locator('#result').innerText(),
   );
   assert.ok(Number(earned.replaceAll(',', '')) >= 4000);
-  await page.locator('#result-share').click();
-  const share = page.locator('#score-share-dialog');
-  const save = share.locator('#save-score-card');
-  await save.waitFor();
-  assert.equal(
-    await save.getAttribute('download'),
-    `happy-retro-score-${earned.replaceAll(',', '')}.png`,
-  );
-  const caption = await share.locator('#share-caption').inputValue();
-  assert.ok(caption.includes(earned) && caption.includes('NAKANO'));
-  await share.locator('form button').click();
+  assert.equal(await page.locator('#result-share').isVisible(), false);
+  assert.equal(await page.locator('#ending-share').isVisible(), false);
+  assert.equal(await page.locator('#score-share-dialog').isVisible(), false);
   await page.locator('#retry-checkpoint').click();
   await page.clock.runFor(100);
   assert.equal(await number('health'), 100);

@@ -1807,12 +1807,10 @@ async function makeRenderer(canvas) {
       return ctx.getImageData(0, 0, SIZE, SIZE).data;
     },
     scoreCard(target, game, result) {
+      if (game.status !== 'finished') return;
       this.draw(game);
-      let scene = canvas;
-      if (game.status === 'finished') {
-        scene = createCanvas(SIZE, SIZE);
-        scene.getContext('2d').putImageData(endingBackground, 0, 0);
-      }
+      const scene = createCanvas(SIZE, SIZE);
+      scene.getContext('2d').putImageData(endingBackground, 0, 0);
       drawScoreCard(target, scene, result, text);
     },
   };

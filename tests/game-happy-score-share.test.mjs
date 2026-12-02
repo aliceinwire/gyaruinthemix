@@ -1,23 +1,28 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { cityNamed } from '../src/games/happy/itinerary.js';
+import { SCENES } from '../src/games/happy/itinerary.js';
+import { formatDuration } from '../src/games/happy/results.js';
 import { COPY } from '../src/games/happy/i18n.js';
 import { drawScoreCard } from '../src/games/happy/ending-results.js';
 import { createScoreShare, scorePost } from '../src/games/happy/score-share.js';
 
-const finish = {
-  status: 'finished',
-  score: 42680.9,
-  elapsed: 754.32,
-  checkpoint: cityNamed('ISHIGAKI').index,
-};
-const crash = {
-  status: 'crashed',
-  score: 0,
-  elapsed: 121.25,
-  checkpoint: cityNamed('HAKONE').index,
-  crash: { scoreAtImpact: 7654 },
-};
+function finishedRun(score = 42680.9, elapsed = 754.32) {
+  const last = SCENES.at(-1);
+  const points = Math.floor(Math.floor(score) / SCENES.length);
+  const cities = SCENES.map((city) => ({
+    index: city.index,
+    time: city === last ? elapsed - city.start : city.duration,
+    score: city === last ? Math.floor(score) - city.index * points : points,
+  }));
+  return {
+    status: 'finished',
+    score,
+    elapsed,
+    checkpoint: last.index,
+    ledger: { cities, earlierTime: 0, earlierScore: 0 },
+  };
+}
+const finish = finishedRun();
 const png = new Blob(['score image'], { type: 'image/png' });
 
 function setup(platform = {}) {
@@ -78,42 +83,66 @@ function setup(platform = {}) {
   };
 }
 
-test('a localized X draft includes the exact score, time, hashtags and canonical play link', () => {
-  for (const language of ['ja', 'en', 'it']) {
-    for (const run of [finish, crash]) {
-      const { caption, intent, result } = scorePost(run, language);
-      const url = new URL(intent),
-        expected = run === finish ? 42680 : 7654;
-      assert.equal(result.score, expected);
-      assert.equal(result.city, run === finish ? 'ISHIGAKI' : 'HAKONE');
-      assert.equal(result.time, run === finish ? '12:34.32' : '02:01.25');
-      assert.ok(caption.includes(expected.toLocaleString(language)));
-      assert.ok(caption.includes(result.time));
-      if (run === crash) assert.ok(caption.includes('HAKONE'));
-      assert.ok(
-        caption.includes(
-          language === 'ja' ? '#ギャルインザミックス' : '#GYARUINTHEMIX',
-        ),
-      );
-      assert.ok(caption.includes('#HappyRetroBounceReactor'));
-      assert.equal(url.origin + url.pathname, 'https://x.com/intent/tweet');
-      assert.equal(
-        url.searchParams.get('url'),
-        'https://gyaruinthemix.com/game/',
-      );
-      assert.equal(url.searchParams.get('lang'), language);
-      assert.equal(
-        url.searchParams.get('text') + '\n' + url.searchParams.get('url'),
-        caption,
-      );
-    }
+test('only a finished run produces a shareable card or opens the share dialog', () => {
+  const { dialog, open } = setup();
+  for (const status of ['ready', 'running', 'paused', 'crashed']) {
+    const game = { ...finish, status };
+    assert.equal(scorePost(game, 'en'), null);
+    open(game);
+    assert.equal(dialog.open, false);
   }
-  for (const status of ['ready', 'running', 'paused'])
-    assert.equal(scorePost({ ...crash, status }, 'en'), null);
-  assert.equal(
-    scorePost({ ...crash, crash: { scoreAtImpact: 0 } }, 'en').result.score,
-    0,
-  );
+});
+
+test('a localized finish post includes the route totals and every recorded city in order', () => {
+  for (const language of ['ja', 'en', 'it']) {
+    const { caption, intent, description, result } = scorePost(
+      finish,
+      language,
+    );
+    const url = new URL(intent);
+    assert.equal(result.score, 42680);
+    assert.equal(result.city, 'ISHIGAKI');
+    assert.equal(result.time, '12:34.32');
+    assert.equal(result.rows.length, 34);
+    assert.equal(
+      result.rows.reduce((sum, row) => sum + row.score, 0),
+      result.score,
+    );
+    assert.deepEqual(
+      result.rows,
+      finish.ledger.cities.map(({ index, time, score }) => ({
+        name: SCENES[index].name,
+        time: formatDuration(time),
+        score,
+      })),
+    );
+    assert.deepEqual(
+      description.split('\n').slice(1),
+      result.rows.map(
+        (row) =>
+          `${row.name} / ${row.time} / ${row.score.toLocaleString(language)}`,
+      ),
+    );
+    assert.ok(caption.includes(result.score.toLocaleString(language)));
+    assert.ok(caption.includes(result.time));
+    assert.ok(caption.includes('34'));
+    assert.ok(
+      caption.includes(
+        language === 'ja' ? '#ギャルインザミックス' : '#GYARUINTHEMIX',
+      ),
+    );
+    assert.ok(caption.includes('#HappyRetroBounceReactor'));
+    assert.equal(url.origin + url.pathname, 'https://x.com/intent/tweet');
+    assert.equal(
+      url.searchParams.get('url'),
+      'https://gyaruinthemix.com/game/',
+    );
+    assert.equal(url.searchParams.get('lang'), language);
+    assert.equal(
+      url.searchParams.get('text') + '\n' + url.searchParams.get('url'),
+      caption,
+    );
+  }
 });
 
 test('one tap hands off one labeled PNG and the complete caption after encoding', async () => {
@@ -152,25 +181,28 @@ test('one tap hands off one labeled PNG and the complete caption after encoding'
   await assert.rejects(fetch(url));
 });
 
-test('the card draws the exact score, city and time inside the image for short and long results', () => {
-  for (const run of [
-    finish,
-    crash,
-    { ...finish, score: Number.MAX_SAFE_INTEGER, elapsed: 80000 },
-    { ...finish, score: 0 },
-  ]) {
+test('the full PNG draws the totals and a distinct, unclipped time and score on each city row', () => {
+  const large = finishedRun(Number.MAX_SAFE_INTEGER, 80000);
+  large.ledger.cities.forEach((row) => {
+    row.score = 0;
+  });
+  large.ledger.cities[0].score = Number.MAX_SAFE_INTEGER;
+  large.ledger.cities[1].score = -Number.MAX_SAFE_INTEGER;
+  large.ledger.cities[2].score = Number.MAX_SAFE_INTEGER;
+  for (const run of [finish, large, finishedRun(0)]) {
     const { result } = scorePost(run, 'en');
     const scene = {},
       labels = [];
     const ctx = {
       scale(x, y) {
-        assert.deepEqual([x, y], [3, 3]);
+        this.zoom = x;
+        assert.equal(x, y);
       },
       fillRect() {},
       drawImage(source, sx, sy, sw, sh, x, y, w, h) {
         assert.equal(source, scene);
         assert.equal(sw / sh, w / h);
-        assert.ok(sy + sh <= 282 && y + h <= 320);
+        assert.ok(sy + sh <= 282);
       },
     };
     const canvas = { getContext: () => ctx };
@@ -179,26 +211,70 @@ test('the card draws the exact score, city and time inside the image for short a
       scene,
       result,
       (_ctx, value, x, y, _color, scale = 1) => {
-        labels.push(value);
+        labels.push({ value, x, y, width: (value.length * 6 - 1) * scale });
         assert.ok(
           scale >= 1 &&
             x >= 0 &&
-            x + (value.length * 6 - 1) * scale <= 320 &&
-            y + 7 * scale <= 320,
+            x + (value.length * 6 - 1) * scale <= canvas.width / ctx.zoom &&
+            y + 7 * scale <= canvas.height / ctx.zoom,
         );
       },
     );
-    assert.equal(canvas.width, 960);
-    assert.equal(canvas.height, 960);
+    assert.ok(canvas.width >= 960 && canvas.height > canvas.width);
     assert.equal(ctx.imageSmoothingEnabled, false);
+    const values = labels.map((p) => p.value);
     for (const label of [
+      'TOTAL SCORE',
       String(result.score),
+      'TOTAL TIME',
       result.time,
-      result.city,
-      result.finished ? 'FINISH' : 'GAME OVER',
+      'FINISH',
     ])
-      assert.ok(labels.includes(label));
+      assert.ok(values.includes(label));
+    let previousY = 0;
+    for (const [i, row] of result.rows.entries()) {
+      const { y } = labels.findLast((p) => p.value === row.name);
+      assert.ok(y > previousY);
+      previousY = y;
+      const line = labels.filter((p) => p.y === y);
+      assert.deepEqual(
+        line.map((p) => p.value),
+        [String(i + 1).padStart(2, '0'), row.name, row.time, String(row.score)],
+      );
+      for (let j = 1; j < line.length; j++)
+        assert.ok(line[j - 1].x + line[j - 1].width < line[j].x);
+    }
   }
+});
+
+test('older saves retain the combined carry and leave missing city splits unrecorded', () => {
+  const game = finishedRun();
+  const ledger = game.ledger;
+  for (const row of ledger.cities.slice(0, 2)) {
+    ledger.earlierTime += row.time;
+    ledger.earlierScore += row.score;
+    ledger.cities[row.index] = null;
+  }
+  const { result, description } = scorePost(game, 'it');
+  assert.equal(result.rows.length, SCENES.length + 1);
+  for (const [i, row] of result.rows.slice(0, 2).entries()) {
+    assert.deepEqual(row, {
+      name: SCENES[i].name,
+      time: '--:--.--',
+      score: null,
+    });
+    assert.ok(description.includes(COPY.it.notRecorded));
+  }
+  assert.deepEqual(result.rows.at(-1), {
+    name: 'EARLIER SAVE',
+    time: formatDuration(ledger.earlierTime),
+    score: ledger.earlierScore,
+  });
+  assert.ok(description.includes(COPY.it.earlierSave));
+  assert.equal(
+    result.rows.reduce((sum, row) => sum + (row.score ?? 0), 0),
+    result.score,
+  );
 });
 
 test('cancelling keeps the card available and a rejected handoff offers manual attachment', async () => {
@@ -232,7 +308,8 @@ test('download and draft follow the latest run, including after a failed export 
   assert.equal(dialog.open, false);
   open();
   share.close();
-  open(crash, 'it');
+  const nextFinish = finishedRun(7654);
+  open(nextFinish, 'it');
   encode();
   assert.equal(
     el('save-score-card').hidden,
@@ -248,13 +325,13 @@ test('download and draft follow the latest run, including after a failed export 
   assert.equal(save.hidden, false);
   assert.equal(el('retry-score-card').hidden, true);
   assert.equal(el('share-score-file').hidden, true);
-  assert.equal(el('open-x-draft').href, scorePost(crash, 'it').intent);
+  assert.equal(el('open-x-draft').href, scorePost(nextFinish, 'it').intent);
   assert.equal(el('share-status').textContent, COPY.it.shareManualHint);
   const downloaded = await (await fetch(save.href)).blob();
   assert.equal(downloaded.type, 'image/png');
   assert.deepEqual(await downloaded.bytes(), await png.bytes());
   el('copy-score-caption').click();
   assert.equal(el('share-caption').selected, true);
-  assert.equal(el('share-caption').value, scorePost(crash, 'it').caption);
+  assert.equal(el('share-caption').value, scorePost(nextFinish, 'it').caption);
   share.close();
 });
