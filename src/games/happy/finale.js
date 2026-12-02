@@ -1,5 +1,6 @@
 import * as dep0 from './ports.js';
 import { createCanvas } from './canvas.js';
+import { drawCockpitCrew } from './crew.js';
 import * as dep1 from './panels.js';
 const P = dep0,
   PANELS = dep1;
@@ -23,7 +24,7 @@ function doorGeometry(amount) {
     { x, y: DOOR.y + DOOR.h + drop },
   ];
 }
-function createFinale(ctx, palette, assets, peopleMotion) {
+function createFinale(ctx, palette, assets) {
   const door = createCanvas(DOOR.w, DOOR.h),
     doorCtx = door.getContext('2d');
   doorCtx.imageSmoothingEnabled = false;
@@ -179,31 +180,12 @@ function createFinale(ctx, palette, assets, peopleMotion) {
           e.side,
         ) * p.scale;
     const cut = Math.round(s.height * 0.3),
-      motion = peopleMotion(m.t, m),
-      y = p.y - m.pulse * 0.65 * (1 - smooth(710.4, 710.7, m.t));
+      y = p.y - m.crew.pulse * 0.65 * (1 - smooth(710.4, 710.7, m.t));
     image(s, p.x - width / 2, y - height, width, height);
     ctx.save();
     ctx.translate(p.x, y - height);
     ctx.scale(width / s.width, height / s.height);
-    for (const [frame, cx, cy] of [
-      [
-        3 + motion.passengerPose,
-        -10 + motion.passengerX * 0.5,
-        cut + 3 + motion.passengerY * 0.5,
-      ],
-      [
-        motion.driverPose,
-        10 + motion.driverX * 0.4,
-        cut + 3 + motion.driverY * 0.4,
-      ],
-    ]) {
-      const a = assets.occupants[frame];
-      ctx.drawImage(
-        a.image,
-        Math.round(cx - a.anchorX),
-        Math.round(cy - a.anchorY),
-      );
-    }
+    drawCockpitCrew(ctx, assets.occupants, m.crew, 0, cut + 3);
     ctx.drawImage(
       s,
       0,

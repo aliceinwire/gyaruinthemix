@@ -640,7 +640,11 @@ function loop(now) {
     drawingAt = now;
     const state =
       overlay === 'menu' ? { ...run, progress: 8, elapsed: 8 } : run;
-    state.musicTime = sound.time ?? state.elapsed;
+    if (state.status !== 'paused' || state.musicTime === undefined) {
+      const playback = sound.playback;
+      state.musicTime = playback?.time ?? state.elapsed;
+      state.crewPlayback = playback;
+    }
     renderer.draw(state);
     needsDraw = false;
   }

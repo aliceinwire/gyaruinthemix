@@ -1,4 +1,4 @@
-import { readMusicSpectrum, readMusicTimeline, SILENT_MUSIC } from './music-reactivity.js';
+import { musicOnsets, readMusicSpectrum, readMusicTimeline, SILENT_MUSIC } from './music-reactivity.js';
 /** One bass-to-treble sample feeds both the radio display and the game artwork. */
 const BLOCKS = '▁▂▃▄▅▆▇█';
 export const RADIO_IDLE_BARS = BLOCKS[0].repeat(5);
@@ -121,6 +121,7 @@ export function createRadioEqualizer({
   stop();
   return {
     unlock,
+    get onsets() { return musicOnsets(timeline); },
     get reactivity() { return active() ? music : SILENT_MUSIC; },
     update(state) {
       if (timeline !== (state.spectrum || null)) { timeline = state.spectrum || null; stop(); }

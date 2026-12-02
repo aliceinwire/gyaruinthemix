@@ -189,8 +189,23 @@ export function createSound(
       generation++;
       stereo?.destroy();
     },
-    get time() {
-      return client?.state.playing ? client.state.currentTime : null;
+    get playback() {
+      const state = client?.state;
+      if (!state?.playing) return null;
+      const audible =
+        state.status === 'playing' &&
+        !state.seeking &&
+        !state.ended &&
+        !state.muted &&
+        state.volume > 0;
+      const theme = isHappy(state.track);
+      return {
+        time: state.currentTime,
+        audible,
+        theme,
+        onsets: audible && !theme ? stereo.equalizer.onsets : null,
+        levels: audible && !theme ? stereo.equalizer.reactivity : null,
+      };
     },
   };
 }

@@ -16,6 +16,7 @@ import {
   structureSpan,
 } from './road-structures.js';
 import { assets } from './assets.js';
+import { crewMotion, drawCockpitCrew } from './crew.js';
 import { trafficAt } from './traffic.js';
 import { visiblePickups } from './simulation.js';
 import { crashPose } from './crash.js';
@@ -233,6 +234,7 @@ function music(t) {
   }
   const elapsed = lo > 0 ? t - events[lo - 1] : 10;
   return {
+    musicTime: t,
     beat,
     pulse: Math.exp(-elapsed * 17),
     bass: envelope(TIMING.bass, t),
@@ -315,22 +317,6 @@ function motion(t, routeChoices) {
 function project(z, m, outside = false) {
   return R.point(z, m, outside);
 }
-function peopleMotion(t, m) {
-  const b = Math.max(0, m.beat),
-    phase = ((b % 16) + 16) % 16;
-  const driverPose = phase < 2 ? 1 : Math.floor(b / 2) % 2 ? 2 : 0;
-  const passengerPose =
-    phase >= 4 && phase < 8 ? 1 : phase >= 12 && phase < 15 ? 2 : 0;
-  return {
-    driverPose,
-    passengerPose,
-    driverX: Math.round(Math.sin(b * Math.PI) * 0.9),
-    driverY: Math.round(-m.pulse * 1.2 + Math.sin(t * 2) * 0.6),
-    passengerX: Math.round(Math.sin(b * Math.PI + 0.8) * 1.1),
-    passengerY: Math.round(-m.pulse * 2 + Math.sin(b * Math.PI + 0.8) * 0.7),
-    wind: Math.round(Math.sin(t * (7 + m.weather.wind * 2)) * m.weather.wind),
-  };
-}
 const BAYER = [
   [0, 8, 2, 10],
   [12, 4, 14, 6],
@@ -355,7 +341,7 @@ async function makeRenderer(canvas) {
       live = PLAYER[Math.min(PLAYER.length - 1, n)];
     return {
       x: p.center + ((p.half * 2) / 3) * live.lane,
-      y: PLAYER_Y - Math.round(2 * m.pulse),
+      y: PLAYER_Y - Math.round(2 * (m.crew?.pulse ?? 0)),
     };
   }
   const a = await assets(),
@@ -366,7 +352,7 @@ async function makeRenderer(canvas) {
   a.cityScenery = createCityScenery(PALETTE, a.vegetationSheet);
   a.cityBackdrops = createCityBackdrops(a.cityBuildings, PALETTE);
   const lights = dep8.createVehicleLights(ctx, PALETTE, a.cars);
-  const marine = dep9.createMarine(ctx, PALETTE, a, peopleMotion, text, lights);
+  const marine = dep9.createMarine(ctx, PALETTE, a, text, lights);
   const drawTunnels = createTunnelRenderer(ctx, PALETTE);
   const structures = createRoadStructures(ctx, PALETTE);
   const imageData = ctx.createImageData(SIZE, SIZE),
@@ -1215,23 +1201,12 @@ async function makeRenderer(canvas) {
       PALETTE,
     );
   }
-  function player(n, m, freezePeople = false) {
+  function player(n, m) {
     const p = PLAYER[n],
       position = playerPosition(n, m),
       steering = p.velocity * 0.6 + m.curve * 0.012,
       idx = m.ship > 0.5 ? 0 : steering > 0.2 ? 2 : steering < -0.2 ? 1 : 0,
-      sprite = a.cars[idx],
-      people = freezePeople
-        ? {
-            driverPose: 0,
-            passengerPose: 0,
-            driverX: 0,
-            driverY: 0,
-            passengerX: 0,
-            passengerY: 0,
-            wind: 0,
-          }
-        : peopleMotion(m.t, m);
+      sprite = a.cars[idx];
     ctx.save();
     ctx.globalAlpha = (1 - m.park) * (1 - m.ship) * (m.recoveryAlpha ?? 1);
     const x = Math.round(position.x),
@@ -1243,28 +1218,7 @@ async function makeRenderer(canvas) {
     ctx.fillStyle = PALETTE[0];
     ctx.fillRect(x - 21, PLAYER_Y - 1, 42, 3);
     ctx.drawImage(sprite, x - Math.floor(sprite.width / 2), top);
-    const person = (frame, cx, cy, sway, flip = false) => {
-      const actor = a.occupants[frame];
-      ctx.save();
-      ctx.translate(Math.round(cx), Math.round(cy));
-      ctx.rotate(sway);
-      if (flip) ctx.scale(-1, 1);
-      ctx.drawImage(actor.image, Math.round(-actor.anchorX), -actor.anchorY);
-      ctx.restore();
-    };
-    person(
-      3 + people.passengerPose,
-      cockpitX - 10 + people.passengerX + people.wind,
-      waistY + people.passengerY,
-      freezePeople ? 0 : Math.sin(m.beat * Math.PI) * 0.055,
-    );
-    person(
-      people.driverPose,
-      cockpitX + 10 + people.driverX,
-      waistY + people.driverY,
-      freezePeople ? 0 : Math.sin(m.beat * Math.PI + 0.5) * 0.035,
-      people.driverPose === 1,
-    );
+    drawCockpitCrew(ctx, a.occupants, m.crew, cockpitX, waistY);
     ctx.drawImage(
       sprite,
       0,
@@ -1292,12 +1246,12 @@ async function makeRenderer(canvas) {
   }
   function accident(n, m) {
     if (activeGame.crash.age < 0.12) {
-      player(n, { ...m, noIndicators: true }, true);
+      player(n, { ...m, noIndicators: true });
       return;
     }
     const pose = crashPose(activeGame.crash, activeGame.reducedMotion);
     if (pose.reforming) {
-      player(n, { ...m, recoveryAlpha: pose.alpha, noIndicators: true }, true);
+      player(n, { ...m, recoveryAlpha: pose.alpha, noIndicators: true });
       return;
     }
     const position = playerPosition(n, m),
@@ -1597,12 +1551,7 @@ async function makeRenderer(canvas) {
   }
   function frame(
     n,
-    {
-      noSmoke = false,
-      freezePeople = false,
-      noIndicators = false,
-      noOpenDoor = false,
-    } = {},
+    { noSmoke = false, noIndicators = false, noOpenDoor = false } = {},
   ) {
     const t = Math.min(SECONDS - 0.02, Math.max(0, n / FPS)),
       m = motion(t, activeGame?.routeChoices);
@@ -1624,6 +1573,7 @@ async function makeRenderer(canvas) {
       PLAYER[n] = { lane: activeGame.lane, velocity: activeGame.velocity };
     }
     m.tunnel = tunnelAt(t, m.routeChoices);
+    m.crew = crewMotion(m, activeGame ?? undefined);
     m.shelter = tunnelCover(t, m.routeChoices);
     if (m.shelter)
       m.weather = { ...m.weather, rain: m.weather.rain * (1 - m.shelter) };
@@ -1739,7 +1689,7 @@ async function makeRenderer(canvas) {
               null,
               ['pier', 'retaining'].includes(o.type),
             );
-          if (o.type === 'player') player(n, m, freezePeople);
+          if (o.type === 'player') player(n, m);
           else if (o.type === 'landmark') landmark(o, m);
           else if (o.type === 'traffic') traffic(o, m);
           else if (o.type === 'rail' || o.type === 'forkRail') rail(o, m);
@@ -1811,4 +1761,4 @@ async function makeRenderer(canvas) {
 function aWidth(kind) {
   return [49, 50, 55, 52, 54, 52][kind];
 }
-export { makeRenderer, motion, peopleMotion, borderColorAt, PALETTE };
+export { makeRenderer, motion, borderColorAt, PALETTE };

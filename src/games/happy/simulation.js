@@ -44,6 +44,9 @@ export function createRun(save) {
     progress,
     elapsed,
     checkpoint,
+    crewSeed: Number.isInteger(save?.crewSeed)
+      ? save.crewSeed >>> 0
+      : Math.floor(Math.random() * 0x100000000),
     lane: 0,
     velocity: 0,
     speed: 0,
@@ -123,6 +126,7 @@ export function snapshot(run) {
   return {
     version: 2,
     checkpoint: run.checkpoint,
+    crewSeed: run.crewSeed,
     score: Math.floor(run.score),
     health: Math.round(run.health),
     hearts: run.hearts,

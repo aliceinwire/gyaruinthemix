@@ -11,6 +11,7 @@ import * as dep6 from './beach.js';
 import * as canvasApi from './canvas.js';
 import { visiblePickups } from './simulation.js';
 import { WATER_LANE } from './controls.js';
+import { drawCockpitCrew, drawCrewMember } from './crew.js';
 const { createCanvas, Path2D } = canvasApi;
 const P = dep0,
   B = dep1,
@@ -19,13 +20,13 @@ const P = dep0,
   HARBOUR = dep4;
 const { mix, smooth, clamp } = P;
 const wrap = (x, m) => ((x % m) + m) % m;
-function createMarine(ctx, palette, assets, peopleMotion, pixelText, lights) {
+function createMarine(ctx, palette, assets, pixelText, lights) {
   const color = (i) => (typeof i === 'string' ? i : palette[i]);
   let view,
     roadRows,
     clipCache,
     entryFade = 1;
-  const finale = dep5.createFinale(ctx, palette, assets, peopleMotion);
+  const finale = dep5.createFinale(ctx, palette, assets);
   const beach = dep6.createBeach(ctx, palette);
   const harbour = HARBOUR.createHarbour(ctx, palette);
   function rect(x, y, w, h, c) {
@@ -666,7 +667,7 @@ function createMarine(ctx, palette, assets, peopleMotion, pixelText, lights) {
       w = P.CAR_WIDTH * p.scale,
       h = (s.height * w) / s.width,
       x = p.x,
-      y = p.y - (view.b.carOccupied ? m.pulse * 0.65 : 0),
+      y = p.y - (view.b.carOccupied ? m.crew.pulse * 0.65 : 0),
       top = y - h,
       cut = Math.round(s.height * 0.3),
       q = w / 56;
@@ -679,29 +680,10 @@ function createMarine(ctx, palette, assets, peopleMotion, pixelText, lights) {
       Math.max(1, Math.round(h)),
     );
     if (view.b.carOccupied) {
-      const motion = peopleMotion(m.t, m);
       ctx.save();
       ctx.translate(x, top);
       ctx.scale(q, q);
-      for (const [frame, cx, cy] of [
-        [
-          3 + motion.passengerPose,
-          -10 + motion.passengerX * 0.5,
-          cut + 3 + motion.passengerY * 0.5,
-        ],
-        [
-          motion.driverPose,
-          10 + motion.driverX * 0.4,
-          cut + 3 + motion.driverY * 0.4,
-        ],
-      ]) {
-        const a = assets.occupants[frame];
-        ctx.drawImage(
-          a.image,
-          Math.round(cx - a.anchorX),
-          Math.round(cy - a.anchorY),
-        );
-      }
+      drawCockpitCrew(ctx, assets.occupants, m.crew, 0, cut + 3);
       ctx.drawImage(
         s,
         0,
@@ -839,21 +821,18 @@ function createMarine(ctx, palette, assets, peopleMotion, pixelText, lights) {
         if (hand) rect(hand.x, hand.y, 2, 2, 27);
       }
     }
-    const a =
-        assets.occupants[
-          who === 0 ? 0 : 3 + (Math.floor(m.beat / 4) % 4 === 3 ? 2 : 0)
-        ],
-      waist = P.project({ ...world, y: world.y + 3.8 }, view),
+    const waist = P.project({ ...world, y: world.y + 3.8 }, view),
       size = 5.1 * p.scale;
     ctx.save();
     ctx.translate(Math.round(waist.x), Math.round(waist.y));
-    ctx.rotate(Math.sin(m.beat * Math.PI + who) * 0.02);
-    ctx.drawImage(
-      a.image,
-      Math.round((-a.anchorX * size) / 24),
-      Math.round((-a.anchorY * size) / 24),
-      Math.round(size),
-      Math.round(size),
+    ctx.scale(size / 24, size / 24);
+    drawCrewMember(
+      ctx,
+      assets.occupants,
+      who,
+      who === 0 ? m.crew.driver : m.crew.passenger,
+      0,
+      0,
     );
     ctx.restore();
   }
