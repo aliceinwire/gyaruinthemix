@@ -10,6 +10,7 @@ import {
   END,
 } from '../src/games/happy/simulation.js';
 import { TRAFFIC } from '../src/games/happy/traffic.js';
+import { scorePost } from '../src/games/happy/score-share.js';
 import { LEGS, state as boatState } from '../src/games/happy/boat.js';
 import { controlAt, CONTROL_WINDOWS } from '../src/games/happy/controls.js';
 import {
@@ -174,6 +175,20 @@ test('all city scores and times reconcile exactly after a complete journey', () 
   assert.equal(run.progress, END);
   assert.equal(run.ledger.cities.length, SCENES.length);
   assert.ok(run.ledger.cities.every((r, i) => r && r.index === i));
+  const { result } = scorePost(run, 'ja');
+  let displayedHundredths = 0;
+  for (const [index, row] of result.rows.entries()) {
+    const city = run.ledger.cities[index];
+    const [min, sec, cs] = row.time.split(/[:.]/).map(Number);
+    const displayed = min * 6000 + sec * 100 + cs;
+    assert.equal(row.name, SCENES[index].name);
+    assert.equal(row.score, city.score);
+    assert.ok(Math.abs(displayed / 100 - city.time) < 0.010001);
+    displayedHundredths += displayed;
+  }
+  assert.equal(formatDuration(displayedHundredths / 100), result.time);
+  assert.equal(result.score, Math.floor(run.score));
+  assert.equal(result.time, formatDuration(run.elapsed));
   assert.equal(
     run.ledger.cities.reduce((n, r) => n + r.score, 0),
     Math.floor(run.score),
@@ -215,6 +230,25 @@ test('time formatting handles centiseconds, long journeys and unavailable legacy
   assert.equal(formatDuration(3600), '60:00.00');
   assert.equal(formatDuration(null), '--:--.--');
   assert.equal(formatDuration(NaN), '--:--.--');
+});
+test('city times retain fractional centiseconds across checkpoints and legacy totals', () => {
+  const run = createRun();
+  run.ledger.earlierTime = 10.006;
+  run.ledger.cities = [
+    null,
+    { index: 1, time: 1.006, score: 12 },
+    { index: 2, time: 0.006, score: 0 },
+  ];
+  const rows = resultsRows(run);
+  assert.deepEqual(
+    rows.slice(0, 3).map((row) => formatDuration(row.time)),
+    ['--:--.--', '00:01.01', '00:00.00'],
+  );
+  assert.equal(formatDuration(rows.at(-1).time), '00:10.00');
+  assert.equal(
+    formatDuration(rows[1].time + rows[2].time + rows.at(-1).time),
+    '00:11.01',
+  );
 });
 test('both harbours give control on approach, at the helm and after the exit turn', () => {
   for (const { leg, turn } of CONTROL_WINDOWS) {

@@ -15,6 +15,7 @@ import { COPY } from './i18n.js';
 import { controlAt } from './controls.js';
 import {
   formatDuration,
+  splitSeconds,
   resultsRows,
   endingPresentation,
   finalScore,
@@ -175,7 +176,7 @@ function updateOverlay() {
   $('restart').hidden = overlay === 'menu';
   $('view-sunset').hidden = overlay !== 'finished';
   $('replay-results').hidden = overlay !== 'finished';
-  $('result-share').hidden = !['finished', 'crashed'].includes(overlay);
+  $('result-share').hidden = overlay !== 'finished';
   $('city-results-report').hidden = overlay !== 'finished';
   $('result').hidden = !['finished', 'crashed'].includes(overlay);
   $('result').textContent =
@@ -295,7 +296,9 @@ function updateUI() {
   if (checkpoint && checkpointCopyKey !== checkpointKey) {
     $('checkpoint-city').textContent = `${checkpoint.name} / ${t('cityClear')}`;
     $('checkpoint-score').textContent = checkpoint.score.toLocaleString();
-    $('checkpoint-time').textContent = formatDuration(checkpoint.time);
+    $('checkpoint-time').textContent = formatDuration(
+      splitSeconds(checkpoint.at - checkpoint.time, checkpoint.at),
+    );
     checkpointCopyKey = checkpointKey;
   }
   $('drive-controls').hidden =
@@ -390,7 +393,9 @@ function updateUI() {
         for (const value of [
           row.name === 'EARLIER SAVE' ? t('earlierSave') : row.name,
           formatDuration(row.time),
-          row.score === null ? t('notRecorded') : row.score.toLocaleString(),
+          row.score === null
+            ? t('notRecorded')
+            : row.score.toLocaleString(language),
         ]) {
           const td = document.createElement('td');
           td.textContent = value;
@@ -400,7 +405,9 @@ function updateUI() {
       }
       $('city-results-rows').replaceChildren(fragment);
       $('total-time').textContent = formatDuration(run.elapsed);
-      $('total-score').textContent = Math.floor(run.score).toLocaleString();
+      $('total-score').textContent = Math.floor(run.score).toLocaleString(
+        language,
+      );
       reportKey = key;
     }
   }

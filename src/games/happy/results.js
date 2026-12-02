@@ -2,6 +2,12 @@ import { SCENES } from './route.js';
 
 const safe = (v) =>
   Number.isFinite(v) && Math.abs(v) <= Number.MAX_SAFE_INTEGER;
+const hundredthsOf = (seconds) => Math.floor(seconds * 100 + 1e-6);
+
+// Subtract the displayed checkpoint clocks so city times add up to the race clock.
+export function splitSeconds(start, end) {
+  return (hundredthsOf(end) - hundredthsOf(start)) / 100;
+}
 export function restoreResults(save, checkpoint, elapsed, score) {
   const ledger = save?.ledger;
   if (
@@ -65,10 +71,17 @@ export function completeCity(run) {
   return result;
 }
 export function resultsRows(run) {
-  const rows = SCENES.map((city, index) => ({
-    name: city.name,
-    ...(run.ledger.cities[index] || { time: null, score: null }),
-  }));
+  let elapsed = run.ledger.earlierTime;
+  const rows = SCENES.map((city, index) => {
+    const row = run.ledger.cities[index];
+    if (!row) return { name: city.name, time: null, score: null };
+    const start = elapsed;
+    elapsed =
+      run.status === 'finished' && index === run.checkpoint
+        ? run.elapsed
+        : start + row.time;
+    return { ...row, name: city.name, time: splitSeconds(start, elapsed) };
+  });
   if (run.ledger.earlierTime || run.ledger.earlierScore)
     rows.push({
       name: 'EARLIER SAVE',
@@ -86,7 +99,7 @@ export function finalScore(run) {
 }
 export function formatDuration(seconds) {
   if (!safe(seconds) || seconds < 0) return '--:--.--';
-  const hundredths = Math.floor(seconds * 100 + 1e-6),
+  const hundredths = hundredthsOf(seconds),
     minutes = Math.floor(hundredths / 6000),
     secs = Math.floor(hundredths / 100) % 60,
     fraction = hundredths % 100;

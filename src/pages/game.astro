@@ -342,12 +342,20 @@ import { releaseVersion } from '../data/release.mjs';
           <button data-copy="shareClose">閉じる</button>
         </form>
       </header>
-      <canvas
-        id="score-card"
-        width="960"
-        height="960"
-        role="img"
-        aria-label="スコア画像"></canvas>
+      <div
+        id="share-preview"
+        tabindex="0"
+        role="region"
+        aria-label="街ごとのリザルト"
+        data-copy-label="cityResults"
+      >
+        <canvas
+          id="score-card"
+          role="img"
+          aria-describedby="score-splits"
+          aria-label="スコア画像"></canvas>
+      </div>
+      <p id="score-splits" hidden></p>
       <div class="share-caption-label">
         <label for="share-caption" data-copy="shareCaption">投稿文</label>
         <button id="copy-score-caption" type="button" data-copy="shareCopy"
