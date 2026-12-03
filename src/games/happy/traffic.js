@@ -10,7 +10,7 @@ export function random(seed) {
   };
 }
 const rng = random(0x6a19e7);
-export const TRAFFIC = [];
+const scheduledTraffic = [];
 for (
   let passTime = 5.4, id = 0;
   passTime < 630;
@@ -18,11 +18,10 @@ for (
 ) {
   if (
     Math.max(shipAt(passTime - 1.5), shipAt(passTime), shipAt(passTime + 1.5)) >
-      0.01 ||
-    NAV.FORKS.some((f) => Math.abs(passTime - f.time) < 3.5)
+    0.01
   )
     continue;
-  TRAFFIC.push({
+  scheduledTraffic.push({
     id,
     passTime,
     lane: Math.floor(rng() * 3) - 1,
@@ -30,6 +29,10 @@ for (
     relative: 110 + rng() * 45,
   });
 }
+// Leave room to steer at each junction without reshuffling traffic farther on.
+export const TRAFFIC = scheduledTraffic.filter(
+  (car) => !NAV.FORKS.some((fork) => Math.abs(car.passTime - fork.time) < 3.5),
+);
 const widths = [49, 50, 55, 52, 54, 52],
   byId = new Map(TRAFFIC.map((car) => [car.id, car]));
 export const CONTACT_DEPTH = 4.8;

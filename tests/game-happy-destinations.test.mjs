@@ -155,6 +155,29 @@ test('old local Fukuoka bypass choices keep Kurume in saved city results', () =>
   assert.deepEqual([run.score, run.elapsed], [1345, 601.25]);
 });
 
+test('the Kagoshima checkpoint reaches the ferry on either approach from Fukuoka', () => {
+  const port = cityNamed('KAGOSHIMA');
+  for (const side of [-1, 1]) {
+    const run = createRun({
+      version: 2,
+      checkpoint: port.index,
+      health: 100,
+      score: 0,
+      elapsed: port.start,
+      hearts: 0,
+      routeChoices: { 'fukuoka-cities': side },
+    });
+    run.status = 'running';
+    for (let frame = 0; frame < 60 * 45 && run.control !== 'boat'; frame++) {
+      const steer = frame >= 12 && frame < 23 ? -1 : 0;
+      step(run, { steer }, 1 / 60);
+    }
+    assert.equal(run.control, 'boat');
+    assert.equal(run.status, 'running');
+    assert.ok(run.health > 0);
+  }
+});
+
 test('a driven alternate route carries its actual stops and totals onto the Ishigaki score card', () => {
   const run = createRun();
   run.status = 'running';
