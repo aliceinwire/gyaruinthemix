@@ -35,6 +35,7 @@ export function drawStreetRow(ctx, row, cross, street, palette, bridge) {
       'stone-tram',
       'basalt-tram',
       'coral',
+      'quayside',
     ].includes(type),
     brick = [
       'brick',
@@ -45,6 +46,7 @@ export function drawStreetRow(ctx, row, cross, street, palette, bridge) {
       'historic',
       'settlement',
       'brewery',
+      'merchant',
     ].includes(type),
     channel = ['channel', 'canal', 'canal-tram', 'onsen'].includes(type),
     harbor = ['harbor', 'industrial', 'straits'].includes(type),
@@ -138,6 +140,44 @@ export function drawStreetRow(ctx, row, cross, street, palette, bridge) {
         1,
       );
       ctx.fillRect(Math.round(right), row.y, Math.max(1, Math.round(3 * p)), 1);
+    }
+    if (type === 'avenue' && world % 70 < 46) {
+      ctx.fillStyle = street.edge;
+      for (const edge of [left + 12 * p, right - 13 * p])
+        ctx.fillRect(Math.round(edge), row.y, Math.max(1, Math.round(p)), 1);
+    }
+    if (type === 'tea-terrace') {
+      const leaf = world % 46 < 6;
+      ctx.fillStyle = leaf ? '#789454' : '#426846';
+      for (const side of [-1, 1])
+        for (let i = 0; i < 3; i++) {
+          const edge = side < 0 ? left - walk : right + walk;
+          const x = edge + side * (18 + i * 25) * p;
+          ctx.fillRect(Math.round(x), row.y, Math.max(1, Math.round(8 * p)), 1);
+        }
+    }
+    if (type === 'seawall' || type === 'quayside') {
+      ctx.fillStyle = type === 'seawall' ? '#a6a39a' : '#877d72';
+      ctx.fillRect(
+        Math.round(left - walk - 7 * p),
+        row.y,
+        Math.max(1, Math.round(7 * p)),
+        1,
+      );
+      if (world % 32 < 5) {
+        ctx.fillStyle = type === 'seawall' ? street.edge : palette[28];
+        ctx.fillRect(
+          Math.round(left - walk - 5 * p),
+          row.y,
+          Math.max(1, Math.round(3 * p)),
+          1,
+        );
+      }
+    }
+    if (type === 'merchant') {
+      ctx.fillStyle = world % 23 < 3 ? palette[37] : street.water;
+      for (const x of [left - walk, right + walk - 3 * p])
+        ctx.fillRect(Math.round(x), row.y, Math.max(1, Math.round(3 * p)), 1);
     }
     if (type === 'mountain' && world % 62 < 24) {
       ctx.fillStyle = palette[28];

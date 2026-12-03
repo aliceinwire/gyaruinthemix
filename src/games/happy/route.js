@@ -1,4 +1,4 @@
-import { SCENES, END, sceneAt } from './itinerary.js';
+import { SCENES, END, sceneAt, sceneForStage } from './itinerary.js';
 import { cityProfile } from './city-profiles.js';
 import * as dep0 from './navigation.js';
 import * as dep1 from './boat.js';
@@ -28,21 +28,19 @@ function distanceAt(t) {
   const u = clamp(t - 708, 0, 4);
   return raw(708) + RATE * (u - (u * u) / 8);
 }
-function atTime(t) {
-  return sceneAt(t);
-}
-function profileAtTime(t) {
+const atTime = sceneAt;
+function profileAtTime(t, choices) {
   t = clamp(t, 0, END);
-  const scene = atTime(t);
+  const scene = atTime(t, choices);
   let from = scene,
     to = scene,
     v = 0;
   if (scene.index > 0 && t < scene.start + 2) {
-    from = SCENES[scene.index - 1];
+    from = sceneForStage(scene.index - 1, choices);
     to = scene;
     v = smooth(scene.start - 2, scene.start + 2, t);
   } else if (scene.index < SCENES.length - 1 && t > scene.end - 2) {
-    to = SCENES[scene.index + 1];
+    to = sceneForStage(scene.index + 1, choices);
     v = smooth(scene.end - 2, scene.end + 2, t);
   }
   return {
@@ -56,7 +54,7 @@ function profileAtTime(t) {
     shore: mix(from.shore, to.shore, v),
   };
 }
-const profileAt = (w) => profileAtTime(w / RATE);
+const profileAt = (w, choices) => profileAtTime(w / RATE, choices);
 export function bridgeRange(scene) {
   const stop = ['river', 'arch'].includes(scene.bridge)
     ? Math.min(scene.end - 3, scene.start + 6.5)
@@ -124,8 +122,17 @@ function sample(array, w) {
     f = clamp(w - i);
   return mix(array[i], array[i + 1], f);
 }
-const heightAt = (w) => sample(heights, w),
-  baseHeightAt = (w) => sample(baseHeights, w);
+function roadRelief(w, choices) {
+  if (!choices) return 0;
+  const time = w / RATE,
+    scene = sceneAt(time, choices);
+  if (!scene.rise) return 0;
+  const phase = Math.PI * clamp((time - scene.start) / scene.duration);
+  return scene.rise * Math.sin(phase) ** 2;
+}
+const heightAt = (w, choices) => sample(heights, w) + roadRelief(w, choices),
+  baseHeightAt = (w, choices) =>
+    sample(baseHeights, w) + roadRelief(w, choices);
 function shipAt(t) {
   return BOAT.state(t).weight;
 }
@@ -134,7 +141,7 @@ function lateralAt(travel, z, choices) {
   const anchor = travel + PLAYER_Z,
     w = travel + z;
   const centre = (x) => {
-    const scene = atTime(x / RATE),
+    const scene = atTime(x / RATE, choices),
       u = clamp((x / RATE - scene.start) / scene.duration);
     const street = cityProfile(scene.name),
       local = street.bend * Math.sin(u * Math.PI * street.waves);
@@ -157,22 +164,28 @@ function lateralAt(travel, z, choices) {
     finish
   );
 }
-function camera(travel, bend) {
-  const slope = (heightAt(travel + 35) - heightAt(travel - 35)) / 70;
+function camera(travel, bend, choices) {
+  const slope =
+    (heightAt(travel + 35, choices) - heightAt(travel - 35, choices)) / 70;
   let horizon = 105 + clamp(slope * 11, -25, 25),
-    camHeight = heightAt(travel + PLAYER_Z) + ((268 - horizon) * PLAYER_Z) / 22;
-  const minHeight = heightAt(travel) + 105;
+    camHeight =
+      heightAt(travel + PLAYER_Z, choices) + ((268 - horizon) * PLAYER_Z) / 22;
+  const minHeight = heightAt(travel, choices) + 105;
   if (camHeight < minHeight) {
     camHeight = minHeight;
-    horizon = 268 - ((camHeight - heightAt(travel + PLAYER_Z)) * 22) / PLAYER_Z;
+    horizon =
+      268 -
+      ((camHeight - heightAt(travel + PLAYER_Z, choices)) * 22) / PLAYER_Z;
   }
   return { horizon: clamp(horizon, 43, 151), camHeight, bend, slope };
 }
 function point(z, m, outside = false) {
   const scale = 22 / z,
     world = m.travel + z,
-    p = profileAt(world),
-    height = outside ? baseHeightAt(world) : heightAt(world);
+    p = profileAt(world, m.routeChoices),
+    height = outside
+      ? baseHeightAt(world, m.routeChoices)
+      : heightAt(world, m.routeChoices);
   return {
     z,
     world,
@@ -199,7 +212,7 @@ function roadFrame(z, m) {
     p,
     x,
     z,
-    y: heightAt(m.travel + z),
+    y: heightAt(m.travel + z, m.routeChoices),
     forward: { x: slope / len, z: 1 / len },
   };
 }
@@ -227,7 +240,7 @@ function geometry(m) {
         const q = clamp((y - b.y) / (a.y - b.y)),
           inv = mix(1 / b.z, 1 / a.z, q),
           z = 1 / inv,
-          p = profileAt(m.travel + z);
+          p = profileAt(m.travel + z, m.routeChoices);
         rows[y] = {
           y,
           z,

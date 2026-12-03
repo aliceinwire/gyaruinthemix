@@ -89,7 +89,7 @@ export function advanceTraffic(run, dt) {
 /** Resolve solid footprints at the same depth and lane used by the renderer. */
 export function resolveTraffic(run, previous) {
   let event = '';
-  const roadWidth = profileAtTime(run.progress).width;
+  const roadWidth = profileAtTime(run.progress, run.routeChoices).width;
   for (const o of TRAFFIC) {
     if (o.passTime > run.progress + 3) break;
     if (o.passTime < previous - 3 && !run.traffic.has(o.id)) continue;

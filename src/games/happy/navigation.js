@@ -1,4 +1,10 @@
-import { SCENES, sceneAt, cityNamed } from './itinerary.js';
+import {
+  SCENES,
+  CITY_JUNCTIONS,
+  sceneAt,
+  sceneForStage,
+  cityNamed,
+} from './itinerary.js';
 
 const corridors = [
   ['KAWASAKI', 'KAWASAKI', ['R1', 'TOWN'], ['K1', 'BYPASS']],
@@ -10,10 +16,9 @@ const corridors = [
   ['KOBE', 'KOBE JCT', ['R2', 'COAST'], ['E2', 'SANYO']],
   ['HIROSHIMA', 'HIROSHIMA', ['R2', 'SEASIDE'], ['E2', 'EXPRESS']],
   ['YAMAGUCHI', 'YAMAGUCHI', ['R2', 'COAST'], ['E2A', 'EXPRESS']],
-  ['FUKUOKA', 'FUKUOKA IC', ['R3', 'TOWN'], ['E3', 'KYUSHU']],
   ['KUMAMOTO', 'KUMAMOTO', ['R3', 'SCENIC'], ['E3', 'EXPRESS']],
 ];
-const FORKS = corridors.map(([city, name, left, right]) => {
+const localForks = corridors.map(([city, name, left, right]) => {
   const stage = cityNamed(city);
   return {
     id: city.toLowerCase(),
@@ -28,13 +33,18 @@ const FORKS = corridors.map(([city, name, left, right]) => {
     endWorld: 0,
   };
 });
+const FORKS = [
+  ...localForks,
+  ...CITY_JUNCTIONS.map((j) => ({
+    ...j,
+    choose: -1,
+    world: 0,
+    endWorld: 0,
+  })),
+].sort((a, b) => a.time - b.time);
 const SIGNALS = SCENES.filter(
   (s) => ['local', 'city', 'traditional'].includes(s.type) && s.start < 630,
 ).map((s, id) => ({ time: s.start + 3.5, id, world: 0 }));
-const ROAD_ROUTES = SCENES.map((s, i) => [
-  s.road,
-  SCENES[i + 1]?.name || 'WEST COAST',
-]);
 let ready = false,
   playerDepth = 23.75;
 function configure(distanceAt, playerZ) {
@@ -77,6 +87,11 @@ function forkAt(world, nearby) {
 }
 export function separation(f, world) {
   const u = (world - f.world) / (f.endWorld - f.world);
+  if (f.alternate) {
+    const t = Math.max(0, Math.min(1, u));
+    // The unchosen exit continues offscreen while the selected road levels out.
+    return (f.endWorld - f.world) * 1.55 * t ** 3 * (t * (t * 6 - 15) + 10);
+  }
   return u <= 0 || u >= 1 ? 0 : 850 * Math.sin(Math.PI * u) ** 2;
 }
 function branchOffset(f, world, scale, choices) {
@@ -85,7 +100,11 @@ function branchOffset(f, world, scale, choices) {
 function routeAtTime(t, choices) {
   const f = FORKS.find((f) => t >= f.time && t < f.endTime);
   if (f) return selectedSide(f, choices) < 0 ? f.left : f.right;
-  return ROAD_ROUTES[sceneAt(t).index];
+  const scene = sceneAt(t, choices);
+  return [
+    scene.road,
+    sceneForStage(scene.index + 1, choices)?.name || 'WEST COAST',
+  ];
 }
 function onBranchSide(world) {
   return FORKS.some((f) => world > f.world - 60 && world < f.endWorld + 60);
@@ -118,7 +137,6 @@ function signalColor(s, t) {
           ? 'amber'
           : 'red';
 }
-const cityAt = (_t, fallback) => fallback;
 function objects(travel, choices, preview) {
   const out = [];
   for (const raw of FORKS) {
@@ -217,7 +235,6 @@ export function savedChoices(choices, before) {
 export {
   FORKS,
   SIGNALS,
-  ROAD_ROUTES,
   configure,
   upcoming,
   around,
@@ -226,7 +243,6 @@ export {
   onBranchSide,
   turnOffset,
   signalColor,
-  cityAt,
   objects,
   routeAtTime,
 };

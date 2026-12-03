@@ -102,6 +102,23 @@ export const LANDMARK_SHEETS = [
       'ISHIGAKI/TOJINBAKA',
     ],
   },
+  {
+    src: '/game/art/landmarks-alternate-routes.png',
+    columns: 5,
+    rows: 2,
+    sites: [
+      'CHOFU/JINDAIJI SANMON',
+      'KAMAKURA/GREAT BUDDHA',
+      'SHIMADA/OIGAWA STEAM TRAIN',
+      'ONOMICHI/SENKOJI',
+      'HITA/KANGIEN SHUFUAN',
+      'CHOFU/AJINOMOTO STADIUM',
+      'KAMAKURA/TSURUGAOKA HACHIMANGU',
+      'SHIMADA/SUWAHARA RUINS',
+      'ONOMICHI/JODOJI TAHOTO',
+      'HITA/KUSANO RESIDENCE',
+    ],
+  },
 ];
 export const LANDMARK_ART = new Map(
   LANDMARK_SHEETS.flatMap((sheet, sheetIndex) =>

@@ -10,7 +10,7 @@ import {
   SAVE_KEY,
 } from './simulation.js';
 import { SCENES, NAV } from './route.js';
-import { cityIndexAt } from './itinerary.js';
+import { cityIndexAt, sceneForStage } from './itinerary.js';
 import { COPY } from './i18n.js';
 import { controlAt } from './controls.js';
 import {
@@ -88,6 +88,7 @@ let renderer = null,
 let audioState = 'idle',
   previousEvent = '',
   previousCity = '',
+  previousForkCue = '',
   savedCheckpoint = 0;
 let keys = new Set();
 const pointers = new Map();
@@ -110,6 +111,7 @@ function localize() {
   $('streaming-guidelines').href =
     language === 'ja' ? '/streaming-guidelines/' : '/en/streaming-guidelines/';
   previousCity = '';
+  previousForkCue = '';
   updateOverlay();
   updateUI();
 }
@@ -225,6 +227,7 @@ function start(continueSaved = false) {
   clearInput();
   previousEvent = '';
   previousCity = '';
+  previousForkCue = '';
   lastEndingFrame = '';
   lastEndingPhase = '';
   reportKey = '';
@@ -308,7 +311,7 @@ function updateUI() {
   $('ending-actions').hidden = run.status !== 'finished';
   $('city').textContent = city;
   $('next-city').textContent =
-    index < SCENES.length - 1 ? SCENES[index + 1].name : 'TWILIGHT BEACH';
+    sceneForStage(index + 1, NAV.routeChoicesAt(run))?.name || 'TWILIGHT BEACH';
   $('city-count').textContent =
     `${String(index + 1).padStart(2, '0')} / ${SCENES.length}`;
   $('score').textContent = Math.floor(run.score).toLocaleString();
@@ -357,10 +360,13 @@ function updateUI() {
   $('road-message').textContent =
     event && run.status !== 'finished' ? t(event) : '';
   const fork = NAV.upcoming(run.progress, NAV.routeChoicesAt(run));
-  if (fork && !run.routeChoices[fork.id] && playable)
+  if (fork && !run.routeChoices[fork.id] && playable) {
+    const label = (road) => (fork.alternate ? road[1] : road[0]);
     $('road-message').textContent =
-      `${t('chooseRoad')}: ${t('left')} ${fork.left[0]} / ${t('right')} ${fork.right[0]}`;
-  $('road-message').hidden = !$('checkpoint-result').hidden;
+      `${t('chooseRoad')}: ${t('left')} ${label(fork.left)} / ${t('right')} ${label(fork.right)}`;
+  } else if (fork?.alternate && playable)
+    $('road-message').textContent = `${t('next')} / ${fork.selected.join(' ')}`;
+  $('road-message').hidden = !$('checkpoint-result').hidden && !fork?.alternate;
   if (city !== previousCity) {
     previousCity = city;
     canvas.setAttribute(
@@ -371,6 +377,16 @@ function updateUI() {
   }
   if (run.event === 'checkpoint' && run.event !== previousEvent)
     $('live-status').textContent = `${city} / ${t('event_checkpoint')}`;
+  if (fork?.alternate && playable) {
+    const side = run.routeChoices[fork.id];
+    const cue = fork.id + (side || 0);
+    if (cue !== previousForkCue) {
+      previousForkCue = cue;
+      $('live-status').textContent = side
+        ? `${t('next')} ${fork.selected[1]}`
+        : $('road-message').textContent;
+    }
+  }
   previousEvent = run.event;
   if (run.status === 'finished') {
     const rows = resultsRows(run),
