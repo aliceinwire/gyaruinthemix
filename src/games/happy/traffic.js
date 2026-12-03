@@ -1,4 +1,5 @@
 import { shipAt, NAV, PLAYER_Z, profileAtTime, clamp } from './route.js';
+import { cityNamed } from './itinerary.js';
 
 export function random(seed) {
   let state = seed >>> 0;
@@ -30,8 +31,11 @@ for (
   });
 }
 // Leave room to steer at each junction without reshuffling traffic farther on.
+const ferryApproach = cityNamed('KAGOSHIMA').start;
 export const TRAFFIC = scheduledTraffic.filter(
-  (car) => !NAV.FORKS.some((fork) => Math.abs(car.passTime - fork.time) < 3.5),
+  (car) =>
+    (car.passTime < ferryApproach || car.lane !== 0) &&
+    !NAV.FORKS.some((fork) => Math.abs(car.passTime - fork.time) < 3.5),
 );
 const widths = [49, 50, 55, 52, 54, 52],
   byId = new Map(TRAFFIC.map((car) => [car.id, car]));

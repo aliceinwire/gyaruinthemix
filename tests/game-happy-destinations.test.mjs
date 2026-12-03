@@ -158,7 +158,7 @@ test('old local Fukuoka bypass choices keep Kurume in saved city results', () =>
 test('the Kagoshima checkpoint reaches the ferry on either approach from Fukuoka', () => {
   const port = cityNamed('KAGOSHIMA');
   for (const side of [-1, 1]) {
-    const run = createRun({
+    const save = {
       version: 2,
       checkpoint: port.index,
       health: 100,
@@ -166,15 +166,19 @@ test('the Kagoshima checkpoint reaches the ferry on either approach from Fukuoka
       elapsed: port.start,
       hearts: 0,
       routeChoices: { 'fukuoka-cities': side },
-    });
-    run.status = 'running';
-    for (let frame = 0; frame < 60 * 45 && run.control !== 'boat'; frame++) {
-      const steer = frame >= 12 && frame < 23 ? -1 : 0;
-      step(run, { steer }, 1 / 60);
+    };
+    for (const laneChange of [0, -1]) {
+      const run = createRun(save);
+      run.status = 'running';
+      for (let frame = 0; frame < 60 * 45 && run.control !== 'boat'; frame++) {
+        const steer = frame >= 12 && frame < 23 ? laneChange : 0;
+        step(run, { steer }, 1 / 60);
+      }
+      assert.equal(run.control, 'boat');
+      assert.equal(run.status, 'running');
+      assert.ok(run.health > 0);
+      if (laneChange === 0) assert.equal(run.health, 100);
     }
-    assert.equal(run.control, 'boat');
-    assert.equal(run.status, 'running');
-    assert.ok(run.health > 0);
   }
 });
 
