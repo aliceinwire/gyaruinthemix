@@ -58,6 +58,88 @@ export const SCENES = itinerary.map((s, index) => {
 });
 if (cursor !== END) throw new Error('Journey timing does not reach the beach');
 
+// Alternate cities share a stage clock so the road, ferries and finale stay continuous.
+function cityJunction(city, exit, leftRoad, rightRoad, destination) {
+  const origin = SCENES.find((scene) => scene.name === city);
+  const regular = SCENES[origin.index + 1];
+  return {
+    // Earlier saves used the city name alone for forks that only changed local lanes.
+    id: city.toLowerCase() + '-cities',
+    city,
+    name: city + ' JCT',
+    time: origin.start + exit,
+    endTime: origin.end,
+    left: [leftRoad, regular.name],
+    right: [rightRoad, destination.name],
+    alternate: Object.freeze({ ...regular, ...destination }),
+  };
+}
+export const CITY_JUNCTIONS = [
+  cityJunction('SHINJUKU', 6, 'P305', 'R20', {
+    name: 'CHOFU',
+    road: 'R20',
+    type: 'local',
+    landscape: 'hills',
+    shore: 0,
+    urban: 0.56,
+    width: 134,
+    rise: 45,
+  }),
+  cityJunction('YOKOHAMA', 15, 'R1', 'P21', {
+    name: 'KAMAKURA',
+    road: 'R134',
+    type: 'coast',
+    landscape: 'bay',
+    shore: 1,
+    urban: 0.36,
+    width: 125,
+    rise: -95,
+  }),
+  cityJunction('SHIZUOKA', 8, 'R1', 'E1', {
+    name: 'SHIMADA',
+    road: 'R473',
+    type: 'country',
+    landscape: 'hills',
+    shore: 0,
+    urban: 0.21,
+    width: 139,
+    rise: 225,
+  }),
+  cityJunction('OKAYAMA', 8, 'R2', 'E2', {
+    name: 'ONOMICHI',
+    road: 'R2',
+    type: 'coast',
+    landscape: 'bay',
+    shore: 1,
+    urban: 0.58,
+    width: 129,
+    rise: 295,
+  }),
+  cityJunction('FUKUOKA', 6, 'R3', 'E34', {
+    name: 'HITA',
+    road: 'R212',
+    type: 'traditional',
+    landscape: 'mountains',
+    shore: 0,
+    urban: 0.28,
+    width: 124,
+    rise: -190,
+  }),
+];
+const junctionByStop = new Map(
+  CITY_JUNCTIONS.map((j) => [j.alternate.index, j]),
+);
+export const ALL_CITIES = [
+  ...SCENES,
+  ...CITY_JUNCTIONS.map((j) => j.alternate),
+];
+export function sceneForStage(index, choices) {
+  const junction = choices && junctionByStop.get(index);
+  return junction && choices[junction.id] === 1
+    ? junction.alternate
+    : SCENES[index];
+}
+
 export function cityIndexAt(t) {
   let low = 0,
     high = SCENES.length - 1;
@@ -68,8 +150,9 @@ export function cityIndexAt(t) {
   }
   return low;
 }
-export const sceneAt = (t) => SCENES[cityIndexAt(t)];
-export const cityNamed = (name) => SCENES.find((city) => city.name === name);
+export const sceneAt = (t, choices) => sceneForStage(cityIndexAt(t), choices);
+export const cityNamed = (name) =>
+  ALL_CITIES.find((city) => city.name === name);
 export const OLD_CITY_NAMES = [
   'NAKANO',
   'SHINJUKU',

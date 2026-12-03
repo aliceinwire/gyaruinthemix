@@ -24,15 +24,21 @@ function project(v, m) {
 }
 function fixture(world, kind = 'route', choices) {
   const forkChoice = R.NAV.forkAt(world);
+  const profile = R.profileAt(world, choices);
+  const route = R.NAV.routeAtTime(world / R.RATE, choices);
   const key =
     kind +
     ':' +
     world +
     ':' +
-    (forkChoice ? R.NAV.selectedSide(forkChoice, choices) : 0);
+    [
+      forkChoice ? R.NAV.selectedSide(forkChoice, choices) : 0,
+      profile.from.name,
+      profile.to.name,
+      ...route,
+    ].join('/');
   if (fixtures.has(key)) return fixtures.get(key);
-  const profile = R.profileAt(world),
-    fork = R.NAV.forkAt(world),
+  const fork = forkChoice,
     cross = M.section(
       { center: 0, half: profile.width },
       fork,
@@ -41,7 +47,7 @@ function fixture(world, kind = 'route', choices) {
     { width, height, lift } = DIMENSIONS[kind];
   let side = kind === 'curve' ? 1 : -1;
   if (!cross.exposed(side * (profile.width + 5), 'main', 1)) side = -side;
-  const y = R.heightAt(world),
+  const y = R.heightAt(world, choices),
     feet = (kind === 'gantry' ? [-1, 1] : [side]).map((s) =>
       Object.freeze({ x: s * (profile.width + 5), z: 0, y }),
     );
@@ -69,7 +75,7 @@ function fixture(world, kind = 'route', choices) {
       P.corners(centre, FORWARD, width, height).map(Object.freeze),
     ),
     sceneType: profile.scene.type,
-    route: Object.freeze(R.NAV.routeAtTime(world / R.RATE, choices).slice()),
+    route: Object.freeze(route.slice()),
   });
   fixtures.set(key, value);
   return value;

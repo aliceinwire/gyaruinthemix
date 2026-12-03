@@ -6,6 +6,7 @@ import {
   cityNamed,
   cityIndexAt,
   OLD_CITY_NAMES,
+  ALL_CITIES,
 } from '../src/games/happy/itinerary.js';
 import {
   createRun,
@@ -155,7 +156,7 @@ test('left and right steering commit different roads and cannot switch after the
     }
 });
 test('road choices alter actual journey pace and survive only completed-city saves', () => {
-  const f = FORKS[0],
+  const f = FORKS.find((fork) => fork.city === 'KAWASAKI'),
     left = runAt(f.time + 0.5),
     right = runAt(f.time + 0.5);
   left.routeChoices[f.id] = -1;
@@ -173,12 +174,19 @@ test('road choices alter actual journey pace and survive only completed-city sav
   assert.equal(snapshot(right).routeChoices[f.id], 1);
   assert.equal(createRun(snapshot(right)).routeChoices[f.id], 1);
 });
-test('both roads split and join with no leftover road paint across the junction', () => {
+test('destination exits diverge and local lanes rejoin with clean road edges', () => {
   for (const f of FORKS) {
     assert.equal(separation(f, f.world), 0);
-    assert.equal(separation(f, f.endWorld), 0);
     assert.equal(branchOffset(f, f.world, 1), 0);
-    assert.equal(branchOffset(f, f.endWorld, 1), 0);
+    if (f.alternate) {
+      assert.ok(
+        separation(f, f.endWorld) > separation(f, (f.world + f.endWorld) / 2),
+      );
+      assert.ok(Math.abs(branchOffset(f, f.endWorld, 1)) > 1000);
+    } else {
+      assert.equal(separation(f, f.endWorld), 0);
+      assert.equal(branchOffset(f, f.endWorld, 1), 0);
+    }
     const row = { center: 160, half: 50 };
     assert.equal(section(row, f, 0).overlap, true);
     assert.equal(section(row, f, 0).union.length, 1);
@@ -329,9 +337,9 @@ test('tunnel interiors have no trees or buildings planted beside the road', () =
   }
 });
 test('each city has its own named landmarks, with Ayumi reserved for the road', () => {
-  assert.equal(LANDMARKS.length, 67);
+  assert.equal(LANDMARKS.length, ALL_CITIES.length * 2 - 1);
   assert.ok(new Set(LANDMARKS.map((s) => s.kind)).size >= 25);
-  for (const s of SCENES) {
+  for (const s of ALL_CITIES) {
     const sites = landmarksFor(s.name);
     assert.equal(sites.length, s.name === 'ATSUGI' ? 1 : 2);
     assert.equal(new Set(sites.map((site) => site.name)).size, sites.length);

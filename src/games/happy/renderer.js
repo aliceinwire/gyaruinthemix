@@ -24,6 +24,8 @@ import { CRASH_ART } from './crash-characters.js';
 import { drawEndingResults, drawScoreCard } from './ending-results.js';
 import { controlAt } from './controls.js';
 import * as dep0 from './route.js';
+import { sceneForStage } from './itinerary.js';
+import { cityProfile } from './city-profiles.js';
 import * as dep1 from './markings.js';
 import * as dep2 from './panels.js';
 import * as dep3 from './signage.js';
@@ -267,7 +269,7 @@ function motion(t, routeChoices) {
   const sync = music(t),
     b = sync.beat,
     travel = distanceAt(t),
-    profile = R.profileAtTime(t),
+    profile = R.profileAtTime(t, routeChoices),
     scene = profile.scene,
     port = PORTS.viewAt(t),
     ship = R.shipAt(t),
@@ -286,11 +288,11 @@ function motion(t, routeChoices) {
     speed = port
       ? Math.round(Math.min(362, (port.velocity * 340) / 175))
       : Math.round(displayKmh(originalKmh) * (1 - brake));
-  const camera = R.camera(travel, bend);
+  const camera = R.camera(travel, bend, routeChoices);
   camera.horizon =
     camera.horizon * (1 - ship) + (105 + Math.sin(t * 2.1) * 0.4) * ship;
   camera.camHeight =
-    R.heightAt(travel + R.PLAYER_Z) +
+    R.heightAt(travel + R.PLAYER_Z, routeChoices) +
     ((268 - camera.horizon) * R.PLAYER_Z) / 22;
   return {
     ...sync,
@@ -507,7 +509,7 @@ async function makeRenderer(canvas) {
     ctx.clip();
     const paint = (scene, alpha) => {
       if (alpha < 0.01) return;
-      const sprite = a.cityBackdrops[scene.index],
+      const sprite = a.cityBackdrops[cityProfile(scene.name).index],
         height =
           scene.type === 'mountain' ? 72 : scene.type === 'city' ? 48 : 57;
       ctx.globalAlpha = alpha * 0.75;
@@ -1439,8 +1441,8 @@ async function makeRenderer(canvas) {
     text(ctx, 'GYARUINTHEMIX', 8, 5, 20);
     text(ctx, 'HAPPY RETRO BOUNCE REACTOR', 8, 17, 9);
     const name = activeGame?.crash?.fatal
-        ? R.SCENES[activeGame.checkpoint].name
-        : NAV.cityAt(t, m.scene.name),
+        ? sceneForStage(activeGame.checkpoint, m.routeChoices).name
+        : m.scene.name,
       seconds = Math.floor(activeGame?.elapsed ?? t),
       clock =
         String(Math.floor(seconds / 60)).padStart(2, '0') +
@@ -1605,7 +1607,7 @@ async function makeRenderer(canvas) {
       ground(m);
       const roadOcclusion = createRoadOcclusion(m);
       const tunnelOcclusion = drawTunnels(m);
-      const objects = WORLD.objects(m.travel);
+      const objects = WORLD.objects(m.travel, m.routeChoices);
       objects.push(
         ...trafficAt(t, activeGame?.traffic).map((o) => ({
           ...o,

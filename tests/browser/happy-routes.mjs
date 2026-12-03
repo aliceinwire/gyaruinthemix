@@ -67,15 +67,19 @@ export async function checkHappyRoutes(page, { output }) {
   );
 
   for (const side of [-1, 1]) {
-    const stage = cityNamed('KAWASAKI');
+    const stage = cityNamed('SHINJUKU');
     const fork = FORKS.find((f) => f.city === stage.name);
     await loadCity(stage.name);
     await advanceUntil(() => progress().then((t) => t > fork.time - 1.8));
+    const directions = await page.locator('#road-message').innerText();
+    assert.ok(directions.includes('SHIBUYA') && directions.includes('CHOFU'));
+    const destination = side < 0 ? 'SHIBUYA' : 'CHOFU';
     const key = side < 0 ? 'ArrowLeft' : 'ArrowRight';
     await page.keyboard.down(key);
     await page.clock.runFor(350);
     await page.keyboard.up(key);
     await advanceUntil(() => progress().then((t) => t > fork.time + 2));
+    assert.equal(await page.locator('#next-city').textContent(), destination);
     await page.screenshot({
       path: resolve(output, `junction-${side < 0 ? 'left' : 'right'}.png`),
     });
@@ -94,6 +98,10 @@ export async function checkHappyRoutes(page, { output }) {
       ),
       side,
     );
+    assert.equal(await page.locator('#city').textContent(), destination);
+    await page.reload();
+    await page.locator('#resume:not([disabled])').click();
+    assert.equal(await page.locator('#city').textContent(), destination);
     assert.ok((await number('health')) > 0);
   }
 

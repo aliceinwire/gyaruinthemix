@@ -20,6 +20,7 @@ import {
   drawStreetRow,
 } from '../src/games/happy/city-roads.js';
 import * as R from '../src/games/happy/route.js';
+import { ALL_CITIES, CITY_JUNCTIONS } from '../src/games/happy/itinerary.js';
 import { objects } from '../src/games/happy/world.js';
 import { PALETTE } from '../src/games/happy/renderer.js';
 import {
@@ -28,18 +29,18 @@ import {
   createCityScenery,
 } from '../src/games/happy/city-scenery.js';
 
-test('all 34 cities own their buildings, district and road treatment', () => {
+test('all available cities own their buildings, district and road treatment', () => {
   assert.deepEqual(
     Object.keys(CITY_PROFILES),
-    R.SCENES.map((s) => s.name),
+    ALL_CITIES.map((s) => s.name),
   );
   assert.deepEqual(
     CITY_SHEETS.flatMap((s) => s.cities),
-    R.SCENES.map((s) => s.name),
+    ALL_CITIES.map((s) => s.name),
   );
   assert.equal(
     new Set(Object.values(CITY_PROFILES).map((s) => s.district)).size,
-    34,
+    ALL_CITIES.length,
   );
   assert.equal(
     new Set(
@@ -47,13 +48,13 @@ test('all 34 cities own their buildings, district and road treatment', () => {
         JSON.stringify([s.treatment, s.walk, s.dash, s.gap, s.colors, s.ridge]),
       ),
     ).size,
-    34,
+    ALL_CITIES.length,
   );
   assert.throws(() => cityProfile('UNKNOWN'), /Unknown city/);
   assert.equal(PALETTE.length, 64);
 });
 
-test('the street atlases contain 306 different transparent building silhouettes', async () => {
+test('the street atlases contain distinct transparent building silhouettes for every destination', async () => {
   const hashes = new Set(),
     silhouettes = new Set();
   let count = 0;
@@ -97,7 +98,7 @@ test('the street atlases contain 306 different transparent building silhouettes'
         count++;
       }
   }
-  assert.equal(count, 34 * CITY_BUILDING_VARIANTS);
+  assert.equal(count, ALL_CITIES.length * CITY_BUILDING_VARIANTS);
   assert.equal(hashes.size, count);
   assert.equal(
     silhouettes.size,
@@ -225,11 +226,13 @@ test('all city vegetation has detailed transparent artwork for its species', asy
 });
 
 test('ordinary buildings and street props are selected from their own city only', () => {
-  for (const scene of R.SCENES) {
+  for (const scene of ALL_CITIES) {
+    const fork = CITY_JUNCTIONS.find((j) => j.alternate === scene);
+    const choices = fork ? { [fork.id]: 1 } : {};
     const found = new Set(),
       city = cityProfile(scene.name);
     for (let offset = 0; offset < scene.duration; offset += 2)
-      for (const o of objects(R.distanceAt(scene.start + offset))) {
+      for (const o of objects(R.distanceAt(scene.start + offset), choices)) {
         if (o.type !== 'prop' || o.city !== scene.name) continue;
         assert.ok(
           ['cityBuildings', 'cityScenery'].includes(o.family),

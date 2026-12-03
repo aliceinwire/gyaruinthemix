@@ -78,7 +78,8 @@ export const COPY = {
     next: 'NEXT CITY',
     now: 'いまここ',
     route: '34の街、ふたつの海。',
-    routeCopy: '中野 → 新宿 → 横浜 → 京都 → 大阪 → 九州 → 那覇 → 石垣',
+    routeCopy:
+      '中野から石垣へ。標識に街の名前がふたつ出たら、行きたい方にハンドルを切ってな。',
     guide: 'HOW TO DRIVE',
     steer: 'ハンドル',
     steerKeys: '← → / A D',
@@ -191,7 +192,7 @@ export const COPY = {
     now: 'YOU ARE HERE',
     route: '34 cities. Two sea crossings.',
     routeCopy:
-      'Nakano → Shinjuku → Yokohama → Kyoto → Osaka → Kyushu → Naha → Ishigaki',
+      'From Nakano to Ishigaki. When a sign shows two cities, steer toward the one you want to visit.',
     guide: 'HOW TO DRIVE',
     steer: 'Steer',
     steerKeys: '← → / A D',
@@ -304,7 +305,7 @@ export const COPY = {
     now: 'SEI QUI',
     route: '34 città. Due traversate.',
     routeCopy:
-      'Nakano → Shinjuku → Yokohama → Kyoto → Osaka → Kyushu → Naha → Ishigaki',
+      'Da Nakano a Ishigaki. Quando un cartello indica due città, sterza verso quella che vuoi visitare.',
     guide: 'COME SI GIOCA',
     steer: 'Sterza',
     steerKeys: '← → / A D',

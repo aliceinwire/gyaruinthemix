@@ -14,9 +14,9 @@ import { createTranslator } from '../public/game/radio/src/i18n.js';
 
 test('every city landmark owns a distinct transparent sprite with no generic fallback', async () => {
   const expected = LANDMARKS.map((site) => `${site.city}/${site.name}`);
-  assert.equal(LANDMARK_ART.size, 67);
+  assert.equal(LANDMARK_ART.size, expected.length);
   assert.deepEqual([...LANDMARK_ART.keys()].sort(), expected.sort());
-  assert.equal(new Set(LANDMARKS.map(landmarkArtCell)).size, 67);
+  assert.equal(new Set(LANDMARKS.map(landmarkArtCell)).size, expected.length);
   assert.throws(
     () => landmarkArtCell({ city: 'HAKONE', name: 'UNKNOWN', kind: 'shrine' }),
     /Missing landmark artwork/,
@@ -60,7 +60,11 @@ test('every city landmark owns a distinct transparent sprite with no generic fal
       );
     }
   }
-  assert.equal(hashes.size, 67, 'No two cities share artwork pixels');
+  assert.equal(
+    hashes.size,
+    expected.length,
+    'No two cities share artwork pixels',
+  );
 });
 
 test('the artwork loader waits for every city atlas, caches success and retries a missing atlas', async () => {

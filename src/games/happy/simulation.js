@@ -10,7 +10,12 @@ import { ROLL_LIMIT, RETURN_AT, CRASH_SECONDS } from './crash.js';
 import { controlAt, advanceBoat } from './controls.js';
 import { state as boatState } from './boat.js';
 import { restoreResults, completeCity } from './results.js';
-import { cityIndexAt, cityNamed, OLD_CITY_NAMES } from './itinerary.js';
+import {
+  cityIndexAt,
+  cityNamed,
+  sceneForStage,
+  OLD_CITY_NAMES,
+} from './itinerary.js';
 
 export const END = 718;
 export const SAVE_KEY = 'gyaruinthemix.happy.journey.v1';
@@ -155,9 +160,8 @@ export function saveRun(storage, run) {
   }
 }
 export function cityAt(run) {
-  const scene =
-    SCENES[run.crash?.fatal ? run.checkpoint : cityIndexAt(run.progress)];
-  return NAV.cityAt(run.progress, scene.name);
+  const index = run.crash?.fatal ? run.checkpoint : cityIndexAt(run.progress);
+  return sceneForStage(index, run.routeChoices).name;
 }
 export function visiblePickups(run) {
   return PICKUPS.filter(
@@ -278,7 +282,7 @@ function tick(run, input, dt) {
   const response = run.speed < targetSpeed ? 0.95 : 3;
   run.speed += (targetSpeed - run.speed) * (1 - Math.exp(-response * dt));
   run.boost = clamp(run.boost + dt * (boosting ? -27 : 9), 0, 100);
-  const road = SCENES[cityIndexAt(previous)];
+  const road = sceneForStage(cityIndexAt(previous), run.routeChoices);
   const grip = sailing ? 1.8 : road.type === 'mountain' ? 2.25 : 2.8;
   const oldLane = run.lane;
   run.velocity +=

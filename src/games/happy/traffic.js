@@ -1,4 +1,5 @@
 import { shipAt, NAV, PLAYER_Z, profileAtTime, clamp } from './route.js';
+import { cityNamed } from './itinerary.js';
 
 export function random(seed) {
   let state = seed >>> 0;
@@ -10,7 +11,7 @@ export function random(seed) {
   };
 }
 const rng = random(0x6a19e7);
-export const TRAFFIC = [];
+const scheduledTraffic = [];
 for (
   let passTime = 5.4, id = 0;
   passTime < 630;
@@ -18,11 +19,10 @@ for (
 ) {
   if (
     Math.max(shipAt(passTime - 1.5), shipAt(passTime), shipAt(passTime + 1.5)) >
-      0.01 ||
-    NAV.FORKS.some((f) => Math.abs(passTime - f.time) < 3.5)
+    0.01
   )
     continue;
-  TRAFFIC.push({
+  scheduledTraffic.push({
     id,
     passTime,
     lane: Math.floor(rng() * 3) - 1,
@@ -30,6 +30,13 @@ for (
     relative: 110 + rng() * 45,
   });
 }
+// Leave room to steer at each junction without reshuffling traffic farther on.
+const ferryApproach = cityNamed('KAGOSHIMA').start;
+export const TRAFFIC = scheduledTraffic.filter(
+  (car) =>
+    (car.passTime < ferryApproach || car.lane !== 0) &&
+    !NAV.FORKS.some((fork) => Math.abs(car.passTime - fork.time) < 3.5),
+);
 const widths = [49, 50, 55, 52, 54, 52],
   byId = new Map(TRAFFIC.map((car) => [car.id, car]));
 export const CONTACT_DEPTH = 4.8;
@@ -89,7 +96,7 @@ export function advanceTraffic(run, dt) {
 /** Resolve solid footprints at the same depth and lane used by the renderer. */
 export function resolveTraffic(run, previous) {
   let event = '';
-  const roadWidth = profileAtTime(run.progress).width;
+  const roadWidth = profileAtTime(run.progress, run.routeChoices).width;
   for (const o of TRAFFIC) {
     if (o.passTime > run.progress + 3) break;
     if (o.passTime < previous - 3 && !run.traffic.has(o.id)) continue;

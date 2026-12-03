@@ -135,6 +135,26 @@ const places = {
     ['TORINJI', 'okinawan', 0, 850],
     ['TOJINBAKA', 'chinese', 1, 850],
   ],
+  CHOFU: [
+    ['JINDAIJI SANMON', 'gate', 0, 630],
+    ['AJINOMOTO STADIUM', 'stadium', 0, 1350],
+  ],
+  KAMAKURA: [
+    ['GREAT BUDDHA', 'bronze', 0, 580],
+    ['TSURUGAOKA HACHIMANGU', 'shrine', 0, 900],
+  ],
+  SHIMADA: [
+    ['OIGAWA STEAM TRAIN', 'locomotive', 0, 560],
+    ['SUWAHARA RUINS', 'earthworks', 0, 950],
+  ],
+  ONOMICHI: [
+    ['SENKOJI', 'cliffhall', 0, 720],
+    ['JODOJI TAHOTO', 'pagoda', 0, 680],
+  ],
+  HITA: [
+    ['KANGIEN SHUFUAN', 'school', 0, 590],
+    ['KUSANO RESIDENCE', 'merchant', 0, 650],
+  ],
 };
 export const LANDMARKS = Object.entries(places).flatMap(([city, entries]) =>
   entries.map(([name, kind, variant, width], order) => ({

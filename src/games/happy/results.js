@@ -1,4 +1,4 @@
-import { SCENES } from './route.js';
+import { SCENES, sceneForStage } from './itinerary.js';
 
 const safe = (v) =>
   Number.isFinite(v) && Math.abs(v) <= Number.MAX_SAFE_INTEGER;
@@ -46,14 +46,15 @@ export function restoreResults(save, checkpoint, elapsed, score) {
   };
 }
 export function currentCityResult(run) {
+  const { name } = sceneForStage(run.checkpoint, run.routeChoices);
   if (run.status === 'finished' && run.ledger.cities[run.checkpoint])
     return {
       ...run.ledger.cities[run.checkpoint],
-      name: SCENES[run.checkpoint].name,
+      name,
     };
   return {
     index: run.checkpoint,
-    name: SCENES[run.checkpoint].name,
+    name,
     time: Math.max(0, run.elapsed - run.ledger.startedAt),
     score: Math.floor(run.score) - run.ledger.startScore,
   };
@@ -72,7 +73,8 @@ export function completeCity(run) {
 }
 export function resultsRows(run) {
   let elapsed = run.ledger.earlierTime;
-  const rows = SCENES.map((city, index) => {
+  const rows = SCENES.map((_, index) => {
+    const city = sceneForStage(index, run.routeChoices);
     const row = run.ledger.cities[index];
     if (!row) return { name: city.name, time: null, score: null };
     const start = elapsed;

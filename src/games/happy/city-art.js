@@ -41,6 +41,10 @@ export const CITY_SHEETS = [
     src: '/game/art/streets-southern-islands.png',
     cities: ['KUMAMOTO', 'KAGOSHIMA', 'NAHA', 'ISHIGAKI'],
   },
+  {
+    src: '/game/art/streets-alternate-routes.png',
+    cities: ['CHOFU', 'KAMAKURA', 'SHIMADA', 'ONOMICHI', 'HITA'],
+  },
 ];
 
 export const CITY_ART_SHEETS = CITY_SHEETS.flatMap((sheet) => [
@@ -54,7 +58,7 @@ export const CITY_ART_SHEETS = CITY_SHEETS.flatMap((sheet) => [
 ]);
 
 export function createCityBuildings(sheets) {
-  const sprites = new Array(34 * CITY_BUILDING_VARIANTS);
+  const sprites = [];
   for (let sheetIndex = 0; sheetIndex < CITY_ART_SHEETS.length; sheetIndex++) {
     const layout = CITY_ART_SHEETS[sheetIndex],
       image = sheets[sheetIndex];

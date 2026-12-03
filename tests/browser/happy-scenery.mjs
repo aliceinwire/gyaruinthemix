@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { extname, resolve } from 'node:path';
+import { ALL_CITIES } from '../../src/games/happy/itinerary.js';
+import { LANDMARKS } from '../../src/games/happy/landmarks.js';
+import { CITY_BUILDING_VARIANTS } from '../../src/games/happy/building-layout.js';
 import { checkCrashArtwork } from './happy-crash-artwork.mjs';
 
 export async function checkHappyScenery(browser, { root, csp }) {
@@ -63,6 +66,7 @@ export async function checkHappyScenery(browser, { root, csp }) {
         { landmarkTime },
         { assets },
         { createCityBuildings },
+        { ALL_CITIES, CITY_JUNCTIONS, cityNamed },
       ] = await Promise.all([
         import('/__scenery/renderer.js'),
         import('/__scenery/route.js'),
@@ -72,6 +76,7 @@ export async function checkHappyScenery(browser, { root, csp }) {
         import('/__scenery/world.js'),
         import('/__scenery/assets.js'),
         import('/__scenery/city-art.js'),
+        import('/__scenery/itinerary.js'),
       ]);
       const canvas = document.createElement('canvas');
       canvas.width = canvas.height = 320;
@@ -119,7 +124,8 @@ export async function checkHappyScenery(browser, { root, csp }) {
         );
       }
       const runAt = (city, offset, side) => {
-        const scene = R.SCENES.find((s) => s.name === city),
+        const scene = cityNamed(city),
+          junction = CITY_JUNCTIONS.find((j) => j.alternate === scene),
           t = scene.start + offset;
         return Object.assign(createRun(), {
           status: 'paused',
@@ -129,7 +135,9 @@ export async function checkHappyScenery(browser, { root, csp }) {
           lane: 0,
           health: 100,
           reducedMotion: true,
-          routeChoices: { [city.toLowerCase()]: side },
+          routeChoices: junction
+            ? { [junction.id]: 1 }
+            : { [city.toLowerCase()]: side },
         });
       };
       const capture = (run, name) => {
@@ -308,7 +316,7 @@ export async function checkHappyScenery(browser, { root, csp }) {
           },
         ),
         cityFrames = [];
-      for (const scene of R.SCENES) {
+      for (const scene of ALL_CITIES) {
         const offset =
             scene.name === 'NAHA'
               ? 676 - scene.start
@@ -350,23 +358,26 @@ export async function checkHappyScenery(browser, { root, csp }) {
         atlas: atlas.toDataURL(),
       };
     });
-    assert.equal(result.sprites.length, 67);
-    assert.equal(result.cityBuildings.length, 306);
+    assert.equal(result.sprites.length, LANDMARKS.length);
+    assert.equal(
+      result.cityBuildings.length,
+      ALL_CITIES.length * CITY_BUILDING_VARIANTS,
+    );
     assert.equal(
       new Set(result.cityBuildings.map((s) => s.hash)).size,
-      306,
+      ALL_CITIES.length * CITY_BUILDING_VARIANTS,
       'Every city building contains distinct rendered pixels',
     );
     assert.ok(result.cityBuildings.every((s) => s.opaque > 150));
-    assert.equal(result.cityFrames.length, 34);
+    assert.equal(result.cityFrames.length, ALL_CITIES.length);
     assert.equal(
       new Set(result.cityFrames.map((s) => s.hash)).size,
-      34,
+      ALL_CITIES.length,
       'Every city renders its own road and streetscape below the skyline',
     );
     assert.equal(
       new Set(result.sprites.map((s) => s.hash)).size,
-      67,
+      LANDMARKS.length,
       'Every landmark has unique rendered pixels',
     );
     assert.deepEqual(

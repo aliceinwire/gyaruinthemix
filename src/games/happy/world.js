@@ -1,4 +1,5 @@
 import { landmarksFor } from './landmarks.js';
+import { ALL_CITIES, CITY_JUNCTIONS } from './itinerary.js';
 import { cityProfile } from './city-profiles.js';
 import {
   buildingVariant,
@@ -22,42 +23,61 @@ const rand = random(0x7b3ea62),
 let count = 0;
 const lastBuilding = new Map();
 const frontageCount = new Map();
-function add(o) {
-  if (o.type === 'prop') {
-    const profile = R.profileAt(o.world),
-      scene = profile.scene,
-      city = cityProfile(scene.name);
-    o.city = scene.name;
-    const building = o.category === 'building' || o.category === 'background';
-    if (building) {
-      const key = `${scene.name}/${o.side}/${o.row || 0}`,
-        frontage = frontageCount.get(scene.name) || 0;
-      let variant =
-        o.variant ??
-        buildingVariant(
-          scene.name,
-          o.row ? o.ordinal : frontage,
-          o.row ? o.side : 0,
-          o.row || 0,
-        );
-      if (!o.row && o.variant === undefined)
-        frontageCount.set(scene.name, frontage + 1);
-      if (o.variant === undefined && lastBuilding.get(key) === variant) {
-        variant = o.row ? 3 + ((variant - 2) % 6) : (variant + 1) % 9;
-        if (scene.name === 'NAKANO' && variant === 2) variant = 3;
-      }
-      lastBuilding.set(key, variant);
-      o.family = 'cityBuildings';
-      o.kind = buildingKind(scene.name, variant);
-      o.size = buildingSize(scene.name, variant);
-    } else {
-      const variant = o.category === 'street' ? 2 : o.kind < 3 ? 0 : 1;
-      o.family = 'cityScenery';
-      o.kind = city.index * 3 + variant;
+const branches = new Map(CITY_JUNCTIONS.map((j) => [j.alternate.index, j]));
+
+function dressProp(o, scene) {
+  const city = cityProfile(scene.name);
+  o.city = scene.name;
+  const building = o.category === 'building' || o.category === 'background';
+  if (building) {
+    const key = `${scene.name}/${o.side}/${o.row || 0}`,
+      frontage = frontageCount.get(scene.name) || 0;
+    let variant =
+      o.variant ??
+      buildingVariant(
+        scene.name,
+        o.row ? o.ordinal : frontage,
+        o.row ? o.side : 0,
+        o.row || 0,
+      );
+    if (!o.row && o.variant === undefined)
+      frontageCount.set(scene.name, frontage + 1);
+    if (o.variant === undefined && lastBuilding.get(key) === variant) {
+      variant = o.row ? 3 + ((variant - 2) % 6) : (variant + 1) % 9;
+      if (scene.name === 'NAKANO' && variant === 2) variant = 3;
     }
-    delete o.variant;
-    delete o.ordinal;
+    lastBuilding.set(key, variant);
+    o.family = 'cityBuildings';
+    o.kind = buildingKind(scene.name, variant);
+    o.size = buildingSize(scene.name, variant);
+  } else {
+    const variant = o.category === 'street' ? 2 : o.kind < 3 ? 0 : 1;
+    o.family = 'cityScenery';
+    o.kind = city.index * 3 + variant;
   }
+  delete o.variant;
+  delete o.ordinal;
+  return o;
+}
+function add(o, stage) {
+  if (o.type === 'prop') {
+    stage = R.profileAt(o.world).scene;
+    const fork = branches.get(stage.index);
+    if (fork && !(fork.alternate.shore && o.side < 0)) {
+      storeObject(
+        dressProp({ ...o, branch: fork.id, alternate: true }, fork.alternate),
+      );
+    }
+    dressProp(o, stage);
+  }
+  const fork = stage && branches.get(stage.index);
+  if (fork) {
+    o.branch = fork.id;
+    o.alternate = stage === fork.alternate;
+  }
+  storeObject(o);
+}
+function storeObject(o) {
   const key = Math.floor(o.world / 512);
   if (!bins.has(key)) bins.set(key, []);
   bins.get(key).push(o);
@@ -87,7 +107,7 @@ export function landmarkTime(scene, site) {
     )[0] ?? desired
   );
 }
-const heritageZones = R.SCENES.flatMap((scene) =>
+const heritageZones = ALL_CITIES.flatMap((scene) =>
   landmarksFor(scene.name).map((site) => {
     return {
       world: R.distanceAt(landmarkTime(scene, site)) + R.PLAYER_Z,
@@ -259,12 +279,13 @@ add({
   offset: 75,
   heightScale: 1,
 });
-for (const scene of R.SCENES) {
+for (const scene of ALL_CITIES) {
+  const addCityObject = (o) => add(o, scene);
   for (const site of landmarksFor(scene.name)) {
     const time = landmarkTime(scene, site);
     const side =
       scene.shore && site.kind !== 'volcano' ? 1 : site.order ? 1 : -1;
-    add({
+    addCityObject({
       world: R.distanceAt(time) + R.PLAYER_Z,
       lateral: side * (scene.width + site.width / 2 + 180 + site.order * 130),
       family: 'cityLandmarks',
@@ -281,7 +302,7 @@ for (const scene of R.SCENES) {
     if (style === 'ayumi') {
       for (let near = start; near < stop; near += 31) {
         const far = Math.min(near + 31, stop);
-        add({
+        addCityObject({
           world: (near + far) / 2,
           length: far - near,
           start,
@@ -293,13 +314,20 @@ for (const scene of R.SCENES) {
       }
     } else
       for (let world = start + 12; world < stop; world += 31)
-        add({ world, start, stop, kind: scene.bridge, style, type: 'rail' });
+        addCityObject({
+          world,
+          start,
+          stop,
+          kind: scene.bridge,
+          style,
+          type: 'rail',
+        });
     if (style === 'hamanako')
       for (let world = start + 260; world < stop - 160; world += 450)
-        add({ world, start, stop, style, type: 'pier' });
+        addCityObject({ world, start, stop, style, type: 'pier' });
     if (scene.bridge === 'suspension')
       for (const q of [1 / 6, 5 / 6])
-        add({
+        addCityObject({
           world: start + (stop - start) * q,
           start,
           stop,
@@ -314,7 +342,7 @@ for (const scene of R.SCENES) {
       world < R.distanceAt(scene.end);
       world += 25
     )
-      add({
+      addCityObject({
         world,
         type: 'retaining',
         side: 1,
@@ -328,7 +356,7 @@ for (const scene of R.SCENES) {
       world += 39
     )
       if (!R.bridgeAt(world))
-        add({
+        addCityObject({
           world,
           kind: 'guard',
           type: 'rail',
@@ -336,7 +364,7 @@ for (const scene of R.SCENES) {
           stop: R.distanceAt(scene.end),
         });
 }
-function objects(travel) {
+function objects(travel, choices) {
   const out = [];
   for (
     let b = Math.floor((travel - 20) / 512);
@@ -344,6 +372,7 @@ function objects(travel) {
     b++
   )
     for (const o of bins.get(b) || []) {
+      if (o.branch && o.alternate !== (choices?.[o.branch] === 1)) continue;
       const z = o.world - travel,
         max =
           o.type === 'landmark'

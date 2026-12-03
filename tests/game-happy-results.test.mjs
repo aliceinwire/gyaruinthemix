@@ -1,4 +1,8 @@
-import { SCENES, cityNamed } from '../src/games/happy/itinerary.js';
+import {
+  SCENES,
+  cityNamed,
+  sceneForStage,
+} from '../src/games/happy/itinerary.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
@@ -181,7 +185,7 @@ test('all city scores and times reconcile exactly after a complete journey', () 
     const city = run.ledger.cities[index];
     const [min, sec, cs] = row.time.split(/[:.]/).map(Number);
     const displayed = min * 6000 + sec * 100 + cs;
-    assert.equal(row.name, SCENES[index].name);
+    assert.equal(row.name, sceneForStage(index, run.routeChoices).name);
     assert.equal(row.score, city.score);
     assert.ok(Math.abs(displayed / 100 - city.time) < 0.010001);
     displayedHundredths += displayed;
