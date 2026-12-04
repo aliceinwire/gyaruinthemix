@@ -24,16 +24,17 @@ export async function checkHappyGame(browser, { root, csp }) {
   };
   const output = resolve(root, 'artifacts/browser/game');
   await mkdir(output, { recursive: true });
-  for (const [width, height] of [
-    [320, 640],
-    [390, 844],
-    [1440, 1000],
-    [568, 320],
+  for (const [width, height, phone] of [
+    [320, 640, true],
+    [390, 844, true],
+    [1440, 1000, false],
+    [568, 320, true],
   ]) {
     const context = await browser.newContext({
       viewport: { width, height },
       locale: 'ja-JP',
-      hasTouch: true,
+      hasTouch: phone,
+      isMobile: phone,
     });
     context.setDefaultTimeout(10000);
     try {
@@ -72,9 +73,24 @@ export async function checkHappyGame(browser, { root, csp }) {
         );
       });
       await page.goto(origin + '/game/');
-      await page.waitForFunction(
-        () => !document.querySelector('#start').disabled,
+      await page.locator('body[data-controls]').waitFor();
+      const mode = page.getByLabel('操作', { exact: true });
+      assert.equal(await mode.inputValue(), phone ? 'gestures' : 'buttons');
+      assert.equal(await page.locator('#gesture-guide').isVisible(), phone);
+      assert.equal(await page.locator('#drive-controls').isVisible(), !phone);
+      assert.equal(
+        await page.evaluate(() =>
+          localStorage.getItem('gyaruinthemix.happy.controls'),
+        ),
+        null,
       );
+      const chosen = phone ? 'buttons' : 'gestures';
+      await mode.selectOption(chosen);
+      await page.reload();
+      await page.locator('#start:not([disabled])').waitFor();
+      assert.equal(await mode.inputValue(), chosen);
+      assert.equal(await page.locator('#gesture-guide').isVisible(), !phone);
+      await mode.selectOption('buttons');
       assert.equal(
         await page
           .locator('#soundtrack')
