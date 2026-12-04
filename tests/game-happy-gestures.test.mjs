@@ -152,17 +152,50 @@ test('implicit lost capture after normal release preserves the completed swipe',
   g.cancel(1);
   assert.equal(g.sample(500, 0, 0).steer, 1);
 });
-test('gesture control preference is validated and tolerates denied storage', () => {
+test('first visits use phone and pointer capabilities to choose controls', () => {
+  const phone = { navigator: { userAgentData: { mobile: true } } };
+  const safariPhone = { navigator: { userAgent: 'iPhone OS Mobile/15E148' } };
+  const tablet = {
+    navigator: { userAgentData: { mobile: false } },
+    matchMedia: (query) => ({
+      matches: query === '(pointer: coarse) and (any-hover: none)',
+    }),
+  };
+  const touchLaptop = {
+    navigator: { maxTouchPoints: 10 },
+    matchMedia: (query) => ({
+      matches: [
+        '(pointer: fine)',
+        '(any-pointer: coarse)',
+        '(any-hover: hover)',
+      ].includes(query),
+    }),
+  };
+  for (const device of [phone, safariPhone, tablet]) {
+    assert.equal(loadControlMode(null, device), 'gestures');
+  }
+  for (const device of [touchLaptop, {}]) {
+    assert.equal(loadControlMode(null, device), 'buttons');
+  }
+});
+test('only a player selection is saved and it wins over the device default', () => {
+  const phone = { navigator: { userAgentData: { mobile: true } } };
   const values = new Map(),
     storage = {
       getItem: (k) => values.get(k),
       setItem: (k, v) => values.set(k, v),
     };
-  assert.equal(loadControlMode(storage), 'buttons');
+  assert.equal(loadControlMode(storage, phone), 'gestures');
+  assert.equal(values.size, 0);
+  values.set('gyaruinthemix.happy.controls', 'buttons');
+  assert.equal(loadControlMode(storage, phone), 'buttons');
   saveControlMode(storage, 'gestures');
-  assert.equal(loadControlMode(storage), 'gestures');
+  assert.equal(loadControlMode(storage, {}), 'gestures');
+  values.set('gyaruinthemix.happy.controls', 'obsolete');
+  assert.equal(loadControlMode(storage, phone), 'gestures');
+  assert.equal(loadControlMode(storage, {}), 'buttons');
   saveControlMode(storage, 'unexpected');
-  assert.equal(loadControlMode(storage), 'buttons');
+  assert.equal(loadControlMode(storage, phone), 'buttons');
   const blocked = {
     getItem() {
       throw Error();
@@ -171,7 +204,8 @@ test('gesture control preference is validated and tolerates denied storage', () 
       throw Error();
     },
   };
-  assert.equal(loadControlMode(blocked), 'buttons');
+  assert.equal(loadControlMode(blocked, phone), 'gestures');
+  assert.equal(loadControlMode(blocked, {}), 'buttons');
   assert.doesNotThrow(() => saveControlMode(blocked, 'gestures'));
 });
 

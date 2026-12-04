@@ -512,7 +512,8 @@ test('recovered legacy artwork stays out of RSS until a compatible cover is read
   const f = await fixture(t);
   f.config.feed.artworkUrl =
     'https://gyaruinthemix.com/assets/podcast-cover-v1.jpg';
-  const picture = await sharp({
+  // Fixed Huffman tables let the encoder write the large fixture in one pass.
+  const { data: picture, info } = await sharp({
     create: {
       width: 4000,
       height: 4000,
@@ -520,8 +521,12 @@ test('recovered legacy artwork stays out of RSS until a compatible cover is read
       background: '#ff0080',
     },
   })
-    .jpeg()
-    .toBuffer();
+    .jpeg({ optimiseCoding: false })
+    .toBuffer({ resolveWithObject: true });
+  assert.deepEqual(
+    [info.format, info.width, info.height],
+    ['jpeg', 4000, 4000],
+  );
   await writeFile(
     join(f.source, 'episode.mp3'),
     mp3([

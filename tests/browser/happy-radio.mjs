@@ -165,6 +165,7 @@ export async function checkHappyRadio(browser, { root, csp }) {
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(origin + '/game/');
     await page.locator('#start:not([disabled])').waitFor();
+    await page.locator('#control-mode').selectOption('buttons');
     await page.locator('#language').selectOption('en');
     assert.equal(await page.locator('#car-stereo').isVisible(), false);
     assert.equal(

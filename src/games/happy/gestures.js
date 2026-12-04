@@ -2,12 +2,21 @@ export const HOLD_MS = 300;
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 const preference = 'gyaruinthemix.happy.controls';
 
-export function loadControlMode(storage) {
+export function loadControlMode(storage, browser = globalThis) {
   try {
-    return storage?.getItem(preference) === 'gestures' ? 'gestures' : 'buttons';
+    const saved = storage?.getItem(preference);
+    if (saved === 'buttons' || saved === 'gestures') return saved;
   } catch {
-    return 'buttons';
+    /* Use the device default when storage is unavailable. */
   }
+  const { navigator } = browser;
+  const phone =
+    navigator?.userAgentData?.mobile ??
+    /\bMobi/i.test(navigator?.userAgent ?? '');
+  if (phone) return 'gestures';
+  return browser.matchMedia?.('(pointer: coarse) and (any-hover: none)').matches
+    ? 'gestures'
+    : 'buttons';
 }
 export function saveControlMode(storage, mode) {
   try {
