@@ -1,6 +1,7 @@
 ---
 import '../games/happy/style.css';
 import '../games/happy/radio.css';
+import { canonicalUrl } from '../data/urls.mjs';
 import { releaseVersion } from '../data/release.mjs';
 ---
 
@@ -13,7 +14,8 @@ import { releaseVersion } from '../data/release.mjs';
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
     <meta name="theme-color" content="#11071d" />
-    <meta name="robots" content="noindex, nofollow, noarchive" />
+    <meta name="robots" content="noarchive" />
+    <link rel="canonical" href={canonicalUrl('/game/')} />
     <meta
       name="description"
       content="ありねぇとちゃなのレトロ・ドライブ。中野から石垣へ、34の街を走るギャルインザミックスのレースゲーム。"

@@ -36,11 +36,12 @@ try {
 } catch {
   /* Gameplay works without storage. */
 }
-let language = 'ja';
+const entryLanguage = new URLSearchParams(window.location.search).get('lang');
+let language = Object.hasOwn(COPY, entryLanguage) ? entryLanguage : 'ja';
 try {
-  language = storage?.getItem('gyaruinthemix.happy.language') || 'ja';
+  language = storage?.getItem('gyaruinthemix.happy.language') || language;
 } catch {}
-if (!COPY[language]) language = 'ja';
+if (!Object.hasOwn(COPY, language)) language = 'ja';
 const t = (key) => COPY[language][key] || COPY.en[key] || key;
 let radioHidden = true;
 function updateRadioVisibility() {

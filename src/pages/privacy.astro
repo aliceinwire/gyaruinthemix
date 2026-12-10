@@ -55,6 +55,13 @@ const t = translator(locale);
         rel="noreferrer"
         >{t('Googleのプライバシーポリシー ↗', 'Google privacy policy ↗')}</a
       >
+    </p><h2>{t('曲のリクエスト', 'Song requests')}</h2><p>
+      {
+        t(
+          '曲をリクエストすると、曲名・アーティスト名・リンク・選んだ曲の種類がFormSubmitを通じてギャルインザミックスに届きます',
+          'When you request a song, FormSubmit delivers the song title, artist, listening link and selected category to GYARUINTHEMIX.',
+        )
+      }
     </p><h2>{t('お問い合わせ', 'Contact')}</h2>
     {store.privacyContact && <p>{store.privacyContact}</p>}
     <p>

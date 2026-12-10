@@ -7,10 +7,11 @@ import { getLocale, localizePath, translator } from '../data/i18n.mjs';
 const locale = getLocale(Astro.url.pathname);
 const t = translator(locale);
 const site = getSite(locale);
-import { canonicalUrl, publicPaths } from '../data/urls.mjs';
+import { canonicalUrl, gameEntryPath, publicPaths } from '../data/urls.mjs';
 import { usesCart } from '../data/checkout.mjs';
 import Cart from '../components/Cart.astro';
 const {
+  showTempo = true,
   title = t(
     'ギャルインザミックス｜オフィシャルサイト',
     'GYARUINTHEMIX | Official Website',
@@ -26,13 +27,18 @@ const canonical = canonicalUrl(current);
 const navigation = [
   ['/about/', t('ふたりのこと', 'About us')],
   ['/music/', t('音楽', 'Music')],
+  ['/playlist/', t('ギャル曲研究家', 'Gyaru Song Researcher')],
+  ['/game/', t('ゲーム', 'Game')],
   ['/podcast/', t('ポッドキャスト', 'Podcast')],
   ['/live/', t('出演情報', 'Live & media')],
   ['/news/', t('お知らせ', 'News')],
   ['/fanclub/', t('ファンクラブ', 'Fan club')],
   ['/shop/', t('グッズ', 'Merch')],
   ['/contact/', t('出演依頼・お問い合わせ', 'Bookings & contact')],
-].map(([href, label]) => [localizePath(href, locale), label]);
+].map(([href, label]) => [
+  href === '/game/' ? gameEntryPath(locale) : localizePath(href, locale),
+  label,
+]);
 ---
 
 <!doctype html>
@@ -94,11 +100,15 @@ const navigation = [
     <a class="skip" href="#main">{t('本文へ', 'Skip to content')}</a>
     <div class="topline">
       {site.artist.aesthetic}
-      <span aria-hidden="true">♥</span>
       {
-        t(
-          `${site.artist.bpm} BPMで、ぶちアゲ。`,
-          `Turn it up at ${site.artist.bpm} BPM.`,
+        showTempo && (
+          <>
+            <span aria-hidden="true">♥</span>
+            {t(
+              `${site.artist.bpm} BPMで、ぶちアゲ。`,
+              `Turn it up at ${site.artist.bpm} BPM.`,
+            )}
+          </>
         )
       }
       <nav class="language-switcher" aria-label={t('言語', 'Language')}>

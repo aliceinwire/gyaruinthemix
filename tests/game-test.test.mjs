@@ -4,9 +4,12 @@ import test from 'node:test';
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
-test('game stays outside navigation and public sitemap', async () => {
-  assert.doesNotMatch(await read('src/data/urls.mjs'), /\/game(?:\/|["\s<>])/);
-  assert.match(await read('src/pages/robots.txt.js'), /Disallow: \/game\//);
+test('game is discoverable and the retired snapshot stays unindexed', async () => {
+  assert.match(await read('src/data/urls.mjs'), /\/game(?:\/|["\s<>])/);
+  assert.doesNotMatch(
+    await read('src/pages/robots.txt.js'),
+    /Disallow: \/game\//,
+  );
   assert.match(
     await read('public/game-nightfall/index.html'),
     /name="robots" content="noindex, nofollow, noarchive"/,
@@ -25,7 +28,7 @@ test('game Docker context and scoped audio security policy are included', async 
     /location = \/game-nightfall \{ return 308 \/game\/\$is_args\$args; \}/,
   );
   assert.match(nginx, /location \^~ \/game\/ \{/);
-  assert.match(nginx, /X-Robots-Tag 'noindex, nofollow, noarchive'/);
+  assert.match(nginx, /X-Robots-Tag 'noarchive'/);
   const game = await read('deploy/game-security-headers.conf');
   assert.match(game, /script-src 'self';/);
   assert.match(game, /frame-src 'none';/);

@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { getLocale, localizePath, translator } from '../src/data/i18n.mjs';
 import {
   defaultPublicPaths,
-  publicPaths,
+  localizedPublicPaths,
   canonicalUrl,
 } from '../src/data/urls.mjs';
 import { GET as sitemap } from '../src/pages/sitemap.xml.js';
@@ -46,10 +46,10 @@ test('equivalent language links preserve fragments and receipts without localizi
   assert.equal(localizePath('/en/404/', 'ja'), '/404.html');
 });
 
-test('every public page has reciprocal ja/en and default sitemap alternates', async () => {
-  assert.equal(publicPaths.length, defaultPublicPaths.length * 2);
+test('bilingual pages have reciprocal ja/en and default sitemap alternates', async () => {
+  assert.equal(localizedPublicPaths.length, defaultPublicPaths.length * 2);
   const xml = await sitemap().text();
-  for (const path of publicPaths) {
+  for (const path of localizedPublicPaths) {
     const entry = xml
       .split('<url>')
       .find((item) => item.includes(`<loc>${canonicalUrl(path)}</loc>`));
@@ -61,6 +61,8 @@ test('every public page has reciprocal ja/en and default sitemap alternates', as
         ),
       );
   }
+  assert.ok(xml.includes(`<url><loc>${canonicalUrl('/game/')}</loc></url>`));
+  assert.doesNotMatch(xml, /\/en\/game\//);
   assert.doesNotMatch(xml, /shop-test|success|cancel|404/);
 });
 

@@ -30,6 +30,7 @@ const publicPaths = [
   '/about/',
   '/music/',
   '/podcast/',
+  '/playlist/',
   '/live/',
   '/news/',
   '/fanclub/',
@@ -462,12 +463,16 @@ async function inspect(page, pathname, width) {
       await overflow(page, label + ' open RSS chooser');
       await summary.press('Enter');
     }
-    if (en)
-      check(
-        data.localLinks.every((href) => href.startsWith('/en/')),
-        label + ' English local navigation',
-        data.localLinks.filter((href) => !href.startsWith('/en/')),
+    if (en) {
+      const unexpected = data.localLinks.filter(
+        (href) => !href.startsWith('/en/') && href !== '/game/?lang=en',
       );
+      check(
+        unexpected.length === 0,
+        label + ' English local navigation',
+        unexpected,
+      );
+    }
     check(
       !data.brokenImages.length,
       label + ' loaded images',

@@ -1,0 +1,307 @@
+---
+import cover from '../assets/gyaru-culture.webp?url';
+import { getLocale, translator } from '../data/i18n.mjs';
+const t = translator(getLocale(Astro.url.pathname));
+---
+
+<div class="cue-deck" data-cue-deck>
+  <div class="deck-top">
+    <h2 lang="en">CUE DROP</h2>
+    <button class="sound" type="button" data-sound aria-pressed="false" hidden>
+      <span aria-hidden="true">♪</span>
+      {t('ビート音', 'Beat')}
+    </button>
+  </div>
+  <div class="display" data-controls hidden aria-hidden="true">
+    <span>ROUND <b data-round>1/3</b></span>
+    <span><b data-score>000</b> PTS</span>
+  </div>
+  <button
+    type="button"
+    class="deck-pad"
+    data-pad
+    disabled
+    aria-describedby="cue-help"
+  >
+    <span class="platter" aria-hidden="true">
+      <span class="wax"></span>
+      <img
+        class="label"
+        src={cover}
+        alt=""
+        width="556"
+        height="556"
+        fetchpriority="high"
+      />
+      <span class="spindle"></span>
+      <span class="rotor"><span class="marker"></span></span>
+    </span>
+    <span class="key" data-controls hidden
+      ><span class="key-light" aria-hidden="true"></span><span data-action
+        >{t('スピン！', 'Spin the record')}</span
+      ></span
+    >
+  </button>
+  <p id="cue-help" data-controls hidden>
+    {
+      t(
+        '白いマーカーが上のピンクに重なったら、もう一度タップ！ 3回で何点いける？',
+        'Spin, then tap again when the white marker hits the pink arc at the top. Play three rounds.',
+      )
+    }
+  </p>
+  <p
+    class="feedback"
+    role="status"
+    aria-live="polite"
+    aria-atomic="true"
+    data-feedback
+  >
+  </p>
+  <a class="next-song" href="#request-title" data-next-song hidden
+    >{t('次にかけたい曲をリクエスト', 'Request your next track')}</a
+  >
+</div>
+<style>
+  .cue-deck {
+    --neon: #ff81bb;
+    --ice: #baf7ee;
+    --cue-angle: 180deg;
+    width: 100%;
+    max-width: 24rem;
+    margin-inline: auto;
+    background: linear-gradient(140deg, #322834, #1a151c 55%, #301e2e);
+    border: 1px solid #886d83;
+    border-top-color: #c5aabd;
+    border-radius: 1.3rem;
+    padding: 1rem clamp(1rem, 2vw, 1.5rem) 1.1rem;
+    box-shadow:
+      0 0.32rem 0 #100c13,
+      0 0.42rem 0 #634459,
+      0 1.2rem 2rem #08030a60;
+    color: #fff;
+  }
+  .deck-top,
+  .display {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .deck-top h2 {
+    font-family: Arial, sans-serif;
+    font-size: 1.25rem;
+    font-weight: 900;
+    font-style: italic;
+    letter-spacing: 0.04em;
+    margin: 0;
+    line-height: 1.2;
+  }
+  .sound {
+    padding: 0.25rem 0.65rem;
+    min-height: 2.75rem;
+    background: #251e29;
+    color: #efdeeb;
+    border: 1px solid #96788e;
+    border-radius: 2rem;
+    font: inherit;
+    font-size: 0.88rem;
+    cursor: pointer;
+  }
+  .sound[aria-pressed='true'] {
+    background: var(--ice);
+    border-color: var(--ice);
+    color: #122720;
+  }
+  .sound span {
+    margin-inline-end: 0.15rem;
+  }
+  .display {
+    font:
+      600 0.78rem/1.3 ui-monospace,
+      monospace;
+    letter-spacing: 0.025em;
+    color: #b6a7b4;
+    background: #120e14;
+    border: 1px solid #534652;
+    border-radius: 0.35rem;
+    padding: 0.55rem 0.65rem;
+    margin: 0.5rem 0 0.9rem;
+  }
+  .display b {
+    font:
+      700 1rem/1 ui-monospace,
+      monospace;
+    color: var(--ice);
+  }
+  .display [data-score] {
+    color: var(--neon);
+  }
+  .deck-pad {
+    display: block;
+    width: 100%;
+    border: 0;
+    background: none;
+    padding: 0;
+    color: #fff;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .deck-pad:disabled {
+    cursor: default;
+  }
+  .cue-deck :focus-visible {
+    outline: 3px solid var(--ice);
+    outline-offset: 4px;
+  }
+  .platter {
+    position: relative;
+    isolation: isolate;
+    display: block;
+    width: min(88%, 16.5rem);
+    aspect-ratio: 1;
+    margin: 0.75rem auto 1rem;
+    border-radius: 50%;
+    border: 2px solid #958498;
+    background: conic-gradient(
+      from -30deg,
+      #ff82bd 0 60deg,
+      #3a323d 60deg 360deg
+    );
+    box-shadow:
+      0 0 0 4px #0e0c10,
+      0 0 0 5px #605361,
+      0 0.5rem 0.7rem #08050caa;
+  }
+  .platter::before {
+    content: '';
+    position: absolute;
+    z-index: 2;
+    top: -0.5rem;
+    left: calc(50% - 0.26rem);
+    width: 0.52rem;
+    height: 0.52rem;
+    background: #ffe3f0;
+    transform: rotate(45deg);
+  }
+  .wax {
+    position: absolute;
+    inset: 6%;
+    border-radius: 50%;
+    border: 1px solid #a790a3;
+    background:
+      repeating-radial-gradient(
+        circle,
+        transparent 0 3px,
+        #ffffff26 3.5px,
+        transparent 4.5px
+      ),
+      conic-gradient(
+        from 20deg,
+        #201a25,
+        #756777 12%,
+        #241d28 28%,
+        #100d15 48%,
+        #544859 64%,
+        #1b1720 86%,
+        #201a25
+      );
+  }
+  .label {
+    position: absolute;
+    inset: 20%;
+    width: 60%;
+    height: 60%;
+    object-fit: cover;
+    border-radius: 50%;
+    border: 2px solid #d8a0ba;
+    transform: rotate(calc(var(--cue-angle) - 180deg));
+  }
+  .spindle {
+    position: absolute;
+    inset: 48.7%;
+    border-radius: 50%;
+    background: #d7cdd2;
+    box-shadow: 0 0.05rem 0.1rem #111;
+  }
+  .rotor {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    transform: rotate(var(--cue-angle));
+  }
+  .marker {
+    position: absolute;
+    top: -1%;
+    left: calc(50% - 0.3rem);
+    height: 11%;
+    width: 0.6rem;
+    border-radius: 5px;
+    border: 1px solid #1c1222;
+    background: #fff;
+    box-shadow: 0 0 0 1px #17121a;
+  }
+  .key {
+    min-height: 2.95rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.55rem;
+    border-radius: 0.5rem;
+    border: 1px solid #ffc2df;
+    background: linear-gradient(#ff9ac8, #fc77b3);
+    box-shadow: 0 3px 0 #922d62;
+    color: #231523;
+    font-size: 1rem;
+    font-weight: 800;
+  }
+  .key-light {
+    width: 0.6rem;
+    height: 0.6rem;
+    border-radius: 50%;
+    background: #381527;
+  }
+  [data-playing] .key {
+    background: #c0f4e9;
+    border-color: #d4fff4;
+    box-shadow: 0 3px 0 #427b70;
+  }
+  .deck-pad:active:not(:disabled) .key {
+    transform: translateY(2px);
+    box-shadow: none;
+  }
+  #cue-help,
+  .feedback {
+    font-size: 0.9rem;
+    line-height: 1.5;
+    margin: 0.85rem 0 0;
+    color: #e4d7e0;
+  }
+  .feedback {
+    color: var(--ice);
+    font-weight: 700;
+  }
+  .next-song {
+    display: inline-block;
+    color: #ffc5e0;
+    margin-top: 0.6rem;
+    font-weight: 700;
+  }
+  .feedback:empty,
+  .cue-deck [hidden] {
+    display: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .label {
+      transform: none;
+    }
+  }
+  @media (max-width: 700px) {
+    .cue-deck {
+      max-width: 24rem;
+    }
+    .platter {
+      width: min(68%, 14.5rem);
+    }
+  }
+</style>
