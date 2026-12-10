@@ -8,7 +8,6 @@
   },
   "scripts": {
     "dev": "astro dev",
-    "dev:playlist": "node --env-file-if-exists=.env playlist/requests.mjs --dev",
     "dev:api": "node --env-file=.env api/server.mjs",
     "test:ui-api": "node tests/preview-api.mjs",
     "images": "node scripts/images.mjs",

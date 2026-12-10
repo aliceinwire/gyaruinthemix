@@ -1,14 +1,16 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import CueDeck from '../components/CueDeck.astro';
+import { requestEmail, songRequestMailto } from '../data/playlist-email.mjs';
 import { getLocale, translator } from '../data/i18n.mjs';
 
 const locale = getLocale(Astro.url.pathname);
 const t = translator(locale);
 const pageName = t('ギャル曲研究家', 'Gyaru Song Researcher');
 const apple =
-  'https://music.apple.com/jp/playlist/ギャル文化/pl.u-38oWjg8CYAbgZbE';
-const spotify = 'https://open.spotify.com/playlist/0QEMlWgd9u51QQDsfThga6';
+  'https://music.apple.com/jp/playlist/%E3%82%AE%E3%83%A3%E3%83%AB%E6%96%87%E5%8C%96/pl.u-38oWjg8CYAbgZbE';
+const spotify =
+  'https://open.spotify.com/playlist/0QEMlWgd9u51QQDsfThga6?si=Z2TN-XfjRD2bauQ7jY55_g&utm_source=copy-link&pi=I4msvlSqRXyrd';
 ---
 
 <Layout
@@ -78,11 +80,13 @@ const spotify = 'https://open.spotify.com/playlist/0QEMlWgd9u51QQDsfThga6';
             >{t('プレーヤーを選ぶ', 'Choose a player')}
             <select>
               <option
-                value="https://embed.music.apple.com/jp/playlist/ギャル文化/pl.u-38oWjg8CYAbgZbE"
-                >Apple Music</option
+                value={apple.replace(
+                  'music.apple.com',
+                  'embed.music.apple.com',
+                )}>Apple Music</option
               >
               <option
-                value="https://open.spotify.com/embed/playlist/0QEMlWgd9u51QQDsfThga6"
+                value={`https://open.spotify.com/embed${new URL(spotify).pathname}`}
                 >Spotify</option
               >
             </select>
@@ -104,74 +108,36 @@ const spotify = 'https://open.spotify.com/playlist/0QEMlWgd9u51QQDsfThga6';
       <p>
         {
           t(
-            '自分の曲も大歓迎！ 送ってくれた曲は、うちらが聴いて選ぶで',
-            'Your own music is welcome too. We listen to the requests and choose what goes on the playlist.',
+            '自分の曲も大歓迎！ メールアプリで内容を確認して送ってな',
+            'Your own music is welcome too. Review and send your suggestion in your email app.',
           )
         }
       </p>
     </div>
-    <form
-      id="request"
-      method="post"
-      action="/api/playlist-requests"
-      data-success={t(
-        'リクエストありがとう！ 曲を受け取ったで',
-        'Thanks for the request! We received your song.',
-      )}
-      data-error={t(
-        '送信できへんかったみたい　入力内容を確認して、もう一度送ってな',
-        'Your request didn’t go through. Check your details and try again.',
-      )}
-      data-busy={t(
-        '少し時間をおいてから、もう一度送ってな',
-        'Please wait a little before trying again.',
-      )}
-    >
-      <input type="hidden" name="locale" value={locale} />
-      <div class="pair">
-        <label
-          >{t('曲名', 'Song title')}<input
-            name="title"
-            required
-            maxlength="160"
-            autocomplete="off"
-          /></label
+    <div>
+      <form id="request" hidden>
+        <label for="song"
+          >{
+            t(
+              '曲名とアーティスト名、または曲のリンク',
+              'Song title and artist, or a listening link',
+            )
+          }</label
         >
-        <label
-          >{t('アーティスト名', 'Artist')}<input
-            name="artist"
-            required
-            maxlength="160"
-            autocomplete="off"
-          /></label
+        <textarea id="song" name="song" rows="2" required maxlength="500"
+        ></textarea>
+        <button class="send" type="submit"
+          >{t('メールを作成', 'Compose email')}</button
         >
-      </div>
-      <label
-        >{t('曲のリンク', 'Song link')}<input
-          type="url"
-          name="url"
-          required
-          maxlength="1500"
-          pattern="https://.+"
-          placeholder="https://"
-          aria-describedby="link-help"
-        /></label
-      >
-      <p id="link-help" class="help">
-        {
-          t(
-            'Apple Music、Spotify、YouTubeなど、曲が聴けるリンクをひとつ',
-            'An Apple Music, Spotify, YouTube or other link where we can hear the song.',
-          )
-        }
+      </form>
+      <p class="email-address">
+        {t('リクエストの宛先', 'Email your suggestion to')}{' '}
+        <a href={songRequestMailto(locale)}>{requestEmail}</a>
       </p>
-      <button class="send" type="submit"
-        >{t('リクエストを送る', 'Send song request')}</button
-      >
-      <p role="status" aria-live="polite" class="status"></p>
-    </form>
+    </div>
   </section>
   <script>
+    import { songRequestMailto } from '../data/playlist-email.mjs';
     import { mountCueDeck } from '../scripts/cue-drop.mjs';
     mountCueDeck(document.querySelector('[data-cue-deck]'));
     const listen = document.querySelector<HTMLDetailsElement>('.listen')!;
@@ -192,37 +158,15 @@ const spotify = 'https://open.spotify.com/playlist/0QEMlWgd9u51QQDsfThga6';
     service.addEventListener('change', updatePlayer);
 
     const form = document.querySelector<HTMLFormElement>('#request')!;
-    const status = form.querySelector<HTMLElement>('[role=status]')!;
-    const submit = form.querySelector('button')!;
-    form.addEventListener('submit', async (event) => {
+    const song = form.querySelector('textarea')!;
+    form.addEventListener('submit', (event) => {
       event.preventDefault();
-      if (submit.disabled) return;
-      submit.disabled = true;
-      status.textContent = '';
-      try {
-        const response = await fetch(form.action, {
-          method: 'POST',
-          headers: { Accept: 'application/json' },
-          body: new URLSearchParams(
-            new FormData(form) as Iterable<[string, string]>,
-          ),
-        });
-        if (
-          response.status === 201 &&
-          (await response.json()).received === true
-        ) {
-          form.reset();
-          status.textContent = form.dataset.success!;
-        } else {
-          status.textContent =
-            response.status === 429 ? form.dataset.busy! : form.dataset.error!;
-        }
-      } catch {
-        status.textContent = form.dataset.error!;
-      } finally {
-        submit.disabled = false;
-      }
+      window.location.href = songRequestMailto(
+        document.documentElement.lang,
+        song.value,
+      );
     });
+    form.hidden = false;
   </script>
 </Layout>
 <style>
@@ -343,41 +287,29 @@ const spotify = 'https://open.spotify.com/playlist/0QEMlWgd9u51QQDsfThga6';
     max-width: 26em;
     color: #524650;
   }
-  form {
-    min-width: 0;
-  }
-  .pair {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 1rem;
-  }
   form label {
     display: block;
-    font-size: 1rem;
+    margin-bottom: 0.45rem;
     font-weight: 700;
-    margin-bottom: 1rem;
   }
-  form input:not([type='hidden']) {
-    margin-top: 0.4rem;
+  form textarea {
     display: block;
     width: 100%;
-    min-height: 46px;
+    margin-bottom: 0.8rem;
+    padding: 0.65rem 0.8rem;
+    resize: vertical;
     border: 1px solid #b4a4ae;
     border-radius: 0.4rem;
-    padding: 0.6rem 0.8rem;
-    font-size: 1rem;
-    background: #fff;
     color: #211921;
+    background: white;
+    font: inherit;
   }
-  form input:focus-visible {
-    outline: 2px solid #a61660;
-    outline-offset: 2px;
+  .email-address {
+    margin-top: 0.85rem;
+    overflow-wrap: anywhere;
   }
-  .help {
-    color: #655860;
-    font-size: 0.9rem;
-    line-height: 1.5;
-    margin: -0.5rem 0 1rem;
+  .email-address a {
+    color: #81104c;
   }
   .send {
     background: #a70e57;
@@ -422,14 +354,6 @@ const spotify = 'https://open.spotify.com/playlist/0QEMlWgd9u51QQDsfThga6';
     outline: 2px solid #ffb8da;
     outline-offset: 3px;
   }
-  .status {
-    font-weight: 700;
-    color: #81104c;
-    margin: 0.9rem 0 0;
-  }
-  .status:empty {
-    margin: 0;
-  }
   @media (max-width: 700px) {
     .mix-inner,
     .requests {
@@ -457,15 +381,8 @@ const spotify = 'https://open.spotify.com/playlist/0QEMlWgd9u51QQDsfThga6';
     .intro {
       margin-bottom: 1rem;
     }
-    .pair {
-      gap: 0.75rem;
-    }
   }
   @media (max-width: 385px) {
-    .pair {
-      grid-template-columns: 1fr;
-      gap: 0;
-    }
     .platform {
       padding-inline: 1rem;
     }

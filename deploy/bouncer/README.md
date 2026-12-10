@@ -372,16 +372,6 @@ A packaging failure stops that update without activating new images and preserve
 
 To disable music, pause scheduled updates, set `GAME_AUDIO_ENABLED=false`, and recreate only the audio service while its profile is still enabled so new playback is denied. Stop/remove only `gyaruinthemix-game-audio`, then remove only `game-audio` from `COMPOSE_PROFILES`; retain `checkout-api` if used. Refresh the game's page to confirm the radio is unavailable and config is default-off, then resume the updater. Profile removal alone does not stop a running container. Preserve originals and the key unless deliberately retiring them through the operator's normal secure process.
 
-## Playlist song requests
-
-Mount the Compose volume `gyaruinthemix_playlist_requests` at `/var/lib/playlist` on the web service. The inbox works in both checkout modes. The first submission creates the database. Read the requests from the bouncer directory with:
-
-```bash
-docker compose exec -T gyaruinthemix-web node /opt/playlist/requests.mjs list
-```
-
-Each line contains the song, artist, link and submission time in UTC. The reason field reads `general` for requests from the current form and retains the category for older submissions. The playlist curator chooses which songs to add on each service.
-
 ## References
 
 - [GitHub Container registry, package visibility and authentication](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)

@@ -86,7 +86,6 @@ services:
         bind:
           create_host_path: false
       - gyaruinthemix_podcast_cache:/var/lib/podcast
-      - gyaruinthemix_playlist_requests:/var/lib/playlist
     mem_limit: ${GYARUINTHEMIX_WEB_MEMORY_LIMIT:-128m}
     cpus: '0.50'
     pids_limit: 50
@@ -235,7 +234,6 @@ volumes:
   html:
   gyaruinthemix_webhook_state:
   gyaruinthemix_podcast_cache:
-  gyaruinthemix_playlist_requests:
 
 networks:
   proxy-tier:

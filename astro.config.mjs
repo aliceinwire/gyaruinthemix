@@ -11,11 +11,6 @@ export default defineConfig({
   build: { inlineStylesheets: 'never' },
   vite: {
     build: { assetsInlineLimit: 0 },
-    server: {
-      proxy: {
-        '/api/playlist-requests': 'http://127.0.0.1:3032',
-        '/api': 'http://127.0.0.1:3000',
-      },
-    },
+    server: { proxy: { '/api': 'http://127.0.0.1:3000' } },
   },
 });
