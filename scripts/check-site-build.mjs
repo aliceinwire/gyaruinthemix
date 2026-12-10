@@ -90,7 +90,8 @@ for (const path of publicPaths) {
       continue;
     assert.ok(
       !href.includes('/game-nightfall/') &&
-        !href.includes('/streaming-guidelines/'),
+        !href.includes('/streaming-guidelines/') &&
+        !href.includes('/playlist/'),
       `${path}: hidden test pages must stay undiscoverable`,
     );
     if (getLocale(path) === 'en' && !href.startsWith('/en/')) {
@@ -103,6 +104,8 @@ for (const path of publicPaths) {
   }
 }
 for (const path of [
+  'playlist/index.html',
+  'en/playlist/index.html',
   'streaming-guidelines/index.html',
   'en/streaming-guidelines/index.html',
   'shop/success/index.html',

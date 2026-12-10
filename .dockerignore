@@ -3,6 +3,7 @@
 !package-lock.json
 !astro.config.mjs
 !api/**
+!playlist/requests.mjs
 !config/**
 !src/**
 !public/favicon.svg

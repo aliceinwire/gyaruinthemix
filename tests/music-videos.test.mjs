@@ -126,7 +126,9 @@ test('the component retains direct watch links without JS and uses no remote thu
 
 test('CSP permits only the privacy-enhanced embed host and privacy copy explains opt-in', async () => {
   const headers = await readFile('deploy/security-headers.conf', 'utf8');
-  assert.match(headers, /frame-src https:\/\/www.youtube-nocookie.com;/);
+  assert.match(headers, /frame-src \$frame_sources;/);
+  const nginx = await readFile('deploy/nginx.conf', 'utf8');
+  assert.match(nginx, /default https:\/\/www\.youtube-nocookie\.com;/);
   assert.match(headers, /script-src 'self';/);
   assert.match(headers, /img-src 'self';/);
   assert.match(headers, /frame-ancestors 'none';/);

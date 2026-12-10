@@ -1,0 +1,534 @@
+---
+import Layout from '../layouts/Layout.astro';
+import cover from '../assets/gyaru-culture.webp?url';
+import { getLocale, translator } from '../data/i18n.mjs';
+
+const locale = getLocale(Astro.url.pathname);
+const t = translator(locale);
+const apple =
+  'https://music.apple.com/jp/playlist/ギャル文化/pl.u-38oWjg8CYAbgZbE';
+const spotify = 'https://open.spotify.com/playlist/0QEMlWgd9u51QQDsfThga6';
+---
+
+<Layout
+  title={t(
+    'ギャル文化｜ギャルインザミックス',
+    'Gyaru Culture Playlist | GYARUINTHEMIX',
+  )}
+>
+  <section class="mix-hero" aria-labelledby="playlist-title">
+    <div class="mix-inner">
+      <div class="sleeve" aria-hidden="true">
+        <div class="disc"></div>
+        <img src={cover} width="556" height="556" alt="" fetchpriority="high" />
+      </div>
+      <div class="mix-copy">
+        <p class="kicker" lang="en">
+          <span class="sound-bars" aria-hidden="true"></span>
+          {t('GYARU CULTURE PLAYLIST', 'GYARUINTHEMIX PLAYLIST')}
+        </p>
+        <h1 id="playlist-title">{t('ギャル文化', 'Gyaru Culture')}</h1>
+        <p class="intro">
+          {
+            t(
+              'ギャルが作った曲、ギャルが主役の曲を集めたで！ うちらのセレクト、ここから聴いてってな',
+              'Songs made by gyaru and songs that put gyaru front and center. Listen to our picks on your favorite service.',
+            )
+          }
+        </p>
+        <nav
+          class="platforms"
+          aria-label={t('プレイリストを聴く', 'Listen to the playlist')}
+        >
+          <a href={apple} rel="noreferrer" class="platform">
+            <svg
+              viewBox="0 0 24 24"
+              fill="currentColor"
+              width="22"
+              height="22"
+              aria-hidden="true"
+              ><path
+                d="M20 2.5 7 5v12a4.7 4.7 0 0 0-2.2 0c-1.8.4-2.9 1.8-2.6 3.2s2 2.2 3.8 1.8c1.6-.4 2.7-1.4 2.7-3V9l9.6-1.9v7.8a4.4 4.4 0 0 0-2.2 0c-1.8.4-2.9 1.8-2.6 3.2.3 1.4 2 2.2 3.8 1.8 1.6-.4 2.7-1.5 2.7-3z"
+              ></path></svg
+            >
+            Apple Music
+          </a>
+          <a href={spotify} rel="noreferrer" class="platform spotify">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"
+              ><circle cx="12" cy="12" r="11" fill="#1ed760"></circle><g
+                fill="none"
+                stroke="#101613"
+                stroke-linecap="round"
+                ><path stroke-width="2.2" d="M5 8.8c4-1.5 9.7-1.4 14 1"
+                ></path><path
+                  stroke-width="1.8"
+                  d="M5.9 12.2c3.9-1.2 8.4-.9 11.9 1.1"></path><path
+                  stroke-width="1.5"
+                  d="M6.8 15.6c3.2-1 6.5-.8 9.3.8"></path></g
+              ></svg
+            >
+            Spotify
+          </a>
+        </nav>
+        <details class="listen" hidden>
+          <summary>{t('このページで試聴する', 'Listen on this page')}</summary>
+          <label
+            >{t('プレーヤーを選ぶ', 'Choose a player')}
+            <select>
+              <option
+                value="https://embed.music.apple.com/jp/playlist/ギャル文化/pl.u-38oWjg8CYAbgZbE"
+                >Apple Music</option
+              >
+              <option
+                value="https://open.spotify.com/embed/playlist/0QEMlWgd9u51QQDsfThga6"
+                >Spotify</option
+              >
+            </select>
+          </label>
+          <div class="player"></div>
+        </details>
+      </div>
+    </div>
+  </section>
+  <section class="requests" aria-labelledby="request-title">
+    <div class="request-copy">
+      <p class="kicker" lang="en">{t('SONG REQUEST', 'REQUEST A SONG')}</p>
+      <h2 id="request-title">
+        {t('推しの1曲、', 'Which gyaru song ')}<br />{
+          t('教えて！', 'should we add?')
+        }
+      </h2>
+      <p>
+        {
+          t(
+            '自分の曲も大歓迎！ 送ってくれた曲は、うちらが聴いて選ぶで',
+            'Your own music is welcome too. We listen to the requests and choose what goes on the playlist.',
+          )
+        }
+      </p>
+    </div>
+    <form
+      id="request"
+      method="post"
+      action="/api/playlist-requests"
+      data-success={t(
+        'リクエストありがとう！ 曲を受け取ったで',
+        'Thanks for the request! We received your song.',
+      )}
+      data-error={t(
+        '送信できへんかったみたい　入力内容を確認して、もう一度送ってな',
+        'Your request didn’t go through. Check your details and try again.',
+      )}
+      data-busy={t(
+        '少し時間をおいてから、もう一度送ってな',
+        'Please wait a little before trying again.',
+      )}
+    >
+      <input type="hidden" name="locale" value={locale} />
+      <div class="pair">
+        <label
+          >{t('曲名', 'Song title')}<input
+            name="title"
+            required
+            maxlength="160"
+            autocomplete="off"
+          /></label
+        >
+        <label
+          >{t('アーティスト名', 'Artist')}<input
+            name="artist"
+            required
+            maxlength="160"
+            autocomplete="off"
+          /></label
+        >
+      </div>
+      <label
+        >{t('曲のリンク', 'Song link')}<input
+          type="url"
+          name="url"
+          required
+          maxlength="1500"
+          pattern="https://.+"
+          placeholder="https://"
+          aria-describedby="link-help"
+        /></label
+      >
+      <p id="link-help" class="help">
+        {
+          t(
+            'Apple Music、Spotify、YouTubeなど、曲が聴けるリンクをひとつ',
+            'An Apple Music, Spotify, YouTube or other link where we can hear the song.',
+          )
+        }
+      </p>
+      <fieldset>
+        <legend>{t('どんなギャルソング？', 'How does the song fit?')}</legend>
+        <label class="choice"
+          ><input type="radio" name="reason" required value="artist" />{
+            t('ギャルが作った曲', 'Made by gyaru')
+          }</label
+        >
+        <label class="choice"
+          ><input type="radio" name="reason" required value="theme" />{
+            t('ギャルがメインテーマの曲', 'Gyaru is the main topic')
+          }</label
+        >
+        <label class="choice"
+          ><input type="radio" name="reason" required value="both" />{
+            t('どっちも！', 'Both!')
+          }</label
+        >
+      </fieldset>
+      <button class="send" type="submit"
+        >{t('リクエストを送る', 'Send song request')}</button
+      >
+      <p role="status" aria-live="polite" class="status"></p>
+    </form>
+  </section>
+  <script>
+    const listen = document.querySelector<HTMLDetailsElement>('.listen')!;
+    const service = listen.querySelector('select')!;
+    const player = listen.querySelector('.player')!;
+    function updatePlayer() {
+      player.replaceChildren();
+      if (!listen.open) return;
+      const frame = document.createElement('iframe');
+      frame.src = service.value;
+      frame.title = service.selectedOptions[0].text + ' · ' + document.title;
+      frame.allow = 'encrypted-media';
+      frame.referrerPolicy = 'no-referrer';
+      player.append(frame);
+    }
+    listen.hidden = false;
+    listen.addEventListener('toggle', updatePlayer);
+    service.addEventListener('change', updatePlayer);
+
+    const form = document.querySelector<HTMLFormElement>('#request')!;
+    const status = form.querySelector<HTMLElement>('[role=status]')!;
+    const submit = form.querySelector('button')!;
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (submit.disabled) return;
+      submit.disabled = true;
+      status.textContent = '';
+      try {
+        const response = await fetch(form.action, {
+          method: 'POST',
+          headers: { Accept: 'application/json' },
+          body: new URLSearchParams(
+            new FormData(form) as Iterable<[string, string]>,
+          ),
+        });
+        if (
+          response.status === 201 &&
+          (await response.json()).received === true
+        ) {
+          form.reset();
+          status.textContent = form.dataset.success!;
+        } else {
+          status.textContent =
+            response.status === 429 ? form.dataset.busy! : form.dataset.error!;
+        }
+      } catch {
+        status.textContent = form.dataset.error!;
+      } finally {
+        submit.disabled = false;
+      }
+    });
+  </script>
+</Layout>
+<style>
+  .mix-hero {
+    background:
+      radial-gradient(ellipse at 18% 63%, #6a254c, transparent 53%),
+      linear-gradient(113deg, #2d1528, #190f19 64%, #32142a);
+    color: #fff;
+    border-bottom: 5px solid #ff59a7;
+    overflow: hidden;
+  }
+  .mix-inner,
+  .requests {
+    max-width: 74rem;
+    margin-inline: auto;
+    padding: clamp(2.5rem, 5vw, 5rem) clamp(1.25rem, 5vw, 4rem);
+    display: grid;
+    align-items: center;
+    gap: clamp(2rem, 5vw, 5rem);
+  }
+  .mix-inner {
+    grid-template-columns: 0.92fr 1.15fr;
+  }
+  .sleeve {
+    position: relative;
+    width: 100%;
+    max-width: 25rem;
+    padding: 0.75rem 17% 0.75rem 2%;
+    isolation: isolate;
+  }
+  .sleeve img {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+    transform: rotate(-6deg);
+    border: 1px solid #ffc5dd8c;
+    box-shadow: 0 14px 30px #08020a99;
+  }
+  .disc {
+    position: absolute;
+    top: 50%;
+    right: 0;
+    transform: translateY(-50%);
+    width: 76%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    z-index: -1;
+    border: 1px solid #d8b1c8;
+    background:
+      radial-gradient(circle, #291022 0 5%, #d496bb 5% 14%, transparent 14.5%),
+      repeating-radial-gradient(circle, transparent 0 3px, #ffd1eb1a 3px 4px),
+      conic-gradient(
+        from 14deg,
+        #160e19,
+        #a47a98 16%,
+        #291628 29%,
+        #160e19 48%,
+        #a17892 65%,
+        #201020 85%,
+        #160e19
+      );
+  }
+  .kicker {
+    font-family: Arial, sans-serif;
+    font-weight: 800;
+    font-size: 0.81rem;
+    letter-spacing: 0.17em;
+    margin: 0 0 0.9rem;
+    color: #ff9dcd;
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+  }
+  .sound-bars {
+    width: 22px;
+    height: 17px;
+    background:
+      linear-gradient(currentColor, currentColor) left center/3px 44% no-repeat,
+      linear-gradient(currentColor, currentColor) 6px center/3px 82% no-repeat,
+      linear-gradient(currentColor, currentColor) 12px center/3px 100% no-repeat,
+      linear-gradient(currentColor, currentColor) 18px center/3px 57% no-repeat;
+  }
+  h1 {
+    font-size: clamp(2.9rem, 6.5vw, 5.6rem);
+    font-weight: 900;
+    line-height: 1.08;
+    margin: 0 0 1.1rem;
+    letter-spacing: -0.055em;
+  }
+  .intro {
+    max-width: 34em;
+    color: #f5e3ee;
+    font-size: 1.05rem;
+    margin-bottom: 1.55rem;
+  }
+  .platforms {
+    display: flex;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+  }
+  .platform,
+  .send {
+    min-height: 48px;
+    display: inline-flex;
+    gap: 0.6rem;
+    align-items: center;
+    justify-content: center;
+    padding: 0.75rem 1.4rem;
+    border-radius: 2rem;
+    text-decoration: none;
+    font-weight: 700;
+    color: #191119;
+    background: #fff;
+    border: 1px solid #fff;
+  }
+  .spotify {
+    color: #fff;
+    background: #171217;
+    border-color: #887180;
+  }
+  .platform:hover,
+  .send:hover {
+    box-shadow: 0 0 0 2px #ff8dc4;
+  }
+  .platform:focus-visible {
+    outline-color: #ffb8da;
+  }
+  .requests {
+    grid-template-columns: 0.83fr 1.17fr;
+    align-items: start;
+  }
+  .request-copy .kicker {
+    color: #aa125d;
+  }
+  .request-copy h2 {
+    font-size: clamp(1.85rem, 3.6vw, 3.1rem);
+    line-height: 1.25;
+    margin-bottom: 1rem;
+  }
+  .request-copy > p:last-child {
+    max-width: 26em;
+    color: #524650;
+  }
+  form {
+    min-width: 0;
+  }
+  .pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+  }
+  form label,
+  legend {
+    display: block;
+    font-size: 1rem;
+    font-weight: 700;
+  }
+  form label {
+    margin-bottom: 1rem;
+  }
+  form input:not([type='radio'], [type='hidden']) {
+    margin-top: 0.4rem;
+    display: block;
+    width: 100%;
+    min-height: 46px;
+    border: 1px solid #b4a4ae;
+    border-radius: 0.4rem;
+    padding: 0.6rem 0.8rem;
+    font-size: 1rem;
+    background: #fff;
+    color: #211921;
+  }
+  form input:focus-visible {
+    outline: 2px solid #a61660;
+    outline-offset: 2px;
+  }
+  .help {
+    color: #655860;
+    font-size: 0.9rem;
+    line-height: 1.5;
+    margin: -0.5rem 0 1rem;
+  }
+  fieldset {
+    border: 0;
+    margin: 0 0 1.1rem;
+    padding: 0;
+  }
+  legend {
+    padding: 0;
+    margin-bottom: 0.45rem;
+  }
+  form .choice {
+    display: flex;
+    gap: 0.65rem;
+    align-items: center;
+    min-height: 2.15rem;
+    margin: 0;
+    cursor: pointer;
+    font-weight: 400;
+  }
+  .choice input {
+    margin: 0;
+    width: 1.12rem;
+    height: 1.12rem;
+    accent-color: #ab155e;
+  }
+  .send {
+    background: #a70e57;
+    color: white;
+    border-color: transparent;
+  }
+  .listen {
+    margin-top: 1rem;
+  }
+  .listen summary {
+    cursor: pointer;
+    color: #f5c7dc;
+    width: fit-content;
+    text-underline-offset: 0.2em;
+    text-decoration: underline;
+  }
+  .listen label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+    margin: 0.85rem 0;
+    color: white;
+  }
+  .listen select {
+    font: inherit;
+    min-height: 44px;
+    color: #171217;
+    background: white;
+    border: 0;
+    border-radius: 0.4rem;
+    padding: 0 0.75rem;
+  }
+  .player :global(iframe) {
+    width: 100%;
+    height: 352px;
+    border: 0;
+    border-radius: 12px;
+    background: #20121c;
+  }
+  .listen :focus-visible {
+    outline: 2px solid #ffb8da;
+    outline-offset: 3px;
+  }
+  .status {
+    font-weight: 700;
+    color: #81104c;
+    margin: 0.9rem 0 0;
+  }
+  .status:empty {
+    margin: 0;
+  }
+  @media (max-width: 700px) {
+    .mix-inner,
+    .requests {
+      grid-template-columns: 1fr;
+      gap: 1.35rem;
+    }
+    .mix-inner {
+      padding-top: 1.6rem;
+      padding-bottom: 2rem;
+    }
+    .sleeve {
+      max-width: 15rem;
+      padding: 0.7rem 2.7rem 0.7rem 0.4rem;
+      margin: auto;
+    }
+    h1 {
+      margin-bottom: 0.7rem;
+    }
+    .request-copy h2 br {
+      display: none;
+    }
+    .request-copy p:last-child,
+    .intro {
+      margin-bottom: 1rem;
+    }
+    .pair {
+      gap: 0.75rem;
+    }
+  }
+  @media (max-width: 385px) {
+    .pair {
+      grid-template-columns: 1fr;
+      gap: 0;
+    }
+    .platform {
+      padding-inline: 1rem;
+    }
+  }
+</style>

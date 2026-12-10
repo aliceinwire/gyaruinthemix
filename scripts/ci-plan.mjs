@@ -89,6 +89,7 @@ export function classify(path) {
     path === 'scripts/podcast-index.mjs' ||
     path === 'scripts/podcast-media.mjs' ||
     path === 'deploy/podcast-web.sh' ||
+    path === 'playlist/requests.mjs' ||
     path === 'scripts/build-site.mjs'
   )
     return affected(web, ['site']);

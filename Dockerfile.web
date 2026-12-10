@@ -38,6 +38,8 @@ RUN node scripts/build-game.mjs && node scripts/check-site-build.mjs
 FROM nginx:1.30.5-alpine3.24-slim AS production
 RUN apk add --no-cache 'nodejs>=24' exiftool mpg123 flock imagemagick imagemagick-jpeg imagemagick-webp && mkdir -p /var/lib/podcast && chown 101:101 /var/lib/podcast
 COPY --from=podcast-build /build/podcast/ /opt/podcast/
+COPY playlist/requests.mjs /opt/playlist/requests.mjs
+RUN mkdir -m 700 /var/lib/playlist && chown 101:101 /var/lib/playlist
 COPY deploy/podcast-web.sh /opt/podcast/start.sh
 COPY deploy/nginx.conf /etc/nginx/nginx.conf
 COPY deploy/bouncer/nginx-www-redirect.conf /etc/nginx/www-redirect.conf

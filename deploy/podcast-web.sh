@@ -8,4 +8,10 @@ if [ -d /podcast-source ]; then
     done
   ) &
 fi
+(
+  while :; do
+    node --jitless --max-old-space-size=16 /opt/playlist/requests.mjs
+    sleep 2
+  done
+) &
 exec nginx "$@"
