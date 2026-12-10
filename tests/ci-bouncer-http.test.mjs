@@ -143,19 +143,22 @@ test('each HTTP phase has a fresh process across restart, audio stop and recover
         response.writeHead(404).end();
       } else if (path === '/game/') {
         response.setHeader('Content-Security-Policy', csp);
-        response.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
-        response.end(
-          '<meta name="robots" content="noindex, nofollow, noarchive">',
-        );
+        response.setHeader('X-Robots-Tag', 'noarchive');
+        response.end('<meta name="robots" content="noarchive">');
       } else if (path.endsWith('/hls.light.min.mjs')) {
         response.setHeader('Content-Type', 'application/javascript');
         response.end(moduleSource);
       } else if (path === '/game-nightfall/not-a-real-asset.png') {
         response.writeHead(404).end();
-      } else if (path === '/robots.txt') {
+      } else if (path === '/') {
+        response.setHeader('Content-Security-Policy', "default-src 'self'");
+        response.end('<a href="/game/">Game</a>');
+      } else if (path === '/sitemap.xml') {
         response.end(
-          'Disallow: /game/\nDisallow: /game-nightfall/\nDisallow: /game-test/',
+          '<urlset><url><loc>https://gyaruinthemix.com/game/</loc></url></urlset>',
         );
+      } else if (path === '/robots.txt') {
+        response.end('Disallow: /game-nightfall/\nDisallow: /game-test/');
       } else {
         response.setHeader('Content-Security-Policy', "default-src 'self'");
         response.end('fixture');
@@ -173,7 +176,7 @@ test('each HTTP phase has a fresh process across restart, audio stop and recover
       assert.equal(sessions, enabled ? 2 : 0);
       assert.match(result.stdout, /PASS (?:synthetic|default-off) audio/);
       assert.match(result.stdout, /PASS www redirect/);
-      assert.match(result.stdout, /PASS unlisted game route/);
+      assert.match(result.stdout, /PASS public game route/);
     } finally {
       server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));

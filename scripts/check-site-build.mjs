@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { getLocale, localizePath } from '../src/data/i18n.mjs';
-import { canonicalUrl, publicPaths, siteOrigin } from '../src/data/urls.mjs';
+import {
+  canonicalUrl,
+  gameEntryPath,
+  localizedPublicPaths,
+  publicPaths,
+  siteOrigin,
+} from '../src/data/urls.mjs';
 import { releaseVersion } from '../src/data/release.mjs';
 import { GET as getRobots } from '../src/pages/robots.txt.js';
 import {
@@ -31,7 +37,7 @@ const musicImage = canonicalUrl(
   site.tracks.find((track) => track.release)?.release.cover ??
     '/assets/logo.webp',
 );
-for (const path of publicPaths) {
+for (const path of localizedPublicPaths) {
   const html = await read(`${path.slice(1)}index.html`);
   assert.doesNotMatch(html, /shop-test|test-store/);
   assertReleaseFooter(html, path);
@@ -81,6 +87,23 @@ for (const path of publicPaths) {
       `${path}: alternate ${locale}`,
     );
   }
+  const locale = getLocale(path);
+  const destinations = [
+    localizePath('/playlist/', locale),
+    gameEntryPath(locale),
+  ];
+  for (const menu of [
+    'desktop-navigation',
+    'mobile-menu',
+    ...(path === localizePath('/', locale) ? ['featured-links'] : []),
+  ]) {
+    const section = html.split(`class="${menu}"`)[1]?.split('</nav>')[0];
+    for (const href of destinations)
+      assert.ok(
+        section?.includes(`href="${href}"`),
+        `${path}: ${menu} links to ${href}`,
+      );
+  }
   for (const [, href] of html.matchAll(/href="(\/[^"#?]*)/g)) {
     if (
       href.startsWith('/assets/') ||
@@ -90,11 +113,10 @@ for (const path of publicPaths) {
       continue;
     assert.ok(
       !href.includes('/game-nightfall/') &&
-        !href.includes('/streaming-guidelines/') &&
-        !href.includes('/playlist/'),
+        !href.includes('/streaming-guidelines/'),
       `${path}: hidden test pages must stay undiscoverable`,
     );
-    if (getLocale(path) === 'en' && !href.startsWith('/en/')) {
+    if (locale === 'en' && href !== '/game/' && !href.startsWith('/en/')) {
       assert.equal(
         href,
         localizePath(path, 'ja'),
@@ -104,8 +126,6 @@ for (const path of publicPaths) {
   }
 }
 for (const path of [
-  'playlist/index.html',
-  'en/playlist/index.html',
   'streaming-guidelines/index.html',
   'en/streaming-guidelines/index.html',
   'shop/success/index.html',
@@ -178,8 +198,8 @@ console.log(
 
 await assert.rejects(read('game-nightfall/index.html'), { code: 'ENOENT' });
 await assert.rejects(read('game-nightfall/main.js'), { code: 'ENOENT' });
-assert.doesNotMatch(sitemap, /\/game(?:-happy|-nightfall)?(?:\/|["\s<>])/);
-assert.match(await read('robots.txt'), /Disallow: \/game\//);
+assert.doesNotMatch(sitemap, /\/game-(?:happy|nightfall|test)\//);
+assert.doesNotMatch(await read('robots.txt'), /^Disallow: \/game\/$/m);
 assert.match(await read('game/index.html'), /id="happy-road"/);
 assertReleaseFooter(await read('game/index.html'), 'game/index.html');
 assert.match(
@@ -191,7 +211,15 @@ assert.match(
   /id="streaming-guidelines"[^>]*href="\/streaming-guidelines\/"/,
 );
 assert.match(await read('game/index.html'), /id="car-stereo"/);
-assert.match(await read('game/index.html'), /noindex, nofollow, noarchive/);
+assert.match(
+  await read('game/index.html'),
+  /name="robots" content="noarchive"/,
+);
+assert.ok(
+  (await read('game/index.html')).includes(
+    `rel="canonical" href="${canonicalUrl('/game/')}"`,
+  ),
+);
 assert.ok(
   (await readFile(new URL('../dist/game/art/sprites.png', import.meta.url)))
     .length > 0,

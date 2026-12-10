@@ -53,10 +53,7 @@ export async function checkGameTest(origin) {
   }
   const page = await get('/game/');
   assert.equal(page.status, 200);
-  assert.equal(
-    page.headers.get('x-robots-tag'),
-    'noindex, nofollow, noarchive',
-  );
+  assert.equal(page.headers.get('x-robots-tag'), 'noarchive');
   assert.match(
     page.headers.get('content-security-policy'),
     /script-src 'self';/,
@@ -69,10 +66,7 @@ export async function checkGameTest(origin) {
     page.headers.get('content-security-policy'),
     /media-src 'self' blob:;/,
   );
-  assert.match(
-    await page.text(),
-    /name="robots" content="noindex, nofollow, noarchive"/,
-  );
+  assert.match(await page.text(), /name="robots" content="noarchive"/);
   for (const path of [
     '/game/art/sprites.png',
     '/game/art/landmarks-tokyo-kanagawa.png',
@@ -109,18 +103,15 @@ export async function checkGameTest(origin) {
     main.headers.get('content-security-policy'),
     /soundcloud|media-src|blob:/,
   );
-  assert.doesNotMatch(await main.text(), /\/game(?:-nightfall)?(?:\/|["\s<>])/);
-  assert.doesNotMatch(
-    await (await get('/sitemap.xml')).text(),
-    /\/game(?:-happy|-nightfall)?(?:\/|["\s<>])/,
-  );
-  assert.match(await (await get('/robots.txt')).text(), /Disallow: \/game\//);
-  assert.match(
-    await (await get('/robots.txt')).text(),
-    /Disallow: \/game-nightfall\//,
-  );
+  assert.match(await main.text(), /href="\/game\/"/);
+  const sitemap = await (await get('/sitemap.xml')).text();
+  assert.ok(sitemap.includes('<loc>https://gyaruinthemix.com/game/</loc>'));
+  assert.doesNotMatch(sitemap, /\/game-(?:happy|nightfall|test)\//);
+  const robots = await (await get('/robots.txt')).text();
+  assert.doesNotMatch(robots, /^Disallow: \/game\/$/m);
+  assert.match(robots, /Disallow: \/game-nightfall\//);
   assert.equal((await get('/game-nightfall/not-a-real-asset.png')).status, 404);
   console.log(
-    'PASS unlisted game route, subpath assets, scoped CSP and existing home isolation',
+    'PASS public game route, homepage link, sitemap, subpath assets and scoped CSP',
   );
 }

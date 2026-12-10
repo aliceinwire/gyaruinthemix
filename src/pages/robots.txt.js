@@ -14,7 +14,6 @@ User-agent: *
 Allow: /
 Disallow: /api/
 Disallow: /game-nightfall/
-Disallow: /game/
 Disallow: /game-happy/
 Disallow: /game-test/
 

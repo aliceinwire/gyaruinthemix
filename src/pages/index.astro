@@ -1,10 +1,13 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import cover from '../assets/gyaru-culture.webp?url';
+import gameCar from '../assets/happy-car.png?url';
 import SectionTitle from '../components/SectionTitle.astro';
 import PhotoGrid from '../components/PhotoGrid.astro';
 import MusicVideos from '../components/MusicVideos.astro';
 import Events from '../components/Events.astro';
 import SoundIdentity from '../components/SoundIdentity.astro';
+import { gameEntryPath } from '../data/urls.mjs';
 import { getSite } from '../data/site.mjs';
 import { getLocale, translator, localizePath } from '../data/i18n.mjs';
 const locale = getLocale(Astro.url.pathname);
@@ -14,6 +17,39 @@ const featuredTrack = site.tracks.find((track) => track.release);
 ---
 
 <Layout>
+  <nav
+    class="featured-links"
+    aria-label={t('プレイリストとゲーム', 'Playlist and game')}
+  >
+    <a href={localizePath('/playlist/', locale)}>
+      <img class="record-cover" src={cover} alt="" width="54" height="54" />
+      <span
+        ><strong>{t('ギャル曲研究家', 'Gyaru Song Researcher')}</strong>
+        <small
+          >{
+            t(
+              'プレイリストを聴く・曲をリクエスト',
+              'Listen to the playlist or request a song',
+            )
+          }</small
+        ></span
+      >
+    </a>
+    <a href={gameEntryPath(locale)}>
+      <img class="game-car" src={gameCar} alt="" width="56" height="36" />
+      <span
+        ><strong lang="en">Happy Retro Bounce Reactor</strong>
+        <small
+          >{
+            t(
+              '中野から石垣へ！ ドライブゲームで遊ぶ',
+              'Play the driving game from Nakano to Ishigaki',
+            )
+          }</small
+        ></span
+      >
+    </a>
+  </nav>
   <section class="unit-hero">
     <div class="unit-hero-copy">
       <p class="eyebrow">
@@ -289,3 +325,63 @@ const featuredTrack = site.tracks.find((track) => track.release);
     >
   </section>
 </Layout>
+
+<style>
+  .featured-links {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px;
+    background: #271420;
+    border-block: 2px solid #271420;
+  }
+  .featured-links a {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.75rem 1rem;
+    color: #281122;
+    background: #ffd5e9;
+    text-decoration: none;
+  }
+  .featured-links a + a {
+    background: #dfe3ff;
+  }
+  .featured-links a:is(:hover, :focus-visible) strong {
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+  }
+  .featured-links a:focus-visible {
+    outline: 3px solid #6d1152;
+    outline-offset: -4px;
+  }
+  .featured-links strong,
+  .featured-links small {
+    display: block;
+    line-height: 1.3;
+  }
+  .featured-links strong {
+    font-size: clamp(1.05rem, 2vw, 1.45rem);
+    font-weight: 900;
+  }
+  .featured-links small {
+    margin-top: 0.2rem;
+    font-size: 0.875rem;
+  }
+  .record-cover {
+    border-radius: 50%;
+    border: 5px solid #261b23;
+  }
+  .game-car {
+    image-rendering: pixelated;
+  }
+  @media (max-width: 680px) {
+    .featured-links {
+      grid-template-columns: 1fr;
+    }
+    .featured-links a {
+      justify-content: flex-start;
+      padding: 0.65rem 6%;
+    }
+  }
+</style>
