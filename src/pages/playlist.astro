@@ -5,30 +5,33 @@ import { getLocale, translator } from '../data/i18n.mjs';
 
 const locale = getLocale(Astro.url.pathname);
 const t = translator(locale);
+const pageName = t('ギャル曲研究家', 'Gyaru Song Researcher');
 const apple =
   'https://music.apple.com/jp/playlist/ギャル文化/pl.u-38oWjg8CYAbgZbE';
 const spotify = 'https://open.spotify.com/playlist/0QEMlWgd9u51QQDsfThga6';
 ---
 
 <Layout
-  title={t(
-    'ギャル文化｜ギャルインザミックス',
-    'Gyaru Culture Playlist | GYARUINTHEMIX',
+  title={pageName + t('｜ギャルインザミックス', ' | GYARUINTHEMIX')}
+  description={t(
+    'ギャルインザミックスのギャル曲プレイリストと楽曲リクエスト',
+    'Listen to the GYARUINTHEMIX playlist and request any gyaru song.',
   )}
+  showTempo={false}
 >
   <section class="mix-hero" aria-labelledby="playlist-title">
     <div class="mix-inner">
       <div class="mix-copy">
         <p class="kicker" lang="en">
           <span class="sound-bars" aria-hidden="true"></span>
-          {t('GYARU CULTURE PLAYLIST', 'GYARUINTHEMIX PLAYLIST')}
+          GYARUINTHEMIX PLAYLIST
         </p>
-        <h1 id="playlist-title">{t('ギャル文化', 'Gyaru Culture')}</h1>
+        <h1 id="playlist-title">{pageName}</h1>
         <p class="intro">
           {
             t(
-              'ギャルが作った曲、ギャルが主役の曲を集めたで！ デッキを回して、175 BPMのラストまで決めてな',
-              'Play our picks by and about gyaru, then take the decks for a three-round set that hits 175 BPM.',
+              'ギャル曲ならなんでも大歓迎！ 懐かしの1曲から最近見つけた新曲まで、みんなの推しを教えてな',
+              'Any gyaru song is welcome! From an old favorite to a track you just discovered, we want to hear your pick.',
             )
           }
         </p>
@@ -162,24 +165,6 @@ const spotify = 'https://open.spotify.com/playlist/0QEMlWgd9u51QQDsfThga6';
           )
         }
       </p>
-      <fieldset>
-        <legend>{t('どんなギャルソング？', 'How does the song fit?')}</legend>
-        <label class="choice"
-          ><input type="radio" name="reason" required value="artist" />{
-            t('ギャルが作った曲', 'Made by gyaru')
-          }</label
-        >
-        <label class="choice"
-          ><input type="radio" name="reason" required value="theme" />{
-            t('ギャルがメインテーマの曲', 'Gyaru is the main topic')
-          }</label
-        >
-        <label class="choice"
-          ><input type="radio" name="reason" required value="both" />{
-            t('どっちも！', 'Both!')
-          }</label
-        >
-      </fieldset>
       <button class="send" type="submit"
         >{t('リクエストを送る', 'Send song request')}</button
       >
@@ -297,7 +282,8 @@ const spotify = 'https://open.spotify.com/playlist/0QEMlWgd9u51QQDsfThga6';
       linear-gradient(currentColor, currentColor) 18px center/3px 57% no-repeat;
   }
   h1 {
-    font-size: clamp(2.9rem, 6.5vw, 5.6rem);
+    font-size: clamp(2.35rem, 5.4vw, 4.7rem);
+    text-wrap: balance;
     font-weight: 900;
     line-height: 1.08;
     margin: 0 0 1.1rem;
@@ -365,16 +351,13 @@ const spotify = 'https://open.spotify.com/playlist/0QEMlWgd9u51QQDsfThga6';
     grid-template-columns: 1fr 1fr;
     gap: 1rem;
   }
-  form label,
-  legend {
+  form label {
     display: block;
     font-size: 1rem;
     font-weight: 700;
-  }
-  form label {
     margin-bottom: 1rem;
   }
-  form input:not([type='radio'], [type='hidden']) {
+  form input:not([type='hidden']) {
     margin-top: 0.4rem;
     display: block;
     width: 100%;
@@ -395,30 +378,6 @@ const spotify = 'https://open.spotify.com/playlist/0QEMlWgd9u51QQDsfThga6';
     font-size: 0.9rem;
     line-height: 1.5;
     margin: -0.5rem 0 1rem;
-  }
-  fieldset {
-    border: 0;
-    margin: 0 0 1.1rem;
-    padding: 0;
-  }
-  legend {
-    padding: 0;
-    margin-bottom: 0.45rem;
-  }
-  form .choice {
-    display: flex;
-    gap: 0.65rem;
-    align-items: center;
-    min-height: 2.15rem;
-    margin: 0;
-    cursor: pointer;
-    font-weight: 400;
-  }
-  .choice input {
-    margin: 0;
-    width: 1.12rem;
-    height: 1.12rem;
-    accent-color: #ab155e;
   }
   .send {
     background: #a70e57;

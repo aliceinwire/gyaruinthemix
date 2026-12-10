@@ -11,6 +11,7 @@ import { canonicalUrl, publicPaths } from '../data/urls.mjs';
 import { usesCart } from '../data/checkout.mjs';
 import Cart from '../components/Cart.astro';
 const {
+  showTempo = true,
   title = t(
     'ギャルインザミックス｜オフィシャルサイト',
     'GYARUINTHEMIX | Official Website',
@@ -94,11 +95,15 @@ const navigation = [
     <a class="skip" href="#main">{t('本文へ', 'Skip to content')}</a>
     <div class="topline">
       {site.artist.aesthetic}
-      <span aria-hidden="true">♥</span>
       {
-        t(
-          `${site.artist.bpm} BPMで、ぶちアゲ。`,
-          `Turn it up at ${site.artist.bpm} BPM.`,
+        showTempo && (
+          <>
+            <span aria-hidden="true">♥</span>
+            {t(
+              `${site.artist.bpm} BPMで、ぶちアゲ。`,
+              `Turn it up at ${site.artist.bpm} BPM.`,
+            )}
+          </>
         )
       }
       <nav class="language-switcher" aria-label={t('言語', 'Language')}>

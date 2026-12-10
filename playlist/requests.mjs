@@ -24,14 +24,14 @@ function parseRequest(body) {
     url?.protocol !== 'https:' ||
     url.username ||
     url.password ||
-    !['artist', 'theme', 'both'].includes(reason)
+    (reason && !['artist', 'theme', 'both'].includes(reason))
   )
     return null;
   return {
     title,
     artist,
     url: url.href,
-    reason,
+    reason: reason || 'general',
     en: fields.get('locale') === 'en',
   };
 }

@@ -12,7 +12,6 @@ const song = {
   artist: 'Artist',
   title: 'Song',
   url: 'https://music.apple.com/jp/song/example/123',
-  reason: 'artist',
 };
 
 async function start(t, filename) {
@@ -40,7 +39,7 @@ test('song submissions persist across instances and simultaneous retries store o
     assert.equal(response.status, 201);
     assert.deepEqual(await response.json(), { received: true });
   }
-  for (const reason of ['theme', 'both']) {
+  for (const reason of ['artist', 'theme', 'both']) {
     const res = await post(
       { ...song, reason, locale: 'en' },
       { origin: 'null', 'sec-fetch-site': 'same-origin', accept: 'text/html' },
@@ -55,7 +54,10 @@ test('song submissions persist across instances and simultaneous retries store o
   db.close();
   assert.deepEqual(
     rows.map((row) => ({ ...row })),
-    ['artist', 'theme', 'both'].map((reason) => ({ ...song, reason })),
+    ['general', 'artist', 'theme', 'both'].map((reason) => ({
+      ...song,
+      reason,
+    })),
   );
 });
 

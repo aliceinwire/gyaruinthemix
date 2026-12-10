@@ -17,7 +17,6 @@ export function mountCueDeck(deck) {
   const pad = deck.querySelector('[data-pad]');
   const action = deck.querySelector('[data-action]');
   const round = deck.querySelector('[data-round]');
-  const tempo = deck.querySelector('[data-tempo]');
   const score = deck.querySelector('[data-score]');
   const feedback = deck.querySelector('[data-feedback]');
   const sound = deck.querySelector('[data-sound]');
@@ -102,14 +101,7 @@ export function mountCueDeck(deck) {
       nextSong.hidden = true;
     }
     round.textContent = `${completed + 1}/${tempos.length}`;
-    tempo.textContent = String(tempos[completed]);
-    feedback.textContent =
-      t('ラウンド', 'Round') +
-      ' ' +
-      (completed + 1) +
-      ' · ' +
-      tempos[completed] +
-      ' BPM';
+    feedback.textContent = `${t('ラウンド', 'Round')} ${completed + 1}/${tempos.length}`;
     action.textContent = t('ここでストップ！', 'Stop on the cue');
     deck.dataset.playing = '';
     lastBeat = -1;

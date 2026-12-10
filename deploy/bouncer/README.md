@@ -380,7 +380,7 @@ Mount the Compose volume `gyaruinthemix_playlist_requests` at `/var/lib/playlist
 docker compose exec -T gyaruinthemix-web node /opt/playlist/requests.mjs list
 ```
 
-Each line contains the song, artist, link, submission time in UTC and reason (`artist`, `theme` or `both`). The playlist curator chooses which songs to add on each service.
+Each line contains the song, artist, link and submission time in UTC. The reason field reads `general` for requests from the current form and retains the category for older submissions. The playlist curator chooses which songs to add on each service.
 
 ## References
 
