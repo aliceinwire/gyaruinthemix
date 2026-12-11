@@ -1,3 +1,4 @@
+import { starterBuild } from './garage.js';
 import { clamp, SCENES, NAV } from './route.js';
 import {
   TRAFFIC,
@@ -70,7 +71,15 @@ function pickupsFor(run) {
   return run.routeChoices?.[shinjukuFork.id] === 1 ? chofuPickups : PICKUPS;
 }
 
-export function createRun(save, spec = stock) {
+export function isTunedCar(build) {
+  return (
+    build.id !== 'roadster' ||
+    build.steering > 0 ||
+    build.acceleration > 0 ||
+    build.specialty !== 'standard'
+  );
+}
+export function createRun(save, spec = stock, build = starterBuild) {
   save = migrateSave(save);
   const checkpoint = save?.checkpoint || 0;
   const elapsed = save?.elapsed || 0,
@@ -80,6 +89,15 @@ export function createRun(save, spec = stock) {
   if (!save && spec.tune === 'touring') chargeTank(tank);
   return {
     status: 'ready',
+    driveId:
+      typeof save?.driveId === 'string' && /^[a-f0-9]{24}$/.test(save.driveId)
+        ? save.driveId
+        : Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) =>
+            byte.toString(16).padStart(2, '0'),
+          ).join(''),
+    build,
+    brakingTime: 0,
+    exitTime: 0,
     progress,
     elapsed,
     checkpoint,
@@ -94,7 +112,7 @@ export function createRun(save, spec = stock) {
         ? clamp(save.tank.boost, 0, 100)
         : 100,
     tank,
-    tuned: Boolean(spec.capacity || save?.tuned),
+    tuned: Boolean(spec.capacity || save?.tuned || isTunedCar(build)),
     trial: false,
     health: save ? Math.max(1, save.health) : 100,
     score,
@@ -123,8 +141,8 @@ export function createRun(save, spec = stock) {
     reducedMotion: false,
   };
 }
-export function createForkTrial(spec = stock) {
-  const run = createRun(undefined, spec);
+export function createForkTrial(spec = stock, build = starterBuild) {
+  const run = createRun(undefined, spec, build);
   run.trial = true;
   run.checkpoint = trialStart;
   run.progress = SCENES[trialStart].start;
@@ -180,6 +198,7 @@ function migrateSave(save) {
 export function snapshot(run) {
   return {
     version: 2,
+    driveId: run.driveId,
     ...(run.tuned ? { tuned: true } : {}),
     ...(run.tank.capacity
       ? {
@@ -287,6 +306,7 @@ function tick(run, input, dt) {
   advanceTraffic(run, dt);
   run.cameraLane += (run.lane - run.cameraLane) * (1 - Math.exp(-7 * dt));
   if (run.crash) {
+    run.brakingTime = run.exitTime = 0;
     run.crash.age += dt;
     run.speed *= Math.exp(-dt * 7);
     run.boost = Math.min(100, run.boost + dt * 4);
@@ -341,6 +361,17 @@ function tick(run, input, dt) {
     run.tank.charge = 0;
     run.tank.used = true;
   }
+  const driving = control.kind === 'car';
+  if (driving && input.brake) {
+    run.brakingTime += dt;
+    run.exitTime = 0;
+  } else {
+    if (driving && run.brakingTime >= 0.35 && run.speed < 260)
+      run.exitTime = 1.25;
+    else run.exitTime = driving ? Math.max(0, run.exitTime - dt) : 0;
+    run.brakingTime = 0;
+  }
+  const launching = run.exitTime > 0 && run.build.specialty === 'launch';
   const boosting =
     Boolean(input.boost) && run.boost > 0 && !guided && !input.brake;
   const targetSpeed = guided
@@ -357,15 +388,30 @@ function tick(run, input, dt) {
         ? 125
         : boosting
           ? 425
-          : 340;
-  const response = run.speed < targetSpeed ? 0.95 : 3;
+          : launching
+            ? 395
+            : 340;
+  const exitResponse =
+    run.exitTime > 0
+      ? 0.36 * run.build.acceleration + (launching ? 0.85 : 0)
+      : 0;
+  const response = run.speed < targetSpeed ? 0.95 + exitResponse : 3;
   run.speed += (targetSpeed - run.speed) * (1 - Math.exp(-response * dt));
   run.boost = clamp(run.boost + dt * (boosting ? -27 : 9), 0, 100);
   const road = sceneForStage(cityIndexAt(previous), run.routeChoices);
   const grip = sailing ? 1.8 : road.type === 'mountain' ? 2.25 : 2.8;
   const oldLane = run.lane;
+  const reversing = steer * run.velocity < 0;
+  const steeringResponse = driving
+    ? 9 +
+      (run.build.id === 'sprint' ? 4 : 0) +
+      2.5 * run.build.steering +
+      (reversing && run.build.specialty === 'slalom' ? 15 : 0)
+    : sailing
+      ? 3.5
+      : 9;
   run.velocity +=
-    (steer * grip - run.velocity) * (1 - Math.exp(-(sailing ? 3.5 : 9) * dt));
+    (steer * grip - run.velocity) * (1 - Math.exp(-steeringResponse * dt));
   run.lane = clamp(
     run.lane + run.velocity * dt,
     sailing ? -1.6 : -2.1,

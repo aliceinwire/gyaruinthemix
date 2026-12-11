@@ -1,3 +1,4 @@
+import { profileStorage } from './profile-storage.js';
 import { ALL_CITIES, cityNamed, sceneForStage } from './itinerary.js';
 
 const prefix = 'gyaruinthemix.happy.rally.v1.';
@@ -7,26 +8,7 @@ export const trialFinish = cityNamed('KAWASAKI').index;
 const names = ALL_CITIES.map(({ name }) => name);
 
 export function createRally(storage) {
-  const values = new Map();
-  const unsaved = new Set();
-  function read(key) {
-    if (unsaved.has(key)) return values.get(key);
-    try {
-      const value = storage?.getItem(prefix + key);
-      if (storage && value == null) values.delete(key);
-      if (value != null) values.set(key, value);
-    } catch {}
-    return values.get(key);
-  }
-  function write(key, value) {
-    values.set(key, value);
-    try {
-      storage?.setItem(prefix + key, value);
-      unsaved.delete(key);
-    } catch {
-      unsaved.add(key);
-    }
-  }
+  const { read, write, keys } = profileStorage(storage, prefix);
   const stamped = (name) => read('stamp.' + name) === '1';
   const rebuilt = () => read('rebuild') === '1';
   const marks = () => {
@@ -51,11 +33,35 @@ export function createRally(storage) {
       : 'base';
     return { tune, capacity: capacity() };
   }
-  const trialKey = (name, tank) =>
-    'trial.' + [name, tank.tune, tank.capacity].join('.');
-  const trialBest = (name, tank) => Number(read(trialKey(name, tank))) || 0;
+  const trialKey = (name, tank, build) => {
+    const original =
+      !build ||
+      (build.id === 'roadster' &&
+        !build.steering &&
+        !build.acceleration &&
+        build.specialty === 'standard');
+    const key = 'trial.' + [name, tank.tune, tank.capacity].join('.');
+    return original
+      ? key
+      : [
+          key,
+          build.id,
+          build.steering,
+          build.acceleration,
+          build.specialty,
+        ].join('.');
+  };
+  const trialBest = (name, tank, build) =>
+    Number(read(trialKey(name, tank, build))) || 0;
   return {
     trialBest,
+    carBest(exit, car) {
+      const times = keys('trial.' + exit + '.')
+        .filter((key) => (key.split('.')[4] || 'roadster') === car)
+        .map((key) => Number(read(key)))
+        .filter((time) => time > 0);
+      return times.length ? Math.min(...times) : 0;
+    },
     stamped,
     stamp,
     rebuilt,
@@ -88,8 +94,8 @@ export function createRally(storage) {
       if (result.reserveUsed && tank.capacity)
         write((tank.tune === 'base' ? 'base.' : 'rebuilt.') + result.name, '1');
     },
-    async finishTrial(name, tank, seconds, locks) {
-      const key = trialKey(name, tank);
+    async finishTrial(name, tank, seconds, locks, build) {
+      const key = trialKey(name, tank, build);
       const update = () => {
         const previous = Number(read(key));
         const best = previous > 0 ? Math.min(previous, seconds) : seconds;

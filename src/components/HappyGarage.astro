@@ -1,0 +1,136 @@
+---
+import { CARS, PARTS } from '../games/happy/garage.js';
+import { ALL_CITIES } from '../games/happy/itinerary.js';
+import { LANDMARKS } from '../games/happy/landmarks.js';
+const stamps = ALL_CITIES.map(({ name }) => {
+  const index = LANDMARKS.findIndex((site) => site.city === name);
+  return { name, index, landmark: LANDMARKS[index].name };
+});
+---
+
+<dialog id="garage-dialog" aria-labelledby="garage-title">
+  <header class="share-header">
+    <h2 id="garage-title" data-copy="garage">ガレージ</h2>
+    <form method="dialog"><button data-copy="shareClose">閉じる</button></form>
+  </header>
+  <fieldset class="garage-bays">
+    <legend data-copy="yourCars">愛車</legend>
+    {
+      CARS.map((id) => (
+        <label class="garage-bay">
+          <input name="garage-car" type="radio" value={id} />
+          <canvas
+            data-car-art={id}
+            width="152"
+            height="48"
+            aria-hidden="true"
+          />
+          <>
+            <strong data-copy={id} />
+            <small data-copy={id + 'Feel'} />
+          </>
+        </label>
+      ))
+    }
+  </fieldset>
+  <p id="garage-exits"></p>
+  <div class="garage-departures">
+    <button class="primary" id="garage-drive" type="button"></button>
+    <button id="launch-trial" data-copy="driveTrial" type="button"
+      >分岐を走る</button
+    >
+  </div>
+  <section aria-labelledby="workshop-title">
+    <h3 id="workshop-title" data-copy="workshop">チューニング</h3>
+    <p data-copy="workshopGuide"></p>
+    <div class="garage-parts">
+      {
+        PARTS.map((part) => (
+          <button type="button" data-target={part} aria-pressed="false">
+            <>
+              <strong data-copy={part} />
+              <span data-part-progress={part} />
+            </>
+          </button>
+        ))
+      }
+    </div>
+    <p id="garage-next" aria-live="polite"></p>
+    <div id="garage-prestige">
+      <h4 data-copy="prestige">車体の組み直し</h4>
+      <p id="prestige-guide"></p>
+      <label id="specialty-label" hidden
+        ><span data-copy="specialty">走行特性</span>
+        <select id="garage-specialty"></select>
+      </label>
+      <p id="active-effect"></p>
+      <div id="rebuild-choices" hidden>
+        <label
+          ><span data-copy="unlockSpecialty">解放する特性</span>
+          <select id="rebuild-specialty"></select></label
+        >
+        <p id="rebuild-effect"></p>
+        <button type="button" id="garage-rebuild" data-copy="confirmBuild"
+          >この車を組み直す</button
+        >
+      </div>
+    </div>
+  </section>
+  <details class="garage-accessory">
+    <summary data-copy="tankBase">リザーブタンク</summary>
+    <p id="tank-guide"></p>
+    <label id="tank-select-label"
+      ><span data-copy="tankSetup">タンク設定</span>
+      <select id="tank-setup">
+        <option value="stock" data-copy="tankStock">ノーマル</option>
+        <option value="base" data-copy="tankBase">リザーブタンク</option>
+        <option value="touring" data-copy="tankTouring">ツーリング</option>
+        <option value="traffic" data-copy="tankTraffic">トラフィック</option>
+      </select>
+    </label>
+    <p id="tank-marks"></p>
+    <button id="tank-rebuild" type="button" data-copy="tankRebuild" hidden
+      >タンクを組み直す（36 → 27）</button
+    >
+  </details>
+  <section aria-labelledby="trial-title">
+    <h3 id="trial-title" data-copy="forkTrial">新宿分岐タイムトライアル</h3>
+    <p id="trial-guide"></p>
+    <div id="trial-records" hidden>
+      <span data-copy="trialBest">自己ベスト</span>
+      <ul>
+        {
+          ['SHIBUYA', 'CHOFU'].map((name) => (
+            <li>
+              {name} <b data-exit={name} />
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+    <p id="car-records" hidden></p>
+  </section>
+  <details class="garage-album">
+    <summary id="stamp-title">
+      <span data-copy="cityStamps">街のスタンプ</span>
+      <span id="stamp-count"></span>
+    </summary>
+    <ul class="stamp-grid">
+      {
+        stamps.map(({ name, landmark, index }) => (
+          <li data-stamp={name}>
+            <canvas
+              class="stamp-art"
+              data-sprite={index}
+              width="80"
+              height="64"
+              aria-hidden="true"
+            />
+            <strong>{name}</strong>
+            <small hidden>{landmark}</small>
+          </li>
+        ))
+      }
+    </ul>
+  </details>
+</dialog>

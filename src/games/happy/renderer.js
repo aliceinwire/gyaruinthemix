@@ -15,6 +15,7 @@ import {
   suspensionCableHeight,
   structureSpan,
 } from './road-structures.js';
+import { sprintArt } from './sprint-art.js';
 import { assets } from './assets.js';
 import { crewMotion, drawCockpitCrew } from './crew.js';
 import { trafficAt } from './traffic.js';
@@ -346,7 +347,7 @@ async function makeRenderer(canvas) {
       y: PLAYER_Y - Math.round(2 * (m.crew?.pulse ?? 0)),
     };
   }
-  const a = await assets(),
+  const a = { ...(await assets()) },
     ctx = canvas.getContext('2d', { willReadFrequently: true });
   ctx.imageSmoothingEnabled = false;
   a.cityLandmarks = createLandmarkSprites(a.landmarkSheets);
@@ -354,7 +355,17 @@ async function makeRenderer(canvas) {
   a.cityScenery = createCityScenery(PALETTE, a.vegetationSheet);
   a.cityBackdrops = createCityBackdrops(a.cityBuildings, PALETTE);
   const lights = dep8.createVehicleLights(ctx, PALETTE, a.cars);
-  const marine = dep9.createMarine(ctx, PALETTE, a, text, lights);
+  const bodies = {
+    roadster: { cars: a.cars, sideCar: a.sideCar },
+    sprint: sprintArt(a),
+  };
+  const marine = Object.fromEntries(
+    Object.entries(bodies).map(([id, body]) => [
+      id,
+      dep9.createMarine(ctx, PALETTE, { ...a, ...body }, text, lights),
+    ]),
+  );
+
   const drawTunnels = createTunnelRenderer(ctx, PALETTE);
   const structures = createRoadStructures(ctx, PALETTE);
   const imageData = ctx.createImageData(SIZE, SIZE),
@@ -1549,12 +1560,14 @@ async function makeRenderer(canvas) {
     }
   }
   function sea(m) {
-    marine(m);
+    marine[activeGame?.build?.id || 'roadster'](m);
   }
   function frame(
     n,
     { noSmoke = false, noIndicators = false, noOpenDoor = false } = {},
   ) {
+    const body = bodies[activeGame?.build?.id || 'roadster'];
+    a.cars = body.cars;
     const t = Math.min(SECONDS - 0.02, Math.max(0, n / FPS)),
       m = motion(t, activeGame?.routeChoices);
     if (activeGame) {
@@ -1757,6 +1770,13 @@ async function makeRenderer(canvas) {
       ctx.putImageData(endingBackground, 0, 0);
       drawEndingResults(ctx, game, text);
       return ctx.getImageData(0, 0, SIZE, SIZE).data;
+    },
+    drawGarageCar(target, id) {
+      const sprite = bodies[id].sideCar;
+      const g = target.getContext('2d');
+      g.clearRect(0, 0, target.width, target.height);
+      g.imageSmoothingEnabled = false;
+      g.drawImage(sprite, 0, 0, target.width, target.height);
     },
     drawStamp(target, index) {
       const sprite = a.cityLandmarks[index];
