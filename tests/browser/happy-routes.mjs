@@ -72,12 +72,17 @@ export async function checkHappyRoutes(page, { output }) {
     await loadCity(stage.name);
     await advanceUntil(() => progress().then((t) => t > fork.time - 1.8));
     const directions = await page.locator('#road-message').innerText();
-    assert.ok(directions.includes('SHIBUYA') && directions.includes('CHOFU'));
+    assert.match(directions, /Chana.*Shinjuku 4-chome.*SHIBUYA.*CHOFU/);
     const destination = side < 0 ? 'SHIBUYA' : 'CHOFU';
     const key = side < 0 ? 'ArrowLeft' : 'ArrowRight';
     await page.keyboard.down(key);
     await page.clock.runFor(350);
     await page.keyboard.up(key);
+    await advanceUntil(() => progress().then((t) => t > fork.time + 0.25));
+    assert.match(
+      await page.locator('#road-message').innerText(),
+      side < 0 ? /Meiji-dori.*SHIBUYA/ : /Koshu Kaido.*CHOFU/,
+    );
     await advanceUntil(() => progress().then((t) => t > fork.time + 2));
     assert.equal(await page.locator('#next-city').textContent(), destination);
     await page.screenshot({

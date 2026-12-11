@@ -59,14 +59,21 @@ export const SCENES = itinerary.map((s, index) => {
 if (cursor !== END) throw new Error('Journey timing does not reach the beach');
 
 // Alternate cities share a stage clock so the road, ferries and finale stay continuous.
-function cityJunction(city, exit, leftRoad, rightRoad, destination) {
+function cityJunction(
+  city,
+  exit,
+  leftRoad,
+  rightRoad,
+  destination,
+  name = city + ' JCT',
+) {
   const origin = SCENES.find((scene) => scene.name === city);
   const regular = SCENES[origin.index + 1];
   return {
     // Earlier saves used the city name alone for forks that only changed local lanes.
     id: city.toLowerCase() + '-cities',
     city,
-    name: city + ' JCT',
+    name,
     time: origin.start + exit,
     endTime: origin.end,
     left: [leftRoad, regular.name],
@@ -75,16 +82,23 @@ function cityJunction(city, exit, leftRoad, rightRoad, destination) {
   };
 }
 export const CITY_JUNCTIONS = [
-  cityJunction('SHINJUKU', 6, 'P305', 'R20', {
-    name: 'CHOFU',
-    road: 'R20',
-    type: 'local',
-    landscape: 'hills',
-    shore: 0,
-    urban: 0.56,
-    width: 134,
-    rise: 45,
-  }),
+  cityJunction(
+    'SHINJUKU',
+    6,
+    'P305',
+    'R20',
+    {
+      name: 'CHOFU',
+      road: 'R20',
+      type: 'local',
+      landscape: 'hills',
+      shore: 0,
+      urban: 0.56,
+      width: 134,
+      rise: 45,
+    },
+    'SHINJUKU 4',
+  ),
   cityJunction('YOKOHAMA', 15, 'R1', 'P21', {
     name: 'KAMAKURA',
     road: 'R134',

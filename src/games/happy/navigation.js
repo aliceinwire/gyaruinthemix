@@ -1,3 +1,4 @@
+import { createTokyoRoads, shinjuku } from './tokyo-roads.js';
 import {
   SCENES,
   CITY_JUNCTIONS,
@@ -45,11 +46,13 @@ const FORKS = [
 const SIGNALS = SCENES.filter(
   (s) => ['local', 'city', 'traditional'].includes(s.type) && s.start < 630,
 ).map((s, id) => ({ time: s.start + 3.5, id, world: 0 }));
+export let tokyoRoads;
 let ready = false,
   playerDepth = 23.75;
 function configure(distanceAt, playerZ) {
   if (ready) return;
   playerDepth = playerZ;
+  tokyoRoads = createTokyoRoads(distanceAt, playerZ);
   for (const f of FORKS) {
     f.world = distanceAt(f.time) + playerZ;
     f.endWorld = distanceAt(f.endTime) + playerZ;
@@ -86,6 +89,7 @@ function forkAt(world, nearby) {
   );
 }
 export function separation(f, world) {
+  if (f.id === shinjuku.id) return tokyoRoads.separation(world);
   const u = (world - f.world) / (f.endWorld - f.world);
   if (f.alternate) {
     const t = Math.max(0, Math.min(1, u));
@@ -100,6 +104,8 @@ function branchOffset(f, world, scale, choices) {
 function routeAtTime(t, choices) {
   const f = FORKS.find((f) => t >= f.time && t < f.endTime);
   if (f) return selectedSide(f, choices) < 0 ? f.left : f.right;
+  if (t >= shinjuku.endTime && t < shinjuku.alternate.end)
+    return choices?.[shinjuku.id] === 1 ? shinjuku.right : shinjuku.left;
   const scene = sceneAt(t, choices);
   return [
     scene.road,
@@ -113,6 +119,7 @@ function turnOffset(travel, z, choices) {
   const anchor = travel + playerDepth;
   let offset = 0;
   for (const f of FORKS) {
+    if (f.id === shinjuku.id) continue;
     if (f.world > travel + 8000 || f.endWorld < travel - 100) continue;
     const heading = (separation(f, anchor + 1) - separation(f, anchor - 1)) / 2;
     offset +=
@@ -174,12 +181,18 @@ function objects(travel, choices, preview) {
     const z = s.world - travel;
     if (z > 3 && z < 900) out.push({ type: 'signal', world: s.world, z, s });
   }
+  for (const sign of tokyoRoads.signs(choices)) {
+    const z = sign.world - travel;
+    if (z > 3 && z < 1200) out.push({ ...sign, z });
+  }
   for (const [step, far, type] of [
     [1250, 1200, 'routeSign'],
     [1900, 900, 'curveSign'],
   ])
     for (let k = Math.ceil(travel / step); k * step < travel + far; k++) {
-      const z = k * step - travel;
+      const world = k * step;
+      if (world >= tokyoRoads.split && world <= tokyoRoads.end) continue;
+      const z = world - travel;
       if (z > 3) out.push({ type, world: k * step, z });
     }
   return out;

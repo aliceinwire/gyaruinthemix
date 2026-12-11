@@ -18,6 +18,7 @@ import {
 import { sprintArt } from './sprint-art.js';
 import { assets } from './assets.js';
 import { crewMotion, drawCockpitCrew } from './crew.js';
+import { shinjuku } from './tokyo-roads.js';
 import { rivalSprite } from './rivals.js';
 import { trafficAt } from './traffic.js';
 import { visiblePickups } from './simulation.js';
@@ -1066,9 +1067,15 @@ async function makeRenderer(canvas) {
       g.fillStyle = PALETTE[chosen ? 29 : 9];
       g.fillRect(ox + 57, 19, 3, 7);
       g.beginPath();
-      g.moveTo(ox + 57, 21);
-      g.lineTo(ox + (i === 0 ? 51 : 66), 17);
-      g.lineTo(ox + (i === 0 ? 53 : 64), 24);
+      if (f.id === shinjuku.id && i === 1) {
+        g.moveTo(ox + 58, 15);
+        g.lineTo(ox + 53, 21);
+        g.lineTo(ox + 63, 21);
+      } else {
+        g.moveTo(ox + 57, 21);
+        g.lineTo(ox + (i === 0 ? 51 : 66), 17);
+        g.lineTo(ox + (i === 0 ? 53 : 64), 24);
+      }
       g.closePath();
       g.fill();
       if (chosen) {
@@ -1191,7 +1198,7 @@ async function makeRenderer(canvas) {
       kind === 'curve'
         ? warningSprite()
         : kind === 'route'
-          ? routeSprite(g.fixture.route)
+          ? routeSprite(o.route || g.fixture.route)
           : signSprite(o.f);
     supports(g, m);
     PANELS.draw(

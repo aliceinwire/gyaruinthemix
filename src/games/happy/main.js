@@ -14,6 +14,7 @@ import {
 import { SCENES, NAV } from './route.js';
 import { cityIndexAt, sceneForStage } from './itinerary.js';
 import { TITLE_WINS } from './rivals.js';
+import { shinjuku } from './tokyo-roads.js';
 import { createGarage } from './garage.js';
 import { garageControls } from './garage-ui.js';
 import { createRally, makeTank } from './rally.js';
@@ -458,9 +459,14 @@ function updateUI() {
   if (fork && !run.routeChoices[fork.id] && playable) {
     const label = (road) => (fork.alternate ? road[1] : road[0]);
     $('road-message').textContent =
-      `${t('chooseRoad')}: ${t('left')} ${label(fork.left)} / ${t('right')} ${label(fork.right)}`;
+      fork.id === shinjuku.id
+        ? t('chanaShinjuku')
+        : `${t('chooseRoad')}: ${t('left')} ${label(fork.left)} / ${t('right')} ${label(fork.right)}`;
   } else if (fork?.alternate && playable)
-    $('road-message').textContent = `${t('next')} / ${fork.selected.join(' ')}`;
+    $('road-message').textContent =
+      fork.id === shinjuku.id
+        ? t(fork.choose === 1 ? 'chanaKoshu' : 'chanaMeiji')
+        : `${t('next')} / ${fork.selected.join(' ')}`;
   $('road-message').hidden = !$('checkpoint-result').hidden && !fork?.alternate;
   if (city !== previousCity) {
     previousCity = city;
@@ -478,9 +484,10 @@ function updateUI() {
     const cue = fork.id + (side || 0);
     if (cue !== previousForkCue) {
       previousForkCue = cue;
-      $('live-status').textContent = side
-        ? `${t('next')} ${fork.selected[1]}`
-        : $('road-message').textContent;
+      $('live-status').textContent =
+        side && fork.id !== shinjuku.id
+          ? `${t('next')} ${fork.selected[1]}`
+          : $('road-message').textContent;
     }
   }
   previousEvent = run.event;
