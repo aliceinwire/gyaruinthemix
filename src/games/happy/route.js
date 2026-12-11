@@ -138,6 +138,19 @@ function shipAt(t) {
 }
 NAV.configure(distanceAt, PLAYER_Z);
 function lateralAt(travel, z, choices) {
+  const { start, end, lateral } = NAV.tokyoRoads;
+  const here = travel + PLAYER_Z;
+  if (here > start && here < end) {
+    const weight =
+      smooth(start, start + RATE, here) * (1 - smooth(end - RATE, end, here));
+    const mapped = lateral(travel, z, choices);
+    return weight === 1
+      ? mapped
+      : mix(arcadeLateral(travel, z, choices), mapped, weight);
+  }
+  return arcadeLateral(travel, z, choices);
+}
+function arcadeLateral(travel, z, choices) {
   const anchor = travel + PLAYER_Z,
     w = travel + z;
   const centre = (x) => {

@@ -1,5 +1,9 @@
 export const COPY = {
   ja: {
+    chanaShinjuku: 'ちゃな「新宿四丁目や。左折で渋谷、右車線を直進で調布やで」',
+    chanaMeiji: 'ちゃな「明治通りを南へ、渋谷やで」',
+    chanaKoshu: 'ちゃな「甲州街道を西へ、調布やで」',
+    tokyoData: '東京の道路データ',
     rivalInvite: '勝利！ {name}から次の街の招待やで',
     rivalTitleWon: '3都市で勝利！ ガレージでキット解放',
     rivalHeading: '街のライバル',
@@ -193,6 +197,11 @@ export const COPY = {
     fallback: 'ブラウザでCanvasを有効にして遊んでな。',
   },
   en: {
+    chanaShinjuku:
+      'Chana: Shinjuku 4-chome. Left for SHIBUYA, right lane straight for CHOFU.',
+    chanaMeiji: 'Chana: South on Meiji-dori to SHIBUYA',
+    chanaKoshu: 'Chana: West on Koshu Kaido to CHOFU',
+    tokyoData: 'Tokyo road data',
     rivalInvite: 'Win! {name} invites you to race ahead.',
     rivalTitleWon: 'Three city wins! Draft kit rebuild available.',
     rivalHeading: 'City rivals',
@@ -389,6 +398,11 @@ export const COPY = {
     fallback: 'Enable Canvas in your browser to play.',
   },
   it: {
+    chanaShinjuku:
+      'Chana: Shinjuku 4-chome. A sinistra per SHIBUYA, dritto a destra per CHOFU.',
+    chanaMeiji: 'Chana: A sud sulla Meiji-dori verso SHIBUYA',
+    chanaKoshu: 'Chana: A ovest sulla Koshu Kaido verso CHOFU',
+    tokyoData: 'Dati stradali di Tokyo',
     rivalInvite: 'Vittoria! {name} ti invita alla prossima gara.',
     rivalTitleWon: 'Tre città vinte! Kit scia disponibile in officina.',
     rivalHeading: 'Rivali in città',
