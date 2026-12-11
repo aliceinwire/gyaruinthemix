@@ -1165,3 +1165,142 @@ body[data-screen='crashed'] .start-actions {
     font-size: 8px;
   }
 }
+
+#garage-dialog {
+  color: inherit;
+  background: #1e1225;
+  border: 1px solid #895475;
+  border-radius: 8px;
+  width: min(34rem, 94vw);
+  max-height: 84dvh;
+  padding: 1rem;
+  overscroll-behavior: contain;
+}
+#garage-dialog::backdrop {
+  background: #100817d9;
+}
+#garage-dialog section {
+  border-top: 1px solid var(--line);
+  padding-block: 0.8rem;
+}
+#garage-dialog h2,
+#garage-dialog h3 {
+  margin: 0;
+}
+#garage-dialog p {
+  margin: 0.5rem 0;
+  line-height: 1.45;
+}
+#stamp-count,
+#reserve-status {
+  color: var(--cyan);
+}
+.stamp-grid {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr));
+  gap: 0.5rem;
+}
+.stamp-grid li {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  min-height: 5.5rem;
+  border: 1px dashed var(--line);
+  color: var(--muted);
+  text-align: center;
+  font:
+    0.7rem ArcadeMono,
+    monospace;
+}
+.stamp-grid .earned {
+  border: 2px double var(--pink);
+  color: #fff4e6;
+  background: #371d31;
+}
+.stamp-art {
+  display: none;
+}
+.earned .stamp-art {
+  display: block;
+  width: 3.75rem;
+  height: 3rem;
+  image-rendering: pixelated;
+}
+.stamp-grid small {
+  padding: 0.2rem;
+  color: #ffb3ce;
+}
+
+.garage-bays,
+.garage-parts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.garage-bays {
+  margin: 0.6rem 0 0;
+  padding: 0;
+  border: 0;
+}
+.garage-bays legend {
+  margin-bottom: 0.4rem;
+}
+.garage-bay,
+.garage-parts button {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 0.35rem;
+  border: 1px solid var(--line);
+  background: #29182e;
+  border-radius: 0.35rem;
+  padding: 0.6rem;
+  min-width: 0;
+}
+.garage-bay input {
+  position: absolute;
+  top: 0.3rem;
+  right: 0.3rem;
+  accent-color: var(--pink);
+}
+.garage-bay canvas {
+  width: 100%;
+  max-width: 152px;
+  height: auto;
+  margin-top: 0.4rem;
+  image-rendering: pixelated;
+}
+.garage-bay:has(input:checked),
+.garage-parts button[aria-pressed='true'] {
+  border-color: var(--pink);
+  background: #40213b;
+}
+.garage-bay:has(input:focus-visible) {
+  outline: 2px solid var(--cyan);
+}
+.garage-bay small,
+.garage-parts span {
+  font-size: 0.78em;
+}
+.garage-parts button {
+  text-align: start;
+}
+#garage-prestige h4 {
+  margin: 0.75rem 0 0;
+}
+.garage-accessory,
+.garage-album {
+  border-top: 1px solid var(--line);
+  padding-block: 0.7rem;
+}
+.garage-departures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-bottom: 0.7rem;
+}
+#garage-reward {
+  color: var(--cyan);
+}

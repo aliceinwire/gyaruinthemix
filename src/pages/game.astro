@@ -1,5 +1,6 @@
 ---
 import '../games/happy/style.css';
+import HappyGarage from '../components/HappyGarage.astro';
 import '../games/happy/radio.css';
 import { canonicalUrl } from '../data/urls.mjs';
 import { releaseVersion } from '../data/release.mjs';
@@ -93,8 +94,16 @@ import { releaseVersion } from '../data/release.mjs';
                 ありねぇが運転、ちゃながナビ。ハートを集めて、交通をかわして、うちらと飛ばそ。
               </p>
               <p id="result" class="result" hidden></p>
+              <p id="trial-reward" hidden></p>
               <div class="start-actions">
-                <button id="start" class="primary" disabled data-copy="start"
+                <button
+                  id="open-garage"
+                  class="primary"
+                  type="button"
+                  aria-haspopup="dialog"
+                  data-copy="garage">ガレージ</button
+                >
+                <button id="start" disabled data-copy="start"
                   >中野から走る</button
                 >
                 <button id="resume" hidden data-copy="resume">旅のつづき</button
@@ -110,6 +119,12 @@ import { releaseVersion } from '../data/release.mjs';
                   hidden
                   class="primary"
                   data-copy="checkpoint">この街からもう一回</button
+                >
+                <button id="retry-trial" hidden data-copy="retryTrial"
+                  >もう一度走る</button
+                >
+                <button id="leave-trial" hidden data-copy="backToTour"
+                  >旅に戻る</button
                 >
                 <button id="restart" hidden data-copy="restart"
                   >中野からやり直す</button
@@ -169,6 +184,7 @@ import { releaseVersion } from '../data/release.mjs';
             role="status"
           >
             <strong id="checkpoint-city"></strong>
+            <span id="garage-reward" hidden></span>
             <div>
               <span data-copy="cityScore">街のスコア</span><b
                 id="checkpoint-score"></b><span data-copy="timeLabel"
@@ -249,9 +265,8 @@ import { releaseVersion } from '../data/release.mjs';
               >0</strong
             >
           </div><div>
-            <span class="label" data-copy="best">BEST</span><strong id="best"
-              >0</strong
-            >
+            <span class="label" id="best-label" data-copy="best">BEST</span
+            ><strong id="best">0</strong>
           </div><div>
             <span class="label" data-copy="combo">COMBO</span><strong id="combo"
               >×0</strong
@@ -260,17 +275,17 @@ import { releaseVersion } from '../data/release.mjs';
           <div class="meters">
             <div class="meter">
               <label for="health"
-                ><span data-copy="health">くるま</span><b id="health-value"
-                  >100</b
+                ><span id="car-name">サンセット・ロードスター</span><b
+                  id="health-value">100</b
                 ></label
               >
               <progress id="health" max="100" value="100"></progress>
             </div>
             <div class="meter">
               <label for="boost"
-                ><span data-copy="boost">ブースト</span><b id="boost-value"
-                  >100</b
-                ></label
+                ><span data-copy="boost">ブースト</span><small
+                  id="reserve-status"
+                  hidden></small><b id="boost-value">100</b></label
               >
               <progress id="boost" max="100" value="100"></progress>
             </div>
@@ -337,6 +352,7 @@ import { releaseVersion } from '../data/release.mjs';
         data-copy="streamingRules">実況・配信ルール</a
       >
     </footer>
+    <HappyGarage />
     <dialog id="score-share-dialog" aria-labelledby="share-heading">
       <header class="share-header">
         <h2 id="share-heading" data-copy="shareScore">Xでスコアをシェア</h2>

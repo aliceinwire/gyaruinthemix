@@ -1,6 +1,8 @@
 import { makeRenderer } from './renderer.js';
 import {
   createRun,
+  createForkTrial,
+  isTunedCar,
   step,
   loadSave,
   saveRun,
@@ -11,6 +13,9 @@ import {
 } from './simulation.js';
 import { SCENES, NAV } from './route.js';
 import { cityIndexAt, sceneForStage } from './itinerary.js';
+import { createGarage } from './garage.js';
+import { garageControls } from './garage-ui.js';
+import { createRally, makeTank } from './rally.js';
 import { COPY } from './i18n.js';
 import { controlAt } from './controls.js';
 import {
@@ -53,14 +58,38 @@ function updateRadioVisibility() {
   button.setAttribute('aria-expanded', String(!radioHidden));
 }
 let saved = loadSave(storage);
-let best = 0;
-try {
-  best = Math.max(
-    0,
-    Math.min(Number.MAX_SAFE_INTEGER, Number(storage?.getItem(BEST_KEY)) || 0),
-  );
-} catch {}
-let run = createRun();
+const rally = createRally(storage);
+const garage = createGarage(storage, rally);
+if (saved) rally.importJourney(createRun(saved));
+const garageDialog = $('garage-dialog');
+let trialReturn = null;
+const refreshCars = garageControls({
+  garage,
+  rally,
+  t,
+  locks: navigator.locks,
+  changed() {
+    if (!run.trial) applyEquipment(garage.active());
+    updateGarage();
+    updateUI();
+  },
+});
+function readBest(key) {
+  try {
+    return Math.max(
+      0,
+      Math.min(Number.MAX_SAFE_INTEGER, Number(storage?.getItem(key)) || 0),
+    );
+  } catch {
+    return 0;
+  }
+}
+const tunedBestKey = 'gyaruinthemix.happy.tuned-best.v1';
+const highScores = { stock: readBest(BEST_KEY), tuned: readBest(tunedBestKey) };
+function tourBest() {
+  return highScores[run.tuned ? 'tuned' : 'stock'];
+}
+let run = createRun(null, rally.equipment(), garage.state().build);
 run.reducedMotion = window.matchMedia(
   '(prefers-reduced-motion: reduce)',
 ).matches;
@@ -89,8 +118,7 @@ let renderer = null,
 let audioState = 'idle',
   previousEvent = '',
   previousCity = '',
-  previousForkCue = '',
-  savedCheckpoint = 0;
+  previousForkCue = '';
 let keys = new Set();
 const pointers = new Map();
 let checkpointSave = null;
@@ -114,6 +142,7 @@ function localize() {
   previousCity = '';
   previousForkCue = '';
   updateOverlay();
+  if (garageDialog.open) updateGarage();
   updateUI();
 }
 function clearInput() {
@@ -156,8 +185,13 @@ function updateOverlay() {
   const menu = $('overlay');
   menu.hidden = !overlay;
   if (!overlay) return;
-  const titleKey =
-    overlay === 'menu'
+  const trialEnded =
+    run.trial && (overlay === 'trialComplete' || overlay === 'crashed');
+  const titleKey = trialEnded
+    ? overlay === 'trialComplete'
+      ? 'trialComplete'
+      : 'trialCrash'
+    : overlay === 'menu'
       ? 'journey'
       : overlay === 'paused'
         ? 'paused'
@@ -172,11 +206,22 @@ function updateOverlay() {
         ? 'finishedCopy'
         : 'intro',
   );
+  if (trialEnded) {
+    $('overlay-copy').textContent =
+      overlay === 'trialComplete'
+        ? run.checkpointResult.name + ' · ' + formatDuration(run.elapsed)
+        : t('forkTrial');
+  }
+  $('trial-reward').hidden = overlay !== 'trialComplete';
+  if (overlay === 'trialComplete')
+    $('trial-reward').textContent = rewardText(run.checkpointResult);
+  $('retry-trial').hidden = !trialEnded;
+  $('leave-trial').hidden = !run.trial;
   $('start').hidden = overlay !== 'menu';
   $('resume').hidden = overlay !== 'menu' || !saved;
   $('continue').hidden = overlay !== 'paused';
-  $('retry-checkpoint').hidden = overlay !== 'crashed';
-  $('restart').hidden = overlay === 'menu';
+  $('retry-checkpoint').hidden = run.trial || overlay !== 'crashed';
+  $('restart').hidden = run.trial || overlay === 'menu';
   $('view-sunset').hidden = overlay !== 'finished';
   $('replay-results').hidden = overlay !== 'finished';
   $('result-share').hidden = overlay !== 'finished';
@@ -185,7 +230,12 @@ function updateOverlay() {
   $('result').textContent =
     overlay === 'crashed'
       ? `${t('runScore')} ${finalScore(run).toLocaleString(language)}`
-      : `${t('score')} ${Math.floor(run.score).toLocaleString(language)} / ${t('best')} ${Math.floor(best).toLocaleString(language)}`;
+      : `${t('score')} ${Math.floor(run.score).toLocaleString(language)} / ${t(run.tuned ? 'tunedBest' : 'best')} ${Math.floor(tourBest()).toLocaleString(language)}`;
+  if (run.trial) {
+    $('result').hidden = overlay !== 'trialComplete' || !run.trialBest;
+    $('result').textContent =
+      t('trialBest') + ' · ' + formatDuration(run.trialBest);
+  }
   $('load-status').hidden = overlay !== 'menu';
   $('load-status').textContent = t(ready ? 'ready' : 'loading');
   $('start').disabled = !ready;
@@ -201,11 +251,13 @@ function showOverlay(mode) {
       const target =
         mode === 'paused'
           ? $('continue')
-          : mode === 'crashed'
-            ? $('retry-checkpoint')
-            : mode === 'finished'
-              ? $('restart')
-              : $('start');
+          : run.trial && (mode === 'crashed' || mode === 'trialComplete')
+            ? $('retry-trial')
+            : mode === 'crashed'
+              ? $('retry-checkpoint')
+              : mode === 'finished'
+                ? $('restart')
+                : $('open-garage');
       target.focus({ preventScroll: true });
     });
 }
@@ -218,13 +270,18 @@ function storeCheckpoint(recover = false) {
 function start(continueSaved = false) {
   if (!ready) return;
   scoreShare.close();
-  const gentle = reduced.checked;
-  run = createRun(continueSaved ? saved : null);
-  run.reducedMotion = gentle;
+  run = createRun(
+    continueSaved ? saved : null,
+    rally.equipment(),
+    garage.state().build,
+  );
+  beginDrive();
+  storeCheckpoint();
+}
+function beginDrive() {
+  run.reducedMotion = reduced.checked;
   run.status = 'running';
   effects.unlock();
-  savedCheckpoint = run.checkpoint;
-  checkpointSave = snapshot(run);
   clearInput();
   previousEvent = '';
   previousCity = '';
@@ -235,7 +292,6 @@ function start(continueSaved = false) {
   checkpointCopyKey = '';
   showOverlay(null);
   canvas.focus({ preventScroll: true });
-  storeCheckpoint();
   if (!muted) void sound.play(run.elapsed);
   updateUI();
 }
@@ -249,6 +305,7 @@ function pause() {
 }
 function resume() {
   if (run.status !== 'paused') return;
+  applyEquipment(garage.active());
   clearInput();
   run.status = 'running';
   effects.unlock();
@@ -281,6 +338,14 @@ function updateControlMode() {
     canvas.setAttribute('aria-describedby', 'gesture-guide');
   else canvas.removeAttribute('aria-describedby');
 }
+function rewardText(result) {
+  if (result?.sprintUnlocked) return t('sprintUnlocked');
+  if (result?.upgraded)
+    return (
+      t(result.part) + ' · ' + t('partRank').replace('{rank}', result.level)
+    );
+  return result?.part ? t('partMark').replace('{part}', t(result.part)) : '';
+}
 function updateUI() {
   const city = cityAt(run),
     index = run.crash?.fatal ? run.checkpoint : cityIndexAt(run.progress),
@@ -298,7 +363,11 @@ function updateUI() {
     ? `${language}:${checkpoint.index}:${checkpoint.at}:${checkpoint.score}`
     : '';
   if (checkpoint && checkpointCopyKey !== checkpointKey) {
-    $('checkpoint-city').textContent = `${checkpoint.name} / ${t('cityClear')}`;
+    $('checkpoint-city').textContent =
+      `${checkpoint.name} / ${t('cityClear')}${checkpoint.tankUnlocked ? ' · ' + t('tankUnlocked') : checkpoint.newStamp ? ' · ' + t('newStamp') : ''}`;
+    const reward = rewardText(checkpoint);
+    $('garage-reward').textContent = reward;
+    $('garage-reward').hidden = !reward;
     $('checkpoint-score').textContent = checkpoint.score.toLocaleString();
     $('checkpoint-time').textContent = formatDuration(
       splitSeconds(checkpoint.at - checkpoint.time, checkpoint.at),
@@ -316,7 +385,13 @@ function updateUI() {
   $('city-count').textContent =
     `${String(index + 1).padStart(2, '0')} / ${SCENES.length}`;
   $('score').textContent = Math.floor(run.score).toLocaleString();
-  $('best').textContent = Math.floor(best).toLocaleString();
+  $('best-label').textContent = t(run.tuned ? 'tunedBest' : 'best');
+  $('reserve-status').hidden = !run.tank.capacity;
+  if (run.tank.capacity)
+    $('reserve-status').textContent =
+      t('reserve') + ' ' + run.tank.charge + '/2';
+  $('best').textContent = Math.floor(tourBest()).toLocaleString();
+  $('car-name').textContent = t(run.build.id);
   $('health').value = run.health;
   $('health-value').textContent = Math.ceil(run.health);
   $('boost').value = run.boost;
@@ -377,7 +452,8 @@ function updateUI() {
     $('live-status').textContent = `${t('now')}: ${city}`;
   }
   if (run.event === 'checkpoint' && run.event !== previousEvent)
-    $('live-status').textContent = `${city} / ${t('event_checkpoint')}`;
+    $('live-status').textContent =
+      `${city} / ${t(checkpoint?.tankUnlocked ? 'tankUnlocked' : 'event_checkpoint')}`;
   if (fork?.alternate && playable) {
     const side = run.routeChoices[fork.id];
     const cue = fork.id + (side || 0);
@@ -446,7 +522,7 @@ const keymap = {
 const physicallyHeld = new Set();
 const blockedKeys = new Set();
 document.addEventListener('keydown', (event) => {
-  if (shareDialog.open) return;
+  if (shareDialog.open || garageDialog.open) return;
   if (
     event.target.closest('select,input,a,button,[role=slider],.happy-radio') &&
     event.code !== 'Escape'
@@ -503,6 +579,149 @@ for (const button of document.querySelectorAll('[data-drive]')) {
   button.addEventListener('pointercancel', release);
   button.addEventListener('lostpointercapture', release);
 }
+function updateGarage() {
+  const cities = new Set(rally.cities),
+    spec = rally.equipment();
+  const trialDriving =
+    run.trial && !['crashed', 'trialComplete'].includes(run.status);
+  refreshCars(renderer, trialDriving);
+  const driveKey = run.trial
+    ? 'backToTour'
+    : overlay === 'paused'
+      ? 'continue'
+      : overlay === 'crashed'
+        ? 'checkpoint'
+        : overlay === 'menu' && saved
+          ? 'resume'
+          : 'start';
+  $('garage-drive').textContent = t(driveKey);
+  $('garage-drive').disabled = !ready;
+  const rebuilt = rally.rebuilt(),
+    marks = rally.marks();
+  const unlocked = cities.size >= 3;
+  $('stamp-count').textContent =
+    cities.size + ' / ' + garageDialog.querySelectorAll('[data-stamp]').length;
+  for (const item of garageDialog.querySelectorAll('[data-stamp]')) {
+    const earned = cities.has(item.dataset.stamp);
+    item.classList.toggle('earned', earned);
+    item.querySelector('small').hidden = !earned;
+    const art = item.querySelector('canvas');
+    if (renderer && earned && !art.dataset.painted) {
+      renderer.drawStamp(art, Number(art.dataset.sprite));
+      art.dataset.painted = 'true';
+    }
+  }
+  $('tank-guide').textContent = t(unlocked ? 'tankGuide' : 'tankLocked');
+  $('tank-select-label').hidden = !unlocked;
+  for (const option of $('tank-setup').options) {
+    option.hidden =
+      option.value === 'base'
+        ? rebuilt
+        : ['touring', 'traffic'].includes(option.value) && !rebuilt;
+    option.disabled = option.hidden;
+  }
+  $('tank-setup').value = spec.tune;
+  $('tank-setup').disabled = trialDriving;
+  const goal = rebuilt ? 1 : 3;
+  $('tank-marks').hidden = !unlocked;
+  $('tank-marks').textContent =
+    t('tankProgress')
+      .replace('{marks}', Math.min(goal, marks))
+      .replace('{goal}', goal)
+      .replace('{capacity}', rally.capacity()) +
+    (rebuilt
+      ? ' ' + t('tunesGuide')
+      : marks >= goal
+        ? ' ' + t('rebuildOffer') + ' ' + t('tunesGuide')
+        : '');
+  $('tank-rebuild').hidden = rebuilt || marks < 3 || trialDriving;
+  const canReplay = cities.has('SHIBUYA') || cities.has('CHOFU');
+  $('trial-guide').textContent = t(canReplay ? 'trialGuide' : 'trialLocked');
+  $('launch-trial').disabled = !ready || !canReplay || trialDriving;
+  const trialSpec = trialDriving ? run.tank : spec;
+  const trialBuild = trialDriving ? run.build : garage.state().build;
+  const carRecords = ['SHIBUYA', 'CHOFU']
+    .map((exit) => [exit, rally.carBest(exit, trialBuild.id)])
+    .filter(([, time]) => time > 0);
+  $('car-records').hidden = !carRecords.length;
+  $('car-records').textContent =
+    t('carBest') +
+    ' · ' +
+    carRecords
+      .map(([exit, time]) => exit + ' ' + formatDuration(time))
+      .join(' / ');
+  $('trial-records').hidden = !canReplay;
+  for (const label of $('trial-records').querySelectorAll('[data-exit]')) {
+    const time = rally.trialBest(label.dataset.exit, trialSpec, trialBuild);
+    label.textContent = formatDuration(time || null);
+  }
+}
+function applyEquipment(car = run.build.id) {
+  // Touring and Traffic are permanent unlocks; an active trial keeps its starting spec.
+  if (run.trial || !['ready', 'paused', 'running'].includes(run.status)) return;
+  const next = garage.state(car).build;
+  if (next.id !== run.build.id || next.specialty !== run.build.specialty)
+    run.brakingTime = run.exitTime = 0;
+  run.build = next;
+  if (isTunedCar(run.build)) run.tuned = true;
+  needsDraw = true;
+  const spec = rally.equipment();
+  if (spec.tune !== run.tank.tune || spec.capacity !== run.tank.capacity) {
+    const previous = run.tank;
+    run.tank = makeTank(spec);
+    if (spec.tune === previous.tune) {
+      run.tank.charge = previous.charge;
+      run.tank.used = previous.used;
+    }
+    if (spec.capacity) run.tuned = true;
+  }
+}
+$('garage-drive').addEventListener('click', () => {
+  if (!ready) return;
+  garageDialog.close();
+  if (run.trial) $('leave-trial').click();
+  else if (overlay === 'paused') resume();
+  else if (overlay === 'crashed') $('retry-checkpoint').click();
+  else start(overlay === 'menu' && Boolean(saved));
+});
+$('open-garage').addEventListener('click', () => {
+  updateGarage();
+  garageDialog.showModal();
+});
+$('tank-setup').addEventListener('change', () => {
+  rally.select($('tank-setup').value);
+  applyEquipment();
+  updateGarage();
+  updateUI();
+});
+$('tank-rebuild').addEventListener('click', () => {
+  if (rally.rebuild()) {
+    applyEquipment();
+    updateGarage();
+    updateUI();
+  }
+});
+function launchTrial() {
+  if (!trialReturn) trialReturn = { run, overlay };
+  if (garageDialog.open) garageDialog.close();
+  run = createForkTrial(rally.equipment(), garage.state().build);
+  beginDrive();
+}
+$('launch-trial').addEventListener('click', launchTrial);
+$('retry-trial').addEventListener('click', launchTrial);
+$('leave-trial').addEventListener('click', () => {
+  const previous = trialReturn;
+  run = previous.run;
+  trialReturn = null;
+  clearInput();
+  previousCity = '';
+  checkpointCopyKey = '';
+  showOverlay(previous.overlay);
+  updateUI();
+});
+window.addEventListener('storage', () => {
+  if (garageDialog.open) updateGarage();
+});
 $('start').addEventListener('click', () => start());
 $('resume').addEventListener('click', () => start(true));
 $('restart').addEventListener('click', () => start());
@@ -621,6 +840,7 @@ function loop(now) {
   if (run.status === 'running') {
     const wasCrashing = Boolean(run.crash);
     const previousHearts = run.hearts;
+    const previousCheckpoint = run.checkpoint;
     const epoch = run.controlEpoch;
     step(run, input(now), dt);
     if (run.hearts > previousHearts) effects.pickup();
@@ -630,7 +850,7 @@ function loop(now) {
       updateUI();
     }
     if (!wasCrashing && run.crash) {
-      if (run.crash.fatal) storeCheckpoint(true);
+      if (run.crash.fatal && !run.trial) storeCheckpoint(true);
       for (const code of physicallyHeld) blockedKeys.add(code);
       clearInput();
       $('live-status').textContent = t('event_rollover');
@@ -640,14 +860,49 @@ function loop(now) {
       $('live-status').textContent = t('event_recovered');
       updateUI();
     }
-    if (run.checkpoint !== savedCheckpoint) {
-      savedCheckpoint = run.checkpoint;
-      storeCheckpoint();
+    if (previousCheckpoint !== run.checkpoint || run.status === 'finished') {
+      const result = run.checkpointResult;
+      const hadSprint = garage.owns('sprint');
+      result.newStamp = !rally.stamped(result.name);
+      rally.complete(result, run.tank);
+      result.sprintUnlocked = !hadSprint && garage.owns('sprint');
+      Object.assign(result, garage.clear(run.build, run.driveId, result.index));
+      result.tankUnlocked = result.newStamp && rally.cities.length === 3;
+      applyEquipment();
+      if (!run.trial && run.status !== 'finished') storeCheckpoint();
     }
-    if (run.status === 'finished' || run.status === 'crashed') {
-      best = Math.max(best, Math.floor(run.score));
+    if (run.trial && ['trialComplete', 'crashed'].includes(run.status)) {
+      effects.pause();
+      clearInput();
+      showOverlay(run.status);
+      if (run.status === 'trialComplete') {
+        const attempt = run;
+        void rally
+          .finishTrial(
+            run.checkpointResult.name,
+            run.tank,
+            splitSeconds(0, run.elapsed),
+            navigator.locks,
+            run.build,
+          )
+          .then((best) => {
+            attempt.trialBest = best;
+            if (run === attempt) {
+              updateOverlay();
+              if (garageDialog.open) updateGarage();
+            }
+          });
+      }
+      updateUI();
+    } else if (run.status === 'finished' || run.status === 'crashed') {
+      const record = Math.max(
+        tourBest(),
+        readBest(run.tuned ? tunedBestKey : BEST_KEY),
+        Math.floor(run.score),
+      );
+      highScores[run.tuned ? 'tuned' : 'stock'] = record;
       try {
-        storage?.setItem(BEST_KEY, String(best));
+        storage?.setItem(run.tuned ? tunedBestKey : BEST_KEY, String(record));
         if (run.status === 'finished') storage?.removeItem(SAVE_KEY);
       } catch {}
       if (run.status === 'finished') saved = null;
@@ -702,6 +957,7 @@ async function load() {
   try {
     renderer = await makeRenderer(canvas);
     ready = true;
+    if (garageDialog.open) updateGarage();
     updateOverlay();
     requestAnimationFrame(loop);
   } catch (error) {

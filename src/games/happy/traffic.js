@@ -1,3 +1,4 @@
+import { chargeTank } from './rally.js';
 import { shipAt, NAV, PLAYER_Z, profileAtTime, clamp } from './route.js';
 import { cityNamed } from './itinerary.js';
 
@@ -141,6 +142,7 @@ export function resolveTraffic(run, previous) {
       run.resolved.add(o.id);
       if (Math.abs(dx) >= halfWidth && Math.abs(dx) < 0.95) {
         run.score += 75;
+        if (run.tank?.tune === 'traffic') chargeTank(run.tank);
         if (!event) event = 'near';
       }
     }
