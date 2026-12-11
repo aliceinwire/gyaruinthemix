@@ -13,6 +13,7 @@ import {
 } from './simulation.js';
 import { SCENES, NAV } from './route.js';
 import { cityIndexAt, sceneForStage } from './itinerary.js';
+import { TITLE_WINS } from './rivals.js';
 import { createGarage } from './garage.js';
 import { garageControls } from './garage-ui.js';
 import { createRally, makeTank } from './rally.js';
@@ -279,6 +280,7 @@ function start(continueSaved = false) {
   storeCheckpoint();
 }
 function beginDrive() {
+  run.rivals = garage.rivals();
   run.reducedMotion = reduced.checked;
   run.status = 'running';
   effects.unlock();
@@ -353,6 +355,23 @@ function updateUI() {
     playable =
       run.status === 'running' && !run.crash && control.kind !== 'automatic';
   document.body.dataset.control = control.kind;
+  const duel = run.duel;
+  const call = $('rival-call');
+  call.hidden = !playable || !duel || duel.closed;
+  if (!call.hidden) {
+    const lane =
+      duel.lane < -0.5 ? 'left' : duel.lane > 0.5 ? 'right' : 'middleLane';
+    const cue =
+      duel.rival.name +
+      ' · ' +
+      t('rival_' + duel.phase).replace('{lane}', t(lane));
+    const label = duel.invitation
+      ? t('rivalInvite').replace('{name}', duel.invitation)
+      : duel.title
+        ? t('rivalTitleWon')
+        : cue;
+    if (call.textContent !== label) call.textContent = label;
+  }
   const checkpoint = run.checkpointResult;
   $('checkpoint-result').hidden =
     !checkpoint ||
@@ -662,7 +681,15 @@ function applyEquipment(car = run.build.id) {
   const next = garage.state(car).build;
   if (next.id !== run.build.id || next.specialty !== run.build.specialty)
     run.brakingTime = run.exitTime = 0;
+  if (
+    run.duel &&
+    (next.id !== run.build.id || next.generation !== run.build.generation)
+  ) {
+    run.duel.charge = run.duel.burst = 0;
+    if (run.duel.ended === null) run.duel.phase = 'chase';
+  }
   run.build = next;
+  run.rivals = garage.rivals();
   if (isTunedCar(run.build)) run.tuned = true;
   needsDraw = true;
   const spec = rally.equipment();
@@ -843,6 +870,18 @@ function loop(now) {
     const previousCheckpoint = run.checkpoint;
     const epoch = run.controlEpoch;
     step(run, input(now), dt);
+    if (run.rivalVictory) {
+      const { car, city, id } = run.rivalVictory;
+      const previousInvites = run.rivals.invited.length;
+      const newCity = garage.winRival(car, city, id);
+      run.rivals = garage.rivals();
+      if (run.duel?.phase === 'won') {
+        if (run.rivals.invited.length > previousInvites)
+          run.duel.invitation = run.rivals.invited.at(-1).name;
+        run.duel.title = newCity && garage.state(car).wins === TITLE_WINS;
+      }
+      run.rivalVictory = null;
+    }
     if (run.hearts > previousHearts) effects.pickup();
     if (epoch !== run.controlEpoch) {
       for (const code of physicallyHeld) blockedKeys.add(code);

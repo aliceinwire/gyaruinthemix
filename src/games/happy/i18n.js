@@ -1,5 +1,25 @@
 export const COPY = {
   ja: {
+    rivalInvite: '勝利！ {name}から次の街の招待やで',
+    rivalTitleWon: '3都市で勝利！ ガレージでキット解放',
+    rivalHeading: '街のライバル',
+    rivalGuide:
+      'ありねぇが運転、ちゃながラインを読むで。ライバルの後ろについて、合図で車線を変えて抜こう。勝つと次の街の対戦相手が増えるで',
+    chooseOpponent: '次の街の対戦相手',
+    tourOpponent: '街ごとの挑戦者',
+    rivalTitle:
+      'この車で勝った街 {wins}/{goal} · 3つの街で勝つとドラフトキットを組み込めるで',
+    kitInstalled: 'この車はドラフトキット装着済み',
+    draftKit: 'ドラフトキット',
+    draftKitEffect:
+      'この車の両パーツをLv 0に戻してキットを常設。追い越しのタメが1.1秒から0.45秒になるで',
+    middleLane: '中央',
+    rival_chase: 'ちゃな「{lane}車線、後ろにつこ！」',
+    rival_drafting: 'ちゃな「そのまま、もうちょい！」',
+    rival_ready: 'ちゃな「今や！ 隣の車線へ！」',
+    rival_passing: '追い越し加速！',
+    rival_won: '追い越し成功！',
+    rival_missed: '先に行かれた！ 次の街へ',
     yourCars: '愛車',
     roadster: 'サンセット・ロードスター',
     sprint: '新宿スプリント',
@@ -173,6 +193,26 @@ export const COPY = {
     fallback: 'ブラウザでCanvasを有効にして遊んでな。',
   },
   en: {
+    rivalInvite: 'Win! {name} invites you to race ahead.',
+    rivalTitleWon: 'Three city wins! Draft kit rebuild available.',
+    rivalHeading: 'City rivals',
+    rivalGuide:
+      'Arinee drives and Chana calls the line. Follow a rival, then change lanes on her cue to slingshot past. City wins bring more challengers.',
+    chooseOpponent: 'Next city’s challenger',
+    tourOpponent: 'Tour lineup',
+    rivalTitle:
+      'Cities won with this car: {wins}/{goal}. Win in three cities to rebuild with a draft kit.',
+    kitInstalled: 'Permanent draft kit installed on this car',
+    draftKit: 'Draft kit',
+    draftKitEffect:
+      'Reset both parts on this car to level 0 and fit a permanent kit. A tow charges in 0.45 seconds instead of 1.1.',
+    middleLane: 'middle',
+    rival_chase: 'Chana: Tuck in behind, {lane} lane!',
+    rival_drafting: 'Chana: Hold the tow!',
+    rival_ready: 'Chana: Switch lanes now!',
+    rival_passing: 'Slingshot!',
+    rival_won: 'Overtake won!',
+    rival_missed: 'Rival got away. Next city ahead.',
     yourCars: 'Your cars',
     roadster: 'Sunset Roadster',
     sprint: 'Shinjuku Sprint',
@@ -349,6 +389,26 @@ export const COPY = {
     fallback: 'Enable Canvas in your browser to play.',
   },
   it: {
+    rivalInvite: 'Vittoria! {name} ti invita alla prossima gara.',
+    rivalTitleWon: 'Tre città vinte! Kit scia disponibile in officina.',
+    rivalHeading: 'Rivali in città',
+    rivalGuide:
+      'Arinee guida e Chana indica la traiettoria. Segui la rivale e cambia corsia al segnale per superarla. Le vittorie attirano altre sfidanti.',
+    chooseOpponent: 'Sfidante nella prossima città',
+    tourOpponent: 'Sfidanti del tour',
+    rivalTitle:
+      'Città vinte con questa auto: {wins}/{goal}. Vinci in tre città per installare il kit scia.',
+    kitInstalled: 'Kit scia permanente installato su questa auto',
+    draftKit: 'Kit scia',
+    draftKitEffect:
+      'Riporta al livello 0 entrambi i componenti di questa auto e installa il kit permanente. La scia si carica in 0,45 secondi anziché 1,1.',
+    middleLane: 'centro',
+    rival_chase: 'Chana: Seguila in scia! Corsia: {lane}',
+    rival_drafting: 'Chana: Rimani in scia!',
+    rival_ready: 'Chana: Cambia corsia ora!',
+    rival_passing: 'Scatto in scia!',
+    rival_won: 'Sorpasso riuscito!',
+    rival_missed: 'È scappata. Avanti verso la prossima città.',
     yourCars: 'Le tue auto',
     roadster: 'Sunset Roadster',
     sprint: 'Shinjuku Sprint',

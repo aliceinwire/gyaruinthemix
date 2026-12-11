@@ -40,6 +40,15 @@ const stamps = ALL_CITIES.map(({ name }) => {
       >分岐を走る</button
     >
   </div>
+  <section aria-labelledby="rivals-title">
+    <h3 id="rivals-title" data-copy="rivalHeading">街のライバル</h3>
+    <p data-copy="rivalGuide"></p>
+    <label
+      ><span data-copy="chooseOpponent">次の対戦相手</span>
+      <select id="garage-opponent"></select>
+    </label>
+    <p id="rival-title"></p>
+  </section>
   <section aria-labelledby="workshop-title">
     <h3 id="workshop-title" data-copy="workshop">チューニング</h3>
     <p data-copy="workshopGuide"></p>

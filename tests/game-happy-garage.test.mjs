@@ -155,3 +155,47 @@ test('cars, tuning levels and both permanent specialties change road driving on 
   assert.equal(tuned.lane, standard.lane);
   assert.equal(tuned.speed, standard.speed);
 });
+
+test('wins in distinct cities qualify only the winning car for its permanent draft kit', () => {
+  const db = storage(),
+    rally = createRally(db),
+    garage = createGarage(db, rally);
+  const first = garage.state().build;
+  assert.deepEqual(
+    garage.rivals().invited.map((r) => r.id),
+    ['miki'],
+  );
+  garage.preferRival('rin');
+  assert.equal(garage.rivals().preferred, undefined);
+  garage.clear(first, 'tour', 1);
+  for (const city of ['SHINJUKU', 'CHOFU', 'CHOFU'])
+    garage.winRival('roadster', city, 'miki');
+  assert.equal(garage.state().wins, 2);
+  assert.equal(garage.rebuild('roadster', 0, 'draftKit'), false);
+  for (const city of ['SHIBUYA', 'CHOFU']) rally.stamp(city);
+  garage.winRival('sprint', 'KAWASAKI', 'aya');
+  const sprint = garage.state('sprint');
+  assert.equal(garage.rebuild('roadster', 0, 'draftKit'), false);
+  garage.winRival('roadster', 'KAWASAKI', 'aya');
+  garage.preferRival('rin');
+  assert.ok(garage.rebuild('roadster', 0, 'draftKit'));
+  const restored = createGarage(db, createRally(db));
+  assert.equal(restored.rivals().preferred.id, 'rin');
+  assert.equal(restored.state().wins, 3);
+  assert.deepEqual(restored.state().build, {
+    ...starterBuild,
+    generation: 1,
+    draftKit: true,
+  });
+  assert.deepEqual(restored.state('sprint'), sprint);
+  assert.equal(restored.clear(first, 'late', 2), null);
+  assert.equal(restored.rebuild('roadster', 1, 'draftKit'), false);
+  for (const perk of ['launch', 'slalom']) {
+    for (let i = 0; i < 12; i++) finish(restored, 'roadster', perk + i);
+    assert.ok(
+      restored.rebuild('roadster', restored.state().build.generation, perk),
+    );
+  }
+  assert.equal(restored.state().build.draftKit, true);
+  assert.equal(restored.state().build.generation, 3);
+});
