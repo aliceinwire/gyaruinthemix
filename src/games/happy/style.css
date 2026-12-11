@@ -1165,3 +1165,70 @@ body[data-screen='crashed'] .start-actions {
     font-size: 8px;
   }
 }
+
+#rally-book {
+  color: inherit;
+  background: #1e1225;
+  border: 1px solid #895475;
+  border-radius: 8px;
+  width: min(34rem, 94vw);
+  max-height: 84dvh;
+  padding: 1rem;
+  overscroll-behavior: contain;
+}
+#rally-book::backdrop {
+  background: #100817d9;
+}
+#rally-book section {
+  border-top: 1px solid var(--line);
+  padding-block: 0.8rem;
+}
+#rally-book h2,
+#rally-book h3 {
+  margin: 0;
+}
+#rally-book p {
+  margin: 0.5rem 0;
+  line-height: 1.45;
+}
+#stamp-count,
+#reserve-status {
+  color: var(--cyan);
+}
+.stamp-grid {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr));
+  gap: 0.5rem;
+}
+.stamp-grid li {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  min-height: 5.5rem;
+  border: 1px dashed var(--line);
+  color: var(--muted);
+  text-align: center;
+  font:
+    0.7rem ArcadeMono,
+    monospace;
+}
+.stamp-grid .earned {
+  border: 2px double var(--pink);
+  color: #fff4e6;
+  background: #371d31;
+}
+.stamp-art {
+  display: none;
+}
+.earned .stamp-art {
+  display: block;
+  width: 3.75rem;
+  height: 3rem;
+  image-rendering: pixelated;
+}
+.stamp-grid small {
+  padding: 0.2rem;
+  color: #ffb3ce;
+}

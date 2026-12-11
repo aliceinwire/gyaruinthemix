@@ -17,6 +17,14 @@ import {
   OLD_CITY_NAMES,
 } from './itinerary.js';
 
+import {
+  chargeTank,
+  makeTank,
+  stock,
+  trialStart,
+  trialFinish,
+} from './rally.js';
+
 export const END = 718;
 export const SAVE_KEY = 'gyaruinthemix.happy.journey.v1';
 export const BEST_KEY = 'gyaruinthemix.happy.best.v1';
@@ -38,12 +46,38 @@ for (let time = 3, id = 0; time < 706; time += 2.35, id++) {
   PICKUPS.push({ id, time, lane, mode: control.kind });
 }
 
-export function createRun(save) {
+const chofu = cityNamed('CHOFU');
+const shinjukuFork = NAV.FORKS.find((fork) => fork.city === 'SHINJUKU');
+let chofuHearts = 0;
+const chofuPickups = PICKUPS.map((heart) => {
+  if (heart.time < chofu.start || heart.time >= chofu.end) return heart;
+  // Pairs along alternating shoulders give the Chofu exit its own driving line.
+  const lane = Math.floor(chofuHearts++ / 2) % 2 ? -1 : 1;
+  for (const offset of [0, -0.35, 0.35, -0.7, 0.7]) {
+    const time = heart.time + offset;
+    if (
+      time > chofu.start &&
+      time < chofu.end &&
+      !TRAFFIC.some(
+        (car) => car.lane === lane && Math.abs(car.passTime - time) < 0.65,
+      )
+    )
+      return { ...heart, lane, time };
+  }
+  return heart;
+});
+function pickupsFor(run) {
+  return run.routeChoices?.[shinjukuFork.id] === 1 ? chofuPickups : PICKUPS;
+}
+
+export function createRun(save, spec = stock) {
   save = migrateSave(save);
   const checkpoint = save?.checkpoint || 0;
   const elapsed = save?.elapsed || 0,
     score = save?.score || 0;
   const progress = SCENES[checkpoint].start;
+  const tank = makeTank(spec, save?.tank);
+  if (!save && spec.tune === 'touring') chargeTank(tank);
   return {
     status: 'ready',
     progress,
@@ -55,7 +89,13 @@ export function createRun(save) {
     lane: 0,
     velocity: 0,
     speed: 0,
-    boost: 100,
+    boost:
+      spec.capacity && Number.isFinite(save?.tank?.boost)
+        ? clamp(save.tank.boost, 0, 100)
+        : 100,
+    tank,
+    tuned: Boolean(spec.capacity || save?.tuned),
+    trial: false,
     health: save ? Math.max(1, save.health) : 100,
     score,
     ledger: restoreResults(save, checkpoint, elapsed, score),
@@ -83,6 +123,16 @@ export function createRun(save) {
     reducedMotion: false,
   };
 }
+export function createForkTrial(spec = stock) {
+  const run = createRun(undefined, spec);
+  run.trial = true;
+  run.checkpoint = trialStart;
+  run.progress = SCENES[trialStart].start;
+  run.ledger = restoreResults(null, trialStart, 0, 0);
+  run.speed = 340;
+  return run;
+}
+
 export function validSave(save) {
   return (
     [1, 2].includes(save?.version) &&
@@ -130,6 +180,17 @@ function migrateSave(save) {
 export function snapshot(run) {
   return {
     version: 2,
+    ...(run.tuned ? { tuned: true } : {}),
+    ...(run.tank.capacity
+      ? {
+          tank: {
+            tune: run.tank.tune,
+            capacity: run.tank.capacity,
+            charge: run.tank.charge,
+            boost: run.boost,
+          },
+        }
+      : {}),
     checkpoint: run.checkpoint,
     crewSeed: run.crewSeed,
     score: Math.floor(run.score),
@@ -164,9 +225,11 @@ export function cityAt(run) {
   return sceneForStage(index, run.routeChoices).name;
 }
 export function visiblePickups(run) {
-  return PICKUPS.filter(
-    (o) => !run.collected.has(o.id) && o.mode === controlAt(run.progress).kind,
-  )
+  return pickupsFor(run)
+    .filter(
+      (o) =>
+        !run.collected.has(o.id) && o.mode === controlAt(run.progress).kind,
+    )
     .map((o) => ({ ...o, z: 22 + 170 * (o.time - run.progress) }))
     .filter((o) => o.z > 12 && o.z < 650);
 }
@@ -210,6 +273,11 @@ export function step(run, input, dt) {
     tick(run, run.controlEpoch === initialEpoch ? frameInput : {}, h);
     left -= h;
   }
+}
+function finishCity(run) {
+  completeCity(run);
+  run.checkpointResult.reserveUsed = run.tank.used;
+  run.tank.used = false;
 }
 function tick(run, input, dt) {
   run.elapsed += dt;
@@ -262,6 +330,17 @@ function tick(run, input, dt) {
     } else if (control.kind === 'car') run.speed = 175;
   }
   const steer = guided ? 0 : clamp(Number(input.steer) || 0, -1, 1);
+  if (
+    control.kind === 'car' &&
+    input.boost &&
+    !input.brake &&
+    run.boost === 0 &&
+    run.tank.charge === 2
+  ) {
+    run.boost = run.tank.capacity;
+    run.tank.charge = 0;
+    run.tank.used = true;
+  }
   const boosting =
     Boolean(input.boost) && run.boost > 0 && !guided && !input.brake;
   const targetSpeed = guided
@@ -336,13 +415,14 @@ function tick(run, input, dt) {
     }
   }
   if (!guided) {
-    for (const o of PICKUPS) {
+    for (const o of pickupsFor(run)) {
       if (run.collected.has(o.id) || o.time < previous || o.time > run.progress)
         continue;
       const u = (o.time - previous) / (run.progress - previous || 1);
       if (Math.abs(oldLane + (run.lane - oldLane) * u - o.lane) < 0.48) {
         run.collected.add(o.id);
         run.hearts++;
+        if (!sailing) chargeTank(run.tank);
         run.combo++;
         run.score += 100 + run.combo * 25;
         run.boost = Math.min(100, run.boost + 8);
@@ -354,16 +434,22 @@ function tick(run, input, dt) {
   if (checkpoint > run.checkpoint) {
     run.health = Math.min(100, run.health + 12);
     run.score += 300;
-    completeCity(run);
+    finishCity(run);
     while (run.ledger.cities.length < checkpoint) run.ledger.cities.push(null);
     run.checkpoint = checkpoint;
     notify(run, 'checkpoint');
+    if (run.trial && checkpoint === trialFinish) run.status = 'trialComplete';
+    else if (
+      run.tank.tune === 'touring' &&
+      controlAt(run.progress).kind === 'car'
+    )
+      chargeTank(run.tank);
   }
   if (run.health <= 0 && !guided && !sailing) rollover(run, 'impact');
   else if (run.progress >= END) {
     run.status = 'finished';
     run.speed = 0;
     run.score += 2000;
-    completeCity(run);
+    finishCity(run);
   }
 }

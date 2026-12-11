@@ -1,5 +1,6 @@
 ---
 import '../games/happy/style.css';
+import RallyBook from '../components/RallyBook.astro';
 import '../games/happy/radio.css';
 import { canonicalUrl } from '../data/urls.mjs';
 import { releaseVersion } from '../data/release.mjs';
@@ -111,8 +112,20 @@ import { releaseVersion } from '../data/release.mjs';
                   class="primary"
                   data-copy="checkpoint">この街からもう一回</button
                 >
+                <button id="retry-trial" hidden data-copy="retryTrial"
+                  >もう一度走る</button
+                >
+                <button id="leave-trial" hidden data-copy="backToTour"
+                  >旅に戻る</button
+                >
                 <button id="restart" hidden data-copy="restart"
                   >中野からやり直す</button
+                >
+                <button
+                  id="open-rally"
+                  type="button"
+                  aria-haspopup="dialog"
+                  data-copy="rallyBook">スタンプ帳</button
                 >
                 <button id="view-sunset" hidden data-copy="sunset"
                   >夕暮れ、もうちょい見よ</button
@@ -249,9 +262,8 @@ import { releaseVersion } from '../data/release.mjs';
               >0</strong
             >
           </div><div>
-            <span class="label" data-copy="best">BEST</span><strong id="best"
-              >0</strong
-            >
+            <span class="label" id="best-label" data-copy="best">BEST</span
+            ><strong id="best">0</strong>
           </div><div>
             <span class="label" data-copy="combo">COMBO</span><strong id="combo"
               >×0</strong
@@ -268,9 +280,9 @@ import { releaseVersion } from '../data/release.mjs';
             </div>
             <div class="meter">
               <label for="boost"
-                ><span data-copy="boost">ブースト</span><b id="boost-value"
-                  >100</b
-                ></label
+                ><span data-copy="boost">ブースト</span><small
+                  id="reserve-status"
+                  hidden></small><b id="boost-value">100</b></label
               >
               <progress id="boost" max="100" value="100"></progress>
             </div>
@@ -337,6 +349,7 @@ import { releaseVersion } from '../data/release.mjs';
         data-copy="streamingRules">実況・配信ルール</a
       >
     </footer>
+    <RallyBook />
     <dialog id="score-share-dialog" aria-labelledby="share-heading">
       <header class="share-header">
         <h2 id="share-heading" data-copy="shareScore">Xでスコアをシェア</h2>

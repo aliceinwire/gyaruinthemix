@@ -5,6 +5,7 @@ import { checkHappyGestures } from './happy-gestures.mjs';
 import { checkHappyCrashes } from './happy-crashes.mjs';
 import { checkHappyResults } from './happy-results.mjs';
 import { checkHappyRoutes } from './happy-routes.mjs';
+import { checkHappyRally } from './happy-rally.mjs';
 import { checkHappyRadio } from './happy-radio.mjs';
 import { checkHappyScenery } from './happy-scenery.mjs';
 import { cityNamed } from '../../src/games/happy/itinerary.js';
@@ -193,6 +194,13 @@ export async function checkHappyGame(browser, { root, csp }) {
         }
         await checkHappyResults(context, page, { output });
         await checkHappyRoutes(page, { output });
+      }
+      if (width === 390 || width === 1440) {
+        const rallyPage = await context.newPage();
+        rallyPage.on('pageerror', (error) => errors.push(error.message));
+        await rallyPage.goto(origin + '/game/');
+        await checkHappyRally(rallyPage);
+        await rallyPage.close();
       }
       assert.deepEqual(await page.evaluate(() => window.happyCsp), []);
       assert.deepEqual(errors, []);

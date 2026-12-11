@@ -1758,6 +1758,24 @@ async function makeRenderer(canvas) {
       drawEndingResults(ctx, game, text);
       return ctx.getImageData(0, 0, SIZE, SIZE).data;
     },
+    drawStamp(target, index) {
+      const sprite = a.cityLandmarks[index];
+      const scale = Math.min(
+        target.width / sprite.width,
+        target.height / sprite.height,
+      );
+      const width = sprite.width * scale,
+        height = sprite.height * scale;
+      const context = target.getContext('2d');
+      context.imageSmoothingEnabled = false;
+      context.drawImage(
+        sprite,
+        (target.width - width) / 2,
+        (target.height - height) / 2,
+        width,
+        height,
+      );
+    },
     scoreCard(target, game, result) {
       if (game.status !== 'finished') return;
       this.draw(game);
