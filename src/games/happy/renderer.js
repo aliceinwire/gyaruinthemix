@@ -18,6 +18,7 @@ import {
 import { sprintArt } from './sprint-art.js';
 import { assets } from './assets.js';
 import { crewMotion, drawCockpitCrew } from './crew.js';
+import { rivalSprite } from './rivals.js';
 import { trafficAt } from './traffic.js';
 import { visiblePickups } from './simulation.js';
 import { crashPose } from './crash.js';
@@ -1006,10 +1007,31 @@ async function makeRenderer(canvas) {
       Math.round(w * 0.8),
       Math.max(1, Math.round(2 * r.scale)),
     );
+    if (o.wake) {
+      ctx.fillStyle = o.rival.color;
+      for (const distance of [8, 17, 27]) {
+        const z = o.z - distance;
+        if (z <= R.PLAYER_Z + 2) break;
+        const trail = project(z, m);
+        const center = trail.center + ((trail.half * 2) / 3) * o.lane;
+        const half = Math.round(18 * trail.scale);
+        ctx.fillRect(Math.round(center - half), Math.round(trail.y), 2, 2);
+        ctx.fillRect(Math.round(center + half), Math.round(trail.y), 2, 2);
+      }
+    }
     ctx.save();
     ctx.translate(x, y - h / 2);
     ctx.rotate(o.yaw || 0);
     ctx.drawImage(sprite, -Math.floor(w / 2), -h / 2, w, h);
+    if (o.rival) {
+      ctx.fillStyle = o.rival.color;
+      ctx.fillRect(-w * 0.29, h * 0.06, w * 0.58, Math.max(1, h * 0.1));
+      const label = o.rival.name.toUpperCase();
+      const half = label.length * 3;
+      ctx.fillStyle = PALETTE[0];
+      ctx.fillRect(-half - 2, -h / 2 - 10, half * 2 + 3, 9);
+      text(ctx, label, -half, -h / 2 - 9, 9);
+    }
     ctx.restore();
   }
   const signCache = new Map();
@@ -1628,6 +1650,8 @@ async function makeRenderer(canvas) {
         })),
         ...NAV.objects(m.travel, m.routeChoices, activeGame?.routePreview),
       );
+      const rival = rivalSprite(activeGame);
+      if (rival) objects.push(rival);
       if (!activeGame?.crash) objects.push({ type: 'player', z: R.PLAYER_Z });
       objects.sort((a, b) => b.z - a.z);
       if (m.ship < 0.99 && m.park < 0.99)

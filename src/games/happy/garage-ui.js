@@ -1,4 +1,5 @@
-import { CARS, PARTS, SPECIALTIES, THRESHOLDS } from './garage.js';
+import { TITLE_WINS } from './rivals.js';
+import { CARS, PARTS, THRESHOLDS } from './garage.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -52,15 +53,26 @@ export function garageControls({ garage, rally, t, changed, locks }) {
             THRESHOLDS[shown[target] + 1] - state.progress[target],
           )
       : t('fullTune');
-    const remaining = SPECIALTIES.filter(
-      (perk) => !state.unlocks.includes(perk),
+    const lineup = garage.rivals();
+    const opponent = $('garage-opponent');
+    opponent.replaceChildren(
+      new Option(t('tourOpponent'), 'tour'),
+      ...lineup.invited.map((rival) => new Option(rival.name, rival.id)),
     );
+    opponent.value = lineup.preferred?.id || 'tour';
+    opponent.disabled = locked || lineup.invited.length === 1;
+    $('rival-title').textContent = shown.draftKit
+      ? t('kitInstalled')
+      : t('rivalTitle')
+          .replace('{wins}', Math.min(state.wins, TITLE_WINS))
+          .replace('{goal}', TITLE_WINS);
+    const remaining = state.choices;
     $('prestige-guide').textContent = t(
-      !remaining.length
-        ? 'prestigeDone'
-        : target
-          ? 'prestigeLocked'
-          : 'prestigeReady',
+      remaining.length
+        ? 'prestigeReady'
+        : state.unlocks.length === 2
+          ? 'prestigeDone'
+          : 'prestigeLocked',
     );
     $('specialty-label').hidden = !state.unlocks.length;
     const select = $('garage-specialty');
@@ -69,14 +81,19 @@ export function garageControls({ garage, rally, t, changed, locks }) {
     $('active-effect').textContent = state.unlocks.length
       ? t(shown.specialty + 'Effect')
       : '';
-    $('rebuild-choices').hidden =
-      locked || Boolean(target) || !remaining.length;
+    $('rebuild-choices').hidden = locked || !remaining.length;
     const rebuild = $('rebuild-specialty');
     options(rebuild, remaining, rebuild.value);
     $('rebuild-effect').textContent = rebuild.value
       ? t(rebuild.value + 'Effect')
       : '';
   }
+  $('garage-opponent').addEventListener('change', () => {
+    if (!locked) {
+      garage.preferRival($('garage-opponent').value);
+      changed();
+    }
+  });
   for (const input of document.querySelectorAll('[name="garage-car"]')) {
     input.addEventListener('change', () => {
       if (!locked) {

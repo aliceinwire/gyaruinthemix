@@ -1,3 +1,4 @@
+import { tourRivals, stepRival } from './rivals.js';
 import { starterBuild } from './garage.js';
 import { clamp, SCENES, NAV } from './route.js';
 import {
@@ -76,7 +77,8 @@ export function isTunedCar(build) {
     build.id !== 'roadster' ||
     build.steering > 0 ||
     build.acceleration > 0 ||
-    build.specialty !== 'standard'
+    build.specialty !== 'standard' ||
+    Boolean(build.draftKit)
   );
 }
 export function createRun(save, spec = stock, build = starterBuild) {
@@ -96,6 +98,8 @@ export function createRun(save, spec = stock, build = starterBuild) {
             byte.toString(16).padStart(2, '0'),
           ).join(''),
     build,
+    rivals: tourRivals(0),
+    duel: null,
     brakingTime: 0,
     exitTime: 0,
     progress,
@@ -257,6 +261,13 @@ function notify(run, event) {
   run.eventTime = 2.5;
 }
 function rollover(run, cause) {
+  if (run.duel) {
+    run.duel.burst = run.duel.charge = 0;
+    if (run.duel.ended === null) {
+      run.duel.phase = 'missed';
+      run.duel.ended = run.elapsed;
+    }
+  }
   if (cause === 'offroad') run.health = Math.max(0, run.health - 24);
   const fatal = run.health <= 0;
   run.crash = {
@@ -374,6 +385,7 @@ function tick(run, input, dt) {
   const launching = run.exitTime > 0 && run.build.specialty === 'launch';
   const boosting =
     Boolean(input.boost) && run.boost > 0 && !guided && !input.brake;
+  const slingshot = driving && !input.brake && run.duel?.burst > 0;
   const targetSpeed = guided
     ? control.phase === 'docking'
       ? boatState(previous).speed
@@ -384,18 +396,21 @@ function tick(run, input, dt) {
         : boosting
           ? 42.5
           : 29
-      : input.brake
-        ? 125
-        : boosting
-          ? 425
-          : launching
-            ? 395
-            : 340;
+      : slingshot
+        ? 535
+        : input.brake
+          ? 125
+          : boosting
+            ? 425
+            : launching
+              ? 395
+              : 340;
   const exitResponse =
     run.exitTime > 0
       ? 0.36 * run.build.acceleration + (launching ? 0.85 : 0)
       : 0;
-  const response = run.speed < targetSpeed ? 0.95 + exitResponse : 3;
+  const response =
+    run.speed < targetSpeed ? (slingshot ? 3 : 0.95) + exitResponse : 3;
   run.speed += (targetSpeed - run.speed) * (1 - Math.exp(-response * dt));
   run.boost = clamp(run.boost + dt * (boosting ? -27 : 9), 0, 100);
   const road = sceneForStage(cityIndexAt(previous), run.routeChoices);
@@ -430,15 +445,12 @@ function tick(run, input, dt) {
     run.lane *= Math.exp(-dt * 4);
     run.velocity *= Math.exp(-dt * 4);
   }
+  const pace = driving ? NAV.routePace(previous, run.routeChoices) : 1;
   run.progress = Math.min(
     END,
     sailing
       ? advanceBoat(previous, run.speed, dt)
-      : previous +
-          dt *
-            (guided
-              ? 1
-              : (run.speed / 340) * NAV.routePace(previous, run.routeChoices)),
+      : previous + dt * (guided ? 1 : (run.speed / 340) * pace),
   );
   if (!guided && !sailing) NAV.updateRouteChoice(run, previous, steer);
   run.score += dt * (guided ? 2 : sailing ? run.speed / 14.5 : run.speed / 34);
@@ -476,6 +488,7 @@ function tick(run, input, dt) {
       }
     }
   }
+  stepRival(run, road, control, pace, dt);
   const checkpoint = cityIndexAt(run.progress);
   if (checkpoint > run.checkpoint) {
     run.health = Math.min(100, run.health + 12);
@@ -483,6 +496,7 @@ function tick(run, input, dt) {
     finishCity(run);
     while (run.ledger.cities.length < checkpoint) run.ledger.cities.push(null);
     run.checkpoint = checkpoint;
+    run.duel = null;
     notify(run, 'checkpoint');
     if (run.trial && checkpoint === trialFinish) run.status = 'trialComplete';
     else if (

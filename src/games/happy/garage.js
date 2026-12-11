@@ -1,3 +1,5 @@
+import { cityNamed } from './itinerary.js';
+import { RIVALS, TITLE_WINS, tourRivals } from './rivals.js';
 import { profileStorage } from './profile-storage.js';
 
 export const CARS = ['roadster', 'sprint'];
@@ -28,10 +30,13 @@ export function createGarage(storage, rally) {
     return owns(car) ? car : 'roadster';
   }
   function state(car = active()) {
-    const unlocks = [0, 1]
+    const rebuilds = [0, 1, 2]
       .map((round) => db.read(car + '.rebuild.' + round))
-      .filter((perk) => SPECIALTIES.includes(perk));
-    const generation = unlocks.length;
+      .filter((perk) => SPECIALTIES.includes(perk) || perk === 'draftKit');
+    const generation = rebuilds.length;
+    const unlocks = rebuilds.filter((perk) => perk !== 'draftKit');
+    const draftKit = rebuilds.includes('draftKit');
+    const wins = db.keys('rival.' + car + '.').length;
     const progress = { steering: 0, acceleration: 0 };
     const group = car + '.' + generation + '.';
     for (const key of db.keys('clear.')) {
@@ -44,6 +49,7 @@ export function createGarage(storage, rally) {
     const selected = db.read(car + '.specialty');
     const build = {
       id: car,
+      ...(draftKit ? { draftKit: true } : {}),
       steering: rankAt(progress.steering),
       acceleration: rankAt(progress.acceleration),
       generation,
@@ -56,12 +62,39 @@ export function createGarage(storage, rally) {
     );
     const preference = db.read(car + '.target');
     const target = unfinished.includes(preference) ? preference : unfinished[0];
-    return { build, progress, unlocks, target };
+    const choices = target
+      ? []
+      : SPECIALTIES.filter((perk) => !unlocks.includes(perk));
+    if (wins >= TITLE_WINS && !draftKit) choices.push('draftKit');
+    return { build, progress, unlocks, target, wins, choices };
   }
   return {
     owns,
     active,
     state,
+    rivals() {
+      const cities = new Set(db.keys('rival.').map((key) => key.split('.')[2]));
+      return tourRivals(cities.size, db.read('opponent'));
+    },
+    preferRival(id) {
+      if (
+        id === 'tour' ||
+        this.rivals().invited.some((rival) => rival.id === id)
+      )
+        db.write('opponent', id);
+    },
+    winRival(car, city, id) {
+      if (
+        !owns(car) ||
+        !cityNamed(city) ||
+        !RIVALS.some((rival) => rival.id === id)
+      )
+        return;
+      const key = 'rival.' + car + '.' + city;
+      if (db.read(key)) return false;
+      db.write(key, id);
+      return true;
+    },
     select(car) {
       if (owns(car)) db.write('selected', car);
     },
@@ -91,14 +124,12 @@ export function createGarage(storage, rally) {
       const current = state(car);
       if (
         !owns(car) ||
-        current.target ||
         current.build.generation !== generation ||
-        !SPECIALTIES.includes(perk) ||
-        current.unlocks.includes(perk)
+        !current.choices.includes(perk)
       )
         return false;
       db.write(car + '.rebuild.' + generation, perk);
-      db.write(car + '.specialty', perk);
+      if (perk !== 'draftKit') db.write(car + '.specialty', perk);
       return true;
     },
   };
