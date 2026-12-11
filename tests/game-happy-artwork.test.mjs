@@ -12,6 +12,28 @@ import { CITY_ART_SHEETS } from '../src/games/happy/city-art.js';
 import { CRASH_ART } from '../src/games/happy/crash-characters.js';
 import { createTranslator } from '../public/game/radio/src/i18n.js';
 
+test('the city stamp plays once and leaves the reduced-motion ticket as its final frame', async () => {
+  const art = new URL('../public/game/art/', import.meta.url);
+  const animated = await readFile(new URL('city-stamp.gif', art));
+  const still = await readFile(new URL('city-stamp.png', art));
+  const { pages, loop, delay } = await sharp(animated, {
+    animated: true,
+  }).metadata();
+  assert.ok(pages > 1);
+  assert.equal(loop, 1);
+  assert.equal(
+    delay.reduce((sum, ms) => sum + ms, 0),
+    2400,
+  );
+  assert.deepEqual(
+    await sharp(animated, { page: pages - 1 })
+      .ensureAlpha()
+      .raw()
+      .toBuffer(),
+    await sharp(still).ensureAlpha().raw().toBuffer(),
+  );
+});
+
 test('every city landmark owns a distinct transparent sprite with no generic fallback', async () => {
   const expected = LANDMARKS.map((site) => `${site.city}/${site.name}`);
   assert.equal(LANDMARK_ART.size, expected.length);
