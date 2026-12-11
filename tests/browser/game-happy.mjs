@@ -67,7 +67,7 @@ export async function checkHappyGame(browser, { root, csp }) {
       });
       const page = await context.newPage();
       page.on('pageerror', (error) => errors.push(error.message));
-      await page.addInitScript(() => {
+      await context.addInitScript(() => {
         window.happyCsp = [];
         document.addEventListener('securitypolicyviolation', (e) =>
           window.happyCsp.push(e.effectiveDirective),
@@ -195,14 +195,16 @@ export async function checkHappyGame(browser, { root, csp }) {
         await checkHappyResults(context, page, { output });
         await checkHappyRoutes(page, { output });
       }
+      assert.deepEqual(await page.evaluate(() => window.happyCsp), []);
       if (width === 390 || width === 1440) {
+        await page.close();
         const rallyPage = await context.newPage();
         rallyPage.on('pageerror', (error) => errors.push(error.message));
         await rallyPage.goto(origin + '/game/');
         await checkHappyRally(rallyPage);
+        assert.deepEqual(await rallyPage.evaluate(() => window.happyCsp), []);
         await rallyPage.close();
       }
-      assert.deepEqual(await page.evaluate(() => window.happyCsp), []);
       assert.deepEqual(errors, []);
     } finally {
       await context.close();
