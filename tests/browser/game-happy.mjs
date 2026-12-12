@@ -5,6 +5,7 @@ import { checkHappyGestures } from './happy-gestures.mjs';
 import { checkHappyCrashes } from './happy-crashes.mjs';
 import { checkHappyResults } from './happy-results.mjs';
 import { checkHappyRoutes } from './happy-routes.mjs';
+import { checkHappyMiki } from './happy-miki.mjs';
 import { checkHappyRally } from './happy-rally.mjs';
 import { checkHappyRadio } from './happy-radio.mjs';
 import { checkHappyScenery } from './happy-scenery.mjs';
@@ -206,6 +207,14 @@ export async function checkHappyGame(browser, { root, csp }) {
         await rallyPage.goto(origin + '/game/');
         await checkHappyRally(rallyPage);
         assert.deepEqual(await rallyPage.evaluate(() => window.happyCsp), []);
+        if (width === 390) {
+          const mikiPage = await context.newPage();
+          mikiPage.on('pageerror', (error) => errors.push(error.message));
+          await mikiPage.goto(origin + '/game/');
+          await checkHappyMiki(mikiPage);
+          assert.deepEqual(await mikiPage.evaluate(() => window.happyCsp), []);
+          await mikiPage.close();
+        }
         await rallyPage.close();
       }
       assert.deepEqual(errors, []);

@@ -124,13 +124,14 @@ test('the artwork loader waits for every city atlas, caches success and retries 
     assert.equal(await assets(), loaded);
     assert.equal(
       requested.length,
-      2 * (3 + LANDMARK_SHEETS.length + CITY_ART_SHEETS.length),
+      2 * (4 + LANDMARK_SHEETS.length + CITY_ART_SHEETS.length),
     );
     assert.deepEqual(
       loaded.citySheets.map((sheet) => sheet.path),
       CITY_ART_SHEETS.map((sheet) => sheet.src),
     );
     assert.equal(loaded.crashSheet.path, CRASH_ART.src);
+    assert.equal(loaded.mikiCoupe.path, '/game/art/miki-coupe.png');
     assert.equal(loaded.vegetationSheet.path, '/game/art/vegetation.png');
   } finally {
     if (previousImage === undefined) delete globalThis.Image;

@@ -16,11 +16,12 @@ export function assets() {
   pending ??= Promise.all([
     load('/game/art/sprites.png'),
     load(CRASH_ART.src),
+    load('/game/art/miki-coupe.png'),
     ...LANDMARK_SHEETS.map((sheet) => load(sheet.src)),
     ...CITY_ART_SHEETS.map((sheet) => load(sheet.src)),
     load('/game/art/vegetation.png'),
   ])
-    .then(([image, crashSheet, ...sheets]) => {
+    .then(([image, crashSheet, mikiCoupe, ...sheets]) => {
       function sprite(entry) {
         const canvas = createCanvas(entry.width, entry.height);
         canvas
@@ -52,6 +53,7 @@ export function assets() {
           ]),
         ),
         crashSheet,
+        mikiCoupe,
         landmarkSheets: sheets.slice(0, LANDMARK_SHEETS.length),
         citySheets: sheets.slice(
           LANDMARK_SHEETS.length,

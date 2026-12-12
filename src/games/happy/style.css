@@ -241,6 +241,27 @@ canvas {
     monospace;
   text-align: center;
 }
+#miki-portrait {
+  vertical-align: middle;
+  image-rendering: pixelated;
+}
+#rival-draft {
+  display: inline-flex;
+  gap: 2px;
+  margin-inline-start: 4px;
+  vertical-align: middle;
+}
+#rival-draft i {
+  width: 8px;
+  height: 10px;
+  border: 1px solid #bd779a;
+  transform: skewX(-12deg);
+}
+#rival-draft[data-level='1'] i:first-child,
+#rival-draft[data-level='2'] i:nth-child(-n + 2),
+#rival-draft[data-level='3'] i {
+  background: #ff81b6;
+}
 .road-message {
   position: absolute;
   top: 12%;

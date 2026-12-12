@@ -18,6 +18,39 @@ export function createPickupSound({
     }
     voices.clear();
   };
+  function playTone(shape, startHz, endHz) {
+    const volume = Math.max(0, Math.min(1, Number(getVolume()) || 0));
+    if (
+      !context ||
+      context.state !== 'running' ||
+      destroyed ||
+      isMuted() ||
+      !volume ||
+      !canPlay() ||
+      voices.size >= 4
+    )
+      return false;
+    const now = context.currentTime;
+    const tone = context.createOscillator(),
+      gain = context.createGain();
+    tone.type = shape;
+    tone.frequency.setValueAtTime(startHz, now);
+    tone.frequency.setValueAtTime(endHz, now + 0.045);
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(0.11 * volume, now + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    tone.connect(gain);
+    gain.connect(context.destination);
+    voices.add(tone);
+    tone.onended = () => {
+      voices.delete(tone);
+      tone.disconnect();
+      gain.disconnect();
+    };
+    tone.start(now);
+    tone.stop(now + 0.125);
+    return true;
+  }
   return {
     unlock() {
       if (destroyed || isMuted() || !AudioContextClass) return;
@@ -30,37 +63,12 @@ export function createPickupSound({
       }
     },
     pickup() {
-      const volume = Math.max(0, Math.min(1, Number(getVolume()) || 0));
-      if (
-        !context ||
-        context.state !== 'running' ||
-        destroyed ||
-        isMuted() ||
-        !volume ||
-        !canPlay() ||
-        voices.size >= 4
-      )
-        return false;
-      const now = context.currentTime;
-      const tone = context.createOscillator(),
-        gain = context.createGain();
-      tone.type = 'triangle';
-      tone.frequency.setValueAtTime(880, now);
-      tone.frequency.setValueAtTime(1320, now + 0.045);
-      gain.gain.setValueAtTime(0, now);
-      gain.gain.linearRampToValueAtTime(0.11 * volume, now + 0.006);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
-      tone.connect(gain);
-      gain.connect(context.destination);
-      voices.add(tone);
-      tone.onended = () => {
-        voices.delete(tone);
-        tone.disconnect();
-        gain.disconnect();
-      };
-      tone.start(now);
-      tone.stop(now + 0.125);
-      return true;
+      return playTone('triangle', 880, 1320);
+    },
+    impact(scrape) {
+      return scrape
+        ? playTone('sawtooth', 140, 75)
+        : playTone('triangle', 105, 42);
     },
     pause() {
       silence();

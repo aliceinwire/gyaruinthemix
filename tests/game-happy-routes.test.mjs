@@ -453,6 +453,23 @@ test('heart sound unlocks on interaction and plays a brief quiet rising chime', 
   sound.destroy();
   assert.equal(context.state, 'closed');
 });
+test('bumper and scrape use distinct falling tones and follow the game mute', () => {
+  let muted = false;
+  const sound = createPickupSound({
+    AudioContextClass: AudioProbe,
+    isMuted: () => muted,
+  });
+  sound.unlock();
+  assert.equal(sound.impact(false), true);
+  assert.equal(sound.impact(true), true);
+  const [bumper, scrape] = AudioProbe.instances.at(-1).tones;
+  assert.notEqual(bumper.type, scrape.type);
+  for (const tone of [bumper, scrape])
+    assert.ok(tone.frequency.values[0][0] > tone.frequency.values[1][0]);
+  muted = true;
+  assert.equal(sound.impact(false), false);
+  sound.destroy();
+});
 test('radio volume scales heart chimes and zero volume stays silent', () => {
   let volume = 0.5;
   const sound = createPickupSound({
