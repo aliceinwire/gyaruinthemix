@@ -4,12 +4,20 @@ import {
   CONTACT_DEPTH,
   IMPACT_GRACE,
   passingLaneClear,
+  resolveRivalTraffic,
 } from './traffic.js';
 
 export const RIVALS = [
-  { id: 'miki', name: 'Miki', kind: 0, color: '#ff81b6', lane: 1, pace: 1.005 },
-  { id: 'aya', name: 'Aya', kind: 2, color: '#65f6df', lane: -1, pace: 1.02 },
-  { id: 'rin', name: 'Rin', kind: 3, color: '#ffdb69', lane: 0, pace: 1.035 },
+  {
+    id: 'miki',
+    name: 'Miki',
+    width: 60,
+    color: '#ff81b6',
+    lane: 1,
+    pace: 1.005,
+  },
+  { id: 'aya', name: 'Aya', width: 54, color: '#65f6df', lane: -1, pace: 1.02 },
+  { id: 'rin', name: 'Rin', width: 62, color: '#ffdb69', lane: 0, pace: 1.035 },
 ];
 export const TITLE_WINS = 3;
 
@@ -21,7 +29,17 @@ export function tourRivals(cityCount, preferred) {
 // Rival positions use the stage clock; projection and bumper contact share this scale.
 const DEPTH_PER_SECOND = 64;
 const BUMPER = CONTACT_DEPTH / DEPTH_PER_SECOND;
-export const MIKI_WIDTH = 60;
+const APPROACH = 1.55;
+const APPROACH_DEPTH = 2.65;
+
+function approachOffset(age) {
+  const u = clamp(age / APPROACH);
+  return APPROACH_DEPTH * (1 - u) ** 2;
+}
+
+function rivalDepth(run, duel) {
+  return PLAYER_Z + (duel.position - run.progress) * DEPTH_PER_SECOND;
+}
 
 function winPass(run, duel) {
   duel.phase = 'won';
@@ -29,7 +47,7 @@ function winPass(run, duel) {
   run.rivalVictory = { car: run.build.id, city: duel.city, id: duel.rival.id };
 }
 
-function mikiContact(run, duel, gap, width) {
+function rivalContact(run, duel, gap, width) {
   const dx = run.lane - duel.lane;
   if (Math.abs(gap) > BUMPER + 0.065 || Math.abs(dx) > width + 0.12)
     duel.touching = false;
@@ -58,14 +76,12 @@ function mikiContact(run, duel, gap, width) {
   return true;
 }
 
-function raceMiki(run, duel, gap, pace, dt) {
-  const width = contactWidth(
-    MIKI_WIDTH,
-    profileAtTime(run.progress, run.routeChoices).width,
-  );
-  if (mikiContact(run, duel, gap, width)) return;
+function race(run, duel, gap, pace, dt, roadWidth) {
+  const width = contactWidth(duel.rival.width, roadWidth);
+  if (rivalContact(run, duel, gap, width)) return;
   if (duel.impactAt != null && run.elapsed - duel.impactAt < 0.7) return;
   const offset = duel.lane - run.lane;
+  const miki = duel.rival.id === 'miki';
   if (
     gap <= -BUMPER &&
     Math.abs(offset) >= width &&
@@ -80,7 +96,12 @@ function raceMiki(run, duel, gap, pace, dt) {
     duel.phase = 'alongside';
     return;
   }
-  if (gap < BUMPER || gap > 1.65 || run.speed < 230 || offset < -0.53) {
+  if (
+    gap < BUMPER ||
+    gap > (miki ? 1.65 : 2.2) ||
+    run.speed < 230 ||
+    (miki && offset < -0.53)
+  ) {
     duel.charge = 0;
     duel.phase = 'chase';
     return;
@@ -93,12 +114,21 @@ function raceMiki(run, duel, gap, pace, dt) {
     duel.phase = 'drafting';
   }
   if (duel.charge === 1) {
-    // Allow time for one lane change and the player's rear bumper to clear Miki.
+    // Allow time for one lane change and the player's rear bumper to clear the rival.
     const passTime = 0.55 + (gap + BUMPER) / (0.55 * pace);
     const lookahead = 1.58 * pace * passTime;
-    if (passingLaneClear(run, 0, lookahead)) {
+    const shifted = Math.abs(offset) >= Math.max(0.53, width);
+    const clear = (lane) => passingLaneClear(run, lane, lookahead);
+    const open = miki
+      ? clear(0)
+      : shifted
+        ? clear(Math.round(run.lane))
+        : [-1, 0, 1].some(
+            (lane) => Math.abs(lane - duel.lane) >= width && clear(lane),
+          );
+    if (open) {
       duel.phase = 'ready';
-      if (offset >= Math.max(0.53, width)) {
+      if (shifted) {
         duel.burst = Math.max(2.4, passTime);
         duel.charge = 0;
         duel.phase = 'passing';
@@ -130,16 +160,16 @@ export function stepRival(run, road, control, pace, dt) {
     const { preferred, invited } = run.rivals;
     const rival =
       preferred || invited[Math.floor((road.index - 1) / 2) % invited.length];
-    if (rival.id === 'miki') {
-      const fork = NAV.upcoming(run.progress, run.routeChoices);
-      if (fork?.alternate && !run.routeChoices[fork.id]) return;
-    }
+    const fork = NAV.upcoming(run.progress, run.routeChoices);
+    if (fork?.alternate && !run.routeChoices[fork.id]) return;
     duel = run.duel = {
       rival,
       city: road.name,
-      position: run.progress + (rival.id === 'miki' ? 0.45 : 0.62),
+      position:
+        run.progress + APPROACH_DEPTH + (rival.id === 'miki' ? 0.45 : 0.62),
       lane: rival.lane,
       start: run.progress,
+      age: 0,
       charge: 0,
       burst: 0,
       phase: 'chase',
@@ -152,37 +182,35 @@ export function stepRival(run, road, control, pace, dt) {
     duel.closed = true;
     return;
   }
-  const changesLane = duel.rival.id === 'aya' && run.progress - duel.start > 5;
-  const targetLane = changesLane ? 0 : duel.rival.lane;
-  duel.lane += clamp(targetLane - duel.lane, -dt, dt);
-  duel.position += dt * pace * duel.rival.pace;
-  const offset = Math.abs(run.lane - duel.lane);
-  if (duel.rival.id !== 'miki' && duel.ended === null && offset < 0.53)
-    duel.position = Math.max(duel.position, run.progress + 0.18);
-  const gap = duel.position - run.progress;
   duel.burst = Math.max(0, duel.burst - dt);
-  if (duel.ended !== null) return;
-  if (duel.rival.id === 'miki') {
-    raceMiki(run, duel, gap, pace, dt);
-  } else if (gap <= 0 && offset >= 0.53) {
-    winPass(run, duel);
-  } else if (gap < 2.2 && offset < 0.4 && run.speed >= 230) {
-    duel.charge = Math.min(
-      1,
-      duel.charge + dt / (run.build.draftKit ? 0.45 : 1.1),
+  const changesLane = duel.rival.id === 'aya' && run.progress - duel.start > 5;
+  const recovering = duel.trafficHit && run.elapsed - duel.trafficHit.at < 0.5;
+  const targetLane = recovering
+    ? duel.trafficHit.lane
+    : changesLane
+      ? 0
+      : duel.rival.lane;
+  const laneStep = recovering ? 2.5 * dt : dt;
+  duel.lane += clamp(targetLane - duel.lane, -laneStep, laneStep);
+  if (duel.phase === 'won') {
+    duel.position = Math.min(
+      run.progress - BUMPER,
+      duel.position + dt * pace * 0.6,
     );
-    duel.phase = duel.charge === 1 ? 'ready' : 'drafting';
-  } else if (duel.phase === 'ready' && gap < 2.2 && offset >= 0.53) {
-    duel.burst = 2.4;
-    duel.charge = 0;
-    duel.phase = 'passing';
-  } else if (
-    duel.burst === 0 &&
-    (offset >= 0.53 || gap >= 2.2 || run.speed < 230)
-  ) {
-    duel.charge = 0;
-    duel.phase = 'chase';
+    return;
   }
+  // Ease into drafting range using the same position as bumper contact.
+  const approach = approachOffset(duel.age);
+  duel.age += dt;
+  const slowdown = recovering ? 0.8 : 1;
+  duel.position +=
+    dt * pace * duel.rival.pace * slowdown +
+    approachOffset(duel.age) -
+    approach;
+  const roadWidth = profileAtTime(run.progress, run.routeChoices).width;
+  if (duel.ended === null)
+    race(run, duel, duel.position - run.progress, pace, dt, roadWidth);
+  resolveRivalTraffic(run, duel, rivalDepth(run, duel), roadWidth);
   if (
     duel.ended === null &&
     (duel.position >= road.end || run.progress >= road.end - 0.05)
@@ -193,22 +221,31 @@ export function stepRival(run, road, control, pace, dt) {
   }
 }
 
+export function rivalPullingAway(run) {
+  return run.duel.age >= APPROACH && run.duel.position - run.progress > 1.65;
+}
+
 export function rivalSprite(run) {
   const duel = run?.duel;
   if (!duel || duel.closed || run.crash) return null;
-  const z = PLAYER_Z + (duel.position - run.progress) * DEPTH_PER_SECOND;
+  const z = rivalDepth(run, duel);
   if (z < 10 || z > 1200) return null;
   return {
     type: 'traffic',
-    kind: duel.rival.kind,
+    opacity:
+      clamp(duel.age / 0.35) *
+      (duel.ended === null ? 1 : clamp((duel.ended + 2.2 - run.elapsed) / 0.5)),
     lane: duel.lane,
     z,
     rival: duel.rival,
     contactSide:
       duel.impactAt != null && run.elapsed - duel.impactAt < 0.25
         ? duel.impactSide
-        : null,
+        : duel.trafficHit && run.elapsed - duel.trafficHit.at < 0.25
+          ? duel.trafficHit.side
+          : null,
     wake:
+      duel.age > 0.65 &&
       duel.ended === null &&
       ['chase', 'drafting', 'ready', 'wait'].includes(duel.phase),
   };

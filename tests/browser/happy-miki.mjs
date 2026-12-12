@@ -46,7 +46,7 @@ export async function checkHappyMiki(page) {
       await untilCue(/Follow Miki/);
       assert.ok(
         await page
-          .locator('#miki-portrait')
+          .locator('#rival-portrait')
           .evaluate((img) => img.naturalWidth > 0),
       );
       await swipe(1);

@@ -113,6 +113,43 @@ export function advanceTraffic(run, dt) {
   }
 }
 
+// Use the same moving traffic bodies for both the player and the rival.
+// A rear impact pushes the slower car ahead while it slides out of the lane.
+export function resolveRivalTraffic(run, duel, z, roadWidth) {
+  if (run.progress >= 630 || z < 10) return;
+  for (const car of TRAFFIC) {
+    if (car.passTime > run.progress + z / 110 + 1) break;
+    const depth = 22 + car.relative * (car.passTime - run.progress);
+    if (Math.abs(depth - z) >= CONTACT_DEPTH && !run.traffic.has(car.id))
+      continue;
+    const p = trafficPosition(car, run.progress, run.traffic);
+    const dz = p.z - z;
+    if (p.hidden || Math.abs(dz) >= CONTACT_DEPTH) continue;
+    const dx = p.lane - duel.lane;
+    const width = ((duel.rival.width + widths[car.kind]) * 0.75) / roadWidth;
+    if (Math.abs(dx) >= width) continue;
+    const body = bodyFor(run, car.id);
+    const away =
+      Math.sign(dx) || -Math.sign(duel.lane) || (run.lane > 0 ? -1 : 1);
+    const direction = Math.sign(p.lane) || (run.lane > 0 ? -1 : 1);
+    const side =
+      Math.abs(dx) > width * 0.5 && Math.abs(duel.lane + away * width) <= 1.32;
+    const forward = Math.sign(dz) || 1;
+    if (side) body.lateral = duel.lane + away * (width + 0.002) - car.lane;
+    else body.depth += forward * (CONTACT_DEPTH - Math.abs(dz) + 0.02);
+    if (body.cooldown > 0) continue;
+    body.cooldown = IMPACT_GRACE;
+    body.impact = 0.45;
+    body.velocity = (side ? away : direction) * 1.2;
+    body.push = (forward * car.relative * run.speed) / 340;
+    duel.trafficHit = {
+      at: run.elapsed,
+      side: side ? away : 0,
+      lane: side ? duel.lane : clamp(duel.lane - direction * 0.52, -1.32, 1.32),
+    };
+  }
+}
+
 /** Resolve solid footprints at the same depth and lane used by the renderer. */
 export function resolveTraffic(run, previous) {
   let event = '';

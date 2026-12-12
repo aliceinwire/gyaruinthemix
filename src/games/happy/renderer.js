@@ -842,6 +842,9 @@ async function makeRenderer(canvas) {
         ) + (o.side < 0 ? -w : 0);
     return { x, y: Math.round(p.y) - h, w, h };
   }
+  function trafficSprite(o) {
+    return o.rival ? a.rivalCars[o.rival.id] : a.traffic[o.kind];
+  }
   function roadObjectBounds(o, m) {
     if (o.type === 'player') {
       const p = project(o.z, m),
@@ -850,7 +853,7 @@ async function makeRenderer(canvas) {
     }
     if (o.type === 'traffic') {
       const p = project(o.z, m),
-        s = a.traffic[o.kind],
+        s = trafficSprite(o),
         x = p.center + ((p.half * 2) / 3) * o.lane;
       return {
         x: x - s.width * p.scale,
@@ -1022,8 +1025,9 @@ async function makeRenderer(canvas) {
     }
   }
   function traffic(o, m) {
+    ctx.globalAlpha *= o.opacity ?? 1;
     const r = project(o.z, m),
-      sprite = o.rival?.id === 'miki' ? a.mikiCoupe : a.traffic[o.kind],
+      sprite = trafficSprite(o),
       w = Math.max(2, Math.round(sprite.width * r.scale)),
       h = Math.max(2, Math.round(sprite.height * r.scale));
     const x = Math.round(r.center + ((r.half * 2) / 3) * o.lane),
@@ -1071,10 +1075,6 @@ async function makeRenderer(canvas) {
       ctx.fillRect(sx, sy - 3, 1, 6);
       ctx.fillStyle = '#fff1ce';
       ctx.fillRect(sx - 1, sy - 1, 3, 2);
-    }
-    if (o.rival && o.rival.id !== 'miki') {
-      ctx.fillStyle = o.rival.color;
-      ctx.fillRect(-w * 0.29, h * 0.06, w * 0.58, Math.max(1, h * 0.1));
     }
     ctx.restore();
   }
@@ -1705,10 +1705,12 @@ async function makeRenderer(canvas) {
       const tunnelOcclusion = drawTunnels(m);
       const objects = WORLD.objects(m.travel, m.routeChoices);
       objects.push(
-        ...trafficAt(t, activeGame?.traffic).map((o) => ({
-          ...o,
-          type: 'traffic',
-        })),
+        ...trafficAt(activeGame?.progress ?? t, activeGame?.traffic).map(
+          (o) => ({
+            ...o,
+            type: 'traffic',
+          }),
+        ),
         ...NAV.objects(m.travel, m.routeChoices, activeGame?.routePreview),
       );
       const rival = rivalSprite(activeGame);

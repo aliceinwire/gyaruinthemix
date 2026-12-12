@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGestureInput } from '../src/games/happy/gestures.js';
 import {
-  MIKI_WIDTH,
+  RIVALS,
   rivalSprite,
   stepRival,
   tourRivals,
@@ -11,6 +11,7 @@ import {
   CONTACT_DEPTH,
   contactWidth,
   TRAFFIC,
+  trafficPosition,
 } from '../src/games/happy/traffic.js';
 import { PLAYER_Z, profileAtTime } from '../src/games/happy/route.js';
 import {
@@ -170,7 +171,7 @@ test('boosting into Miki costs speed and health and a held contact cannot deal r
 test('a sideswipe separates the bodies and a clean pass only counts after the rear clears', () => {
   const run = mikiAt(19);
   const width = contactWidth(
-    MIKI_WIDTH,
+    run.duel.rival.width,
     profileAtTime(run.progress, run.routeChoices).width,
   );
   placeMiki(run, 0, 1 - width * 0.92);
@@ -207,3 +208,78 @@ test('Miki holds a full draft behind centre-lane traffic and withdraws the cue i
   assert.equal(run.duel.burst, 0);
   assert.equal(run.duel.charge, 0);
 });
+
+for (const rival of RIVALS) {
+  function encounter() {
+    const run = enter('SHINJUKU');
+    run.rivals = tourRivals(2, rival.id);
+    run.progress = 18.1;
+    run.routeChoices = { 'shinjuku-cities': 1 };
+    step(run, {}, dt);
+    return run;
+  }
+
+  test(
+    rival.name + ' approaches from down the road before reaching draft range',
+    () => {
+      const run = encounter();
+      let previous = rivalSprite(run);
+      assert.ok(previous.z > 200 && previous.opacity < 0.1);
+      for (let i = 0; i < 90; i++) {
+        step(run, {}, dt);
+        const sprite = rivalSprite(run);
+        assert.ok(Math.abs(previous.z - sprite.z) < 5);
+        assert.ok(sprite.opacity >= previous.opacity);
+        previous = sprite;
+      }
+      assert.equal(previous.opacity, 1);
+      assert.ok(previous.z < 80 && previous.z > PLAYER_Z + CONTACT_DEPTH);
+    },
+  );
+
+  test(
+    rival.name +
+      ' collides with moving traffic and deflects it without charging the player for the impact',
+    () => {
+      const run = encounter();
+      until(run, () => run.duel.trafficHit);
+      const sprite = rivalSprite(run);
+      const car = TRAFFIC.find((o) => run.traffic.get(o.id)?.impact > 0);
+      assert.ok(car);
+      const position = trafficPosition(car, run.progress, run.traffic);
+      assert.ok(
+        Math.abs(position.z - sprite.z) >= CONTACT_DEPTH ||
+          Math.abs(position.lane - sprite.lane) > 0.45,
+      );
+      assert.equal(run.health, 100);
+      assert.notEqual(sprite.contactSide, null);
+      assert.equal(run.rivalVictory, undefined);
+      const first = run.duel.trafficHit.at;
+      step(run, {}, 0.15);
+      assert.equal(run.duel.trafficHit.at, first);
+      assert.ok(
+        Math.abs(
+          trafficPosition(car, run.progress, run.traffic).lane - car.lane,
+        ) > 0.1,
+      );
+    },
+  );
+
+  test(
+    rival.name + ' has solid bumpers and sides in a player encounter',
+    () => {
+      for (const [offset, expected] of [
+        [0, 'bumper'],
+        [0.49, 'scrape'],
+      ]) {
+        const run = encounter();
+        run.lane = rival.lane + (rival.lane === 1 ? -offset : offset);
+        run.duel.position = run.progress + 0.01;
+        stepRival(run, cityNamed('SHINJUKU'), { phase: 'road' }, 1, 0);
+        assert.equal(run.duel.phase, expected);
+        assert.ok(run.health < 100 && run.speed < 340);
+        assert.equal(run.rivalVictory, undefined);
+      }
+    },
+  );
+}

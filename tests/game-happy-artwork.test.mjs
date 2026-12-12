@@ -124,14 +124,21 @@ test('the artwork loader waits for every city atlas, caches success and retries 
     assert.equal(await assets(), loaded);
     assert.equal(
       requested.length,
-      2 * (4 + LANDMARK_SHEETS.length + CITY_ART_SHEETS.length),
+      2 * (6 + LANDMARK_SHEETS.length + CITY_ART_SHEETS.length),
     );
     assert.deepEqual(
       loaded.citySheets.map((sheet) => sheet.path),
       CITY_ART_SHEETS.map((sheet) => sheet.src),
     );
     assert.equal(loaded.crashSheet.path, CRASH_ART.src);
-    assert.equal(loaded.mikiCoupe.path, '/game/art/miki-coupe.png');
+    assert.deepEqual(
+      Object.values(loaded.rivalCars).map((image) => image.path),
+      [
+        '/game/art/miki-roadster.png',
+        '/game/art/aya-roadster.png',
+        '/game/art/rin-roadster.png',
+      ],
+    );
     assert.equal(loaded.vegetationSheet.path, '/game/art/vegetation.png');
   } finally {
     if (previousImage === undefined) delete globalThis.Image;
@@ -169,4 +176,37 @@ test('the independent radio keeps Japanese and Italian controls without retired 
     assert.ok(Object.keys(catalog).length < 50);
     assert.ok(Object.keys(catalog).every((key) => !key.includes('NIGHTFALL')));
   }
+});
+
+test('each rival has distinct driver and rear artwork matching her collision width', async () => {
+  const { RIVALS } = await import('../src/games/happy/rivals.js');
+  const art = new Set();
+  for (const rival of RIVALS) {
+    for (const role of ['portrait', 'roadster']) {
+      const file = new URL(
+        `../public/game/art/${rival.id}-${role}.png`,
+        import.meta.url,
+      );
+      const { data, info } = await sharp(await readFile(file))
+        .ensureAlpha()
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+      assert.equal(info.width, role === 'portrait' ? 80 : rival.width);
+      assert.ok(data.some((v, i) => i % 4 === 3 && v === 0));
+      assert.ok(data.some((v, i) => i % 4 === 3 && v > 245));
+      if (role === 'roadster') {
+        // Above the windscreen the passenger side is open and the driver is visible.
+        const row = Math.floor(info.height * 0.16);
+        const opaque = (x) => data[4 * (row * info.width + x) + 3] > 128;
+        const columns = Array.from({ length: info.width }, (_, x) => x);
+        assert.ok(!columns.slice(0, info.width * 0.4).some(opaque), rival.id);
+        assert.ok(
+          columns.slice(info.width / 2).filter(opaque).length >= 5,
+          rival.id,
+        );
+      }
+      art.add(createHash('sha256').update(data).digest('hex'));
+    }
+  }
+  assert.equal(art.size, 2 * RIVALS.length);
 });
