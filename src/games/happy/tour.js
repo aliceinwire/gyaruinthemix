@@ -65,13 +65,15 @@ export function createTour(storage) {
       credit(previous, city, garage.read(key));
   }
 
+  function regionsWon() {
+    return REGION_NAMES.filter((name) => db.read('region.' + name) === '1');
+  }
+
   function state() {
     const wins = progress();
     const liveries = Object.keys(wins).filter((id) => wins[id] === LIVERY_WINS);
     const selected = db.read('selected') ?? db.read('latest');
-    const titles = REGION_NAMES.filter(
-      (name) => db.read('region.' + name) === '1',
-    );
+    const titles = regionsWon();
     const slingshots = Object.keys(wins).filter(
       (id) => db.read('sling.' + id) === '1',
     );
@@ -102,6 +104,7 @@ export function createTour(storage) {
       return credit(wins, city, id);
     },
     state,
+    champion: () => regionsWon().length >= REGION_GOAL,
     burst(city) {
       const name = regionFor(city);
       if (!name || db.read('region.' + name) === '1') return null;

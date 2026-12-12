@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { cityNamed } from '../../src/games/happy/itinerary.js';
+import { SAVE_KEY } from '../../src/games/happy/simulation.js';
+import { citySave } from './happy-save.mjs';
 import { createTour } from '../../src/games/happy/tour.js';
 import { createRally } from '../../src/games/happy/rally.js';
 
@@ -81,4 +84,55 @@ export async function checkHappyChain(page) {
     await page.locator('[data-target="steering"] .earned').count(),
     1,
   );
+
+  const comet = page.locator('[name="garage-car"][value="comet"]');
+  assert.ok(await comet.isDisabled());
+  assert.match(await page.locator('#comet-goal').innerText(), /1\/4/);
+
+  // Resume a first tour at the fourth region with a burst ready to release.
+  const first = new Map();
+  const profile = createTour({
+    getItem: (key) => first.get(key),
+    setItem: (key, v) => first.set(key, v),
+  });
+  for (const city of ['NAKANO', 'YOKOHAMA', 'NAGOYA']) profile.burst(city);
+  const save = citySave(cityNamed('OTSU').index, {
+    chain: { points: 5, count: 3 },
+  });
+  first.set(SAVE_KEY, JSON.stringify(save));
+  await page.evaluate(
+    (pairs) => {
+      localStorage.clear();
+      for (const [key, v] of pairs) localStorage.setItem(key, v);
+    },
+    [...first],
+  );
+  await page.reload();
+  await page.locator('#resume:enabled').waitFor();
+  await page.locator('#language').selectOption('en');
+  await page.locator('#resume').click();
+  await page.clock.runFor(500);
+  await page.locator('#pause').click();
+  assert.match(await strip.innerText(), /Kansai Comet unlocked/);
+  await page.locator('#open-garage').click();
+  assert.ok(
+    await page.locator('[name="garage-car"][value="sprint"]').isDisabled(),
+  );
+  assert.ok(
+    await page.locator('[name="garage-car"][value="roadster"]').isChecked(),
+  );
+  assert.ok(await comet.isEnabled());
+  const previews = await page
+    .locator('[data-car-art]')
+    .evaluateAll((arts) => arts.map((a) => a.toDataURL()));
+  assert.equal(new Set(previews).size, 3);
+  await comet.check();
+  await page.locator('#garage-drive').click();
+  assert.equal(await page.locator('#car-name').innerText(), 'Kansai Comet');
+  assert.equal(await page.locator('#city').innerText(), 'OTSU');
+  await page.reload();
+  await page.locator('#resume:enabled').waitFor();
+  await page.locator('#open-garage').click();
+  assert.ok(await comet.isChecked());
+  assert.ok(await page.locator('#comet-goal').isHidden());
 }

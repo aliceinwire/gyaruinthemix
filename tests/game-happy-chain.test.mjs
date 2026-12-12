@@ -242,3 +242,38 @@ test('only banked points, links and burst counts survive checkpoint retries', ()
     assert.deepEqual(createRun({ ...saved, chain }).chain, createRun().chain);
   }
 });
+
+test('Overdrive rewards the same clean pass during a free burst after letting go', () => {
+  function driveOpening(hold) {
+    const run = drive({
+      generation: 1,
+      specialty: 'launch',
+      chainPerk: 'overdrive',
+    });
+    run.speed = 0;
+    for (let i = 0; i < 426; i++)
+      step(run, { boost: hold || run.chain.count === 0 }, 1 / 60);
+    return run;
+  }
+  const held = driveOpening(true),
+    released = driveOpening(false);
+  assert.ok(held.chain.burst > 0.5);
+  assert.equal(held.chain.points, 1);
+  near(released.chain.burst, held.chain.burst);
+  assert.equal(released.chain.points, held.chain.points);
+  near(released.speed, held.speed);
+});
+
+test('only a winning slingshot gives the Comet a full chain', () => {
+  for (const id of ['comet', 'roadster', 'sprint']) {
+    for (const slingshot of [true, false]) {
+      const run = drive({ id });
+      run.rivalVictory = { id: 'miki', car: id, city: 'SHINJUKU', slingshot };
+      chargeChain(run, 'rival');
+      assert.equal(
+        run.chain.points,
+        id === 'comet' && slingshot ? CHAIN_GOAL : 3,
+      );
+    }
+  }
+});

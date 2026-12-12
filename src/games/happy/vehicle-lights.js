@@ -70,6 +70,7 @@ export { REAR_LAMPS, signalOn, createVehicleLights };
 const REBUILD_COLORS = {
   roadster: [null, '#ff55aa', '#aa78ff', '#ffcc66'],
   sprint: [null, '#54dfcf', '#779bff', '#ffcc66'],
+  comet: [null, '#d4ff47', '#a889ff', '#ffcc66'],
 };
 
 export function rebuildColor(id, generation) {

@@ -70,8 +70,8 @@ function updateRadioVisibility() {
 }
 let saved = loadSave(storage);
 const rally = createRally(storage);
-const garage = createGarage(storage, rally);
 const tour = createTour(storage);
+const garage = createGarage(storage, rally, tour);
 const updateChain = chainDisplay($('chain-strip'), t);
 function equippedBuild(car) {
   const { build, chainPerk } = garage.state(car);
@@ -846,7 +846,10 @@ $('tank-rebuild').addEventListener('click', () => {
 function launchTrial() {
   if (!trialReturn) trialReturn = { run, overlay };
   if (garageDialog.open) garageDialog.close();
-  run = createForkTrial(rally.equipment(), garage.state().build);
+  run = createForkTrial(rally.equipment(), {
+    ...garage.state().build,
+    livery: tour.state().livery,
+  });
   beginDrive();
 }
 $('launch-trial').addEventListener('click', launchTrial);
@@ -992,8 +995,13 @@ function loop(now) {
     const burst = run.chain.count > previousBursts;
     if (burst) {
       const city = sceneForStage(run.chain.burstStage, run.routeChoices).name;
-      const earnedRegion = tour.burst(city);
       const trained = garage.trainParked(run.build.id, city);
+      const champion = tour.champion();
+      const earnedRegion = tour.burst(city);
+      if (earnedRegion && !champion && tour.champion()) {
+        run.chain.cometAt = run.elapsed;
+        $('live-status').textContent = t('cometUnlocked');
+      }
       if (earnedRegion || trained)
         Object.assign(run.chain, {
           earnedRegion,
