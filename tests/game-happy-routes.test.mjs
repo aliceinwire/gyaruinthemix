@@ -337,11 +337,11 @@ test('tunnel interiors have no trees or buildings planted beside the road', () =
   }
 });
 test('each city has its own named landmarks, with Ayumi reserved for the road', () => {
-  assert.equal(LANDMARKS.length, ALL_CITIES.length * 2 - 1);
+  assert.equal(LANDMARKS.length, ALL_CITIES.length * 2 - 2);
   assert.ok(new Set(LANDMARKS.map((s) => s.kind)).size >= 25);
   for (const s of ALL_CITIES) {
     const sites = landmarksFor(s.name);
-    assert.equal(sites.length, s.name === 'ATSUGI' ? 1 : 2);
+    assert.equal(sites.length, ['ATSUGI', 'UJI'].includes(s.name) ? 1 : 2);
     assert.equal(new Set(sites.map((site) => site.name)).size, sites.length);
     assert.ok(sites.every((s) => s.width > 0 && Number.isInteger(s.index)));
   }

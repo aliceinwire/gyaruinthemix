@@ -605,7 +605,7 @@ async function makeRenderer(canvas) {
       const p = r.scale,
         world = r.world,
         mat = streetMaterial(r.profile),
-        bridge = R.bridgeAt(world),
+        bridge = R.bridgeAt(world, m.routeChoices),
         shore = r.profile.shore,
         fork = NAV.forkAt(world, forks),
         cross = MARK.section(
@@ -928,6 +928,33 @@ async function makeRenderer(canvas) {
         mid = edge((near + far) / 2, side);
       if (!n || !f || !mid || !n.exposed || !f.exposed || !mid.exposed)
         continue;
+      if (o.style === 'uji') {
+        for (const h of [8, 20])
+          polygon(
+            [
+              [f.x, f.y - h * f.scale],
+              [n.x, n.y - h * n.scale],
+              [n.x, n.y - (h - 4) * n.scale],
+              [f.x, f.y - (h - 4) * f.scale],
+            ],
+            59,
+          );
+        ctx.fillStyle = PALETTE[59];
+        ctx.fillRect(
+          n.x - 2 * n.scale,
+          n.y - 27 * n.scale,
+          Math.max(1, 4 * n.scale),
+          27 * n.scale,
+        );
+        ctx.fillStyle = PALETTE[32];
+        ctx.fillRect(
+          n.x - 3 * n.scale,
+          n.y - 29 * n.scale,
+          Math.max(1, 6 * n.scale),
+          Math.max(1, 4 * n.scale),
+        );
+        continue;
+      }
       const nx = n.x,
         fx = f.x,
         nh = 22 * n.scale,
@@ -1495,7 +1522,18 @@ async function makeRenderer(canvas) {
     ctx.fillRect(0, 30, 320, 1);
     ctx.fillRect(0, 282, 320, 2);
     text(ctx, 'GYARUINTHEMIX', 8, 5, 20);
-    text(ctx, 'HAPPY RETRO BOUNCE REACTOR', 8, 17, 9);
+    const driving =
+      activeGame &&
+      ['running', 'paused'].includes(activeGame.status) &&
+      !activeGame.crash &&
+      controlAt(t).kind === 'car';
+    text(
+      ctx,
+      driving ? WORLD.cityPlaceAt(m.scene, t) : 'HAPPY RETRO BOUNCE REACTOR',
+      8,
+      17,
+      9,
+    );
     const name = activeGame?.crash?.fatal
         ? sceneForStage(activeGame.checkpoint, m.routeChoices).name
         : m.scene.name,

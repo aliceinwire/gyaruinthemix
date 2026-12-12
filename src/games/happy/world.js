@@ -3,6 +3,7 @@ import { ALL_CITIES, CITY_JUNCTIONS } from './itinerary.js';
 import { cityProfile } from './city-profiles.js';
 import {
   buildingVariant,
+  districtVariant,
   buildingKind,
   buildingSize,
 } from './building-layout.js';
@@ -44,7 +45,7 @@ function dressProp(o, scene) {
       frontageCount.set(scene.name, frontage + 1);
     if (o.variant === undefined && lastBuilding.get(key) === variant) {
       variant = o.row ? 3 + ((variant - 2) % 6) : (variant + 1) % 9;
-      if (scene.name === 'NAKANO' && variant === 2) variant = 3;
+      if (variant === districtVariant(scene.name)) variant++;
     }
     lastBuilding.set(key, variant);
     o.family = 'cityBuildings';
@@ -63,7 +64,9 @@ function add(o, stage) {
   if (o.type === 'prop') {
     stage = R.profileAt(o.world).scene;
     const fork = branches.get(stage.index);
-    if (fork && !(fork.alternate.shore && o.side < 0)) {
+    const deck = fork && R.NAV.kansaiRoads.get(fork.alternate.name)?.bridge;
+    const overRiver = deck && o.world >= deck.start && o.world <= deck.end;
+    if (fork && !overRiver && !(fork.alternate.shore && o.side < 0)) {
       storeObject(
         dressProp({ ...o, branch: fork.id, alternate: true }, fork.alternate),
       );
@@ -87,6 +90,8 @@ function choice(a) {
   return a[Math.floor(rand() * a.length)];
 }
 export function landmarkTime(scene, site) {
+  const mapped = R.NAV.kansaiRoads.get(scene.name);
+  if (mapped) return mapped.sites.get(site.name).time;
   const end = Math.min(scene.end, scene.start < 630 ? 630 : scene.end),
     desired =
       scene.start +
@@ -107,15 +112,59 @@ export function landmarkTime(scene, site) {
     )[0] ?? desired
   );
 }
-const heritageZones = ALL_CITIES.flatMap((scene) =>
-  landmarksFor(scene.name).map((site) => {
-    return {
-      world: R.distanceAt(landmarkTime(scene, site)) + R.PLAYER_Z,
-      side: scene.shore && site.kind !== 'volcano' ? 1 : site.order ? 1 : -1,
-      radius: Math.max(230, site.width * 0.35 + 100),
-    };
-  }),
+const citySites = new Map(
+  ALL_CITIES.map((scene) => [
+    scene.name,
+    landmarksFor(scene.name).map((site) => {
+      const mapped = R.NAV.kansaiRoads.get(scene.name)?.sites.get(site.name);
+      const time = landmarkTime(scene, site);
+      const side = mapped
+        ? Math.sign(mapped.lateral)
+        : scene.shore && site.kind !== 'volcano'
+          ? 1
+          : site.order
+            ? 1
+            : -1;
+      return {
+        site,
+        time,
+        world: mapped?.world ?? R.distanceAt(time) + R.PLAYER_Z,
+        side,
+        lateral:
+          mapped?.lateral ??
+          side * (scene.width + site.width / 2 + 180 + site.order * 130),
+        radius: Math.max(230, site.width * 0.35 + 100),
+      };
+    }),
+  ]),
 );
+const heritageZones = [...citySites.values()].flat();
+for (const { frontage } of R.NAV.kansaiRoads.values())
+  if (frontage)
+    heritageZones.push({
+      world: frontage.world,
+      side: Math.sign(frontage.lateral),
+      radius: 110,
+    });
+export function cityPlaceAt(scene, time) {
+  const road = R.NAV.kansaiRoads.get(scene.name);
+  if (
+    road?.bridge &&
+    time >= road.bridge.entryTime &&
+    time <= road.bridge.exitTime
+  )
+    return road.bridge.name;
+  if (road?.frontage && Math.abs(time - road.frontage.time) < 1.1)
+    return road.frontage.name;
+  const nearby = citySites
+    .get(scene.name)
+    .find(
+      ({ time: pass }) =>
+        time >= Math.max(scene.start + 0.8, pass - 2.6) && time <= pass + 0.45,
+    );
+  if (nearby) return nearby.site.name;
+  return road?.streetAt(time).district ?? cityProfile(scene.name).district;
+}
 function heritagePlaza(world, side) {
   return heritageZones.some(
     (zone) => zone.side === side && Math.abs(zone.world - world) < zone.radius,
@@ -281,13 +330,66 @@ add({
 });
 for (const scene of ALL_CITIES) {
   const addCityObject = (o) => add(o, scene);
-  for (const site of landmarksFor(scene.name)) {
-    const time = landmarkTime(scene, site);
-    const side =
-      scene.shore && site.kind !== 'volcano' ? 1 : site.order ? 1 : -1;
+  const fork = branches.get(scene.index);
+  const alternate = fork?.alternate === scene;
+  const choices = alternate ? { [fork.id]: 1 } : undefined;
+  // A shorter crossing opens up shop frontage where the main road is elevated.
+  if (alternate && scene.bridge !== R.SCENES[scene.index].bridge) {
+    for (
+      let world = R.distanceAt(scene.start);
+      world < R.distanceAt(scene.end);
+      world += 62
+    ) {
+      for (const side of [-1, 1]) {
+        const pos = world + (side > 0 ? 25 : 0);
+        if (
+          !R.bridgeAt(pos) ||
+          R.bridgeAt(pos, choices) ||
+          heritagePlaza(pos, side)
+        )
+          continue;
+        storeObject(
+          dressProp(
+            {
+              world: pos,
+              side,
+              type: 'prop',
+              category: 'building',
+              branch: fork.id,
+              alternate: true,
+              offset: 48,
+              heightScale: 1,
+            },
+            scene,
+          ),
+        );
+      }
+    }
+  }
+  const market = R.NAV.kansaiRoads.get(scene.name)?.frontage;
+  if (market) {
+    storeObject(
+      dressProp(
+        {
+          world: market.world,
+          side: Math.sign(market.lateral),
+          type: 'prop',
+          category: 'building',
+          variant: market.variant,
+          districtFeature: true,
+          offset: Math.max(4, Math.abs(market.lateral) - scene.width),
+          heightScale: 1,
+          branch: fork.id,
+          alternate: true,
+        },
+        scene,
+      ),
+    );
+  }
+  for (const { site, world, lateral } of citySites.get(scene.name)) {
     addCityObject({
-      world: R.distanceAt(time) + R.PLAYER_Z,
-      lateral: side * (scene.width + site.width / 2 + 180 + site.order * 130),
+      world,
+      lateral,
       family: 'cityLandmarks',
       kind: site.index,
       size: site.width,
@@ -298,7 +400,7 @@ for (const scene of ALL_CITIES) {
   }
   if (scene.bridge) {
     const { start, end: stop } = R.bridgeRange(scene);
-    const style = R.bridgeAt((start + stop) / 2).style;
+    const style = R.bridgeAt((start + stop) / 2, choices).style;
     if (style === 'ayumi') {
       for (let near = start; near < stop; near += 31) {
         const far = Math.min(near + 31, stop);
@@ -355,7 +457,7 @@ for (const scene of ALL_CITIES) {
       world < R.distanceAt(scene.end);
       world += 39
     )
-      if (!R.bridgeAt(world))
+      if (!R.bridgeAt(world, choices))
         addCityObject({
           world,
           kind: 'guard',

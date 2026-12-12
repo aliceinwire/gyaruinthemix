@@ -55,33 +55,36 @@ function profileAtTime(t, choices) {
   };
 }
 const profileAt = (w, choices) => profileAtTime(w / RATE, choices);
+NAV.configure(distanceAt, PLAYER_Z);
 export function bridgeRange(scene) {
+  const crossing = NAV.kansaiRoads.get(scene.name)?.bridge;
+  if (crossing) return crossing;
   const stop = ['river', 'arch'].includes(scene.bridge)
     ? Math.min(scene.end - 3, scene.start + 6.5)
     : scene.end - 3;
   return { start: distanceAt(scene.start + 4), end: distanceAt(stop) };
 }
-function bridgeAt(w) {
-  const s = atTime(w / RATE);
+const bridgeStyles = {
+  UJI: 'uji',
+  ATSUGI: 'ayumi',
+  HAMAMATSU: 'hamanako',
+  SHIMONOSEKI: 'kanmon',
+};
+function bridgeAt(w, choices) {
+  const s = atTime(w / RATE, choices);
   if (!s.bridge) return null;
   const { start, end } = bridgeRange(s);
   if (w < start || w > end) return null;
   return {
     scene: s,
     kind: s.bridge,
-    style:
-      s.name === 'ATSUGI'
-        ? 'ayumi'
-        : s.name === 'HAMAMATSU'
-          ? 'hamanako'
-          : s.name === 'SHIMONOSEKI'
-            ? 'kanmon'
-            : 'river',
+    name: NAV.kansaiRoads.get(s.name)?.bridge?.name,
+    style: bridgeStyles[s.name] ?? 'river',
     start,
     end,
     u: (w - start) / (end - start),
     height:
-      (s.name === 'HAMAMATSU' ? 160 : 480) *
+      (s.name === 'UJI' ? 35 : s.name === 'HAMAMATSU' ? 160 : 480) *
       smooth(start, start + 650, w) *
       (1 - smooth(end - 650, end, w)),
   };
@@ -122,21 +125,26 @@ function sample(array, w) {
     f = clamp(w - i);
   return mix(array[i], array[i + 1], f);
 }
-function roadRelief(w, choices) {
-  if (!choices) return 0;
-  const time = w / RATE,
-    scene = sceneAt(time, choices);
-  if (!scene.rise) return 0;
-  const phase = Math.PI * clamp((time - scene.start) / scene.duration);
+function roadRelief(w, scene) {
+  if (!scene?.rise) return 0;
+  const phase = Math.PI * clamp((w / RATE - scene.start) / scene.duration);
   return scene.rise * Math.sin(phase) ** 2;
 }
-const heightAt = (w, choices) => sample(heights, w) + roadRelief(w, choices),
-  baseHeightAt = (w, choices) =>
-    sample(baseHeights, w) + roadRelief(w, choices);
+const baseHeightAt = (w, choices) =>
+  sample(baseHeights, w) + roadRelief(w, choices && atTime(w / RATE, choices));
+function heightAt(w, choices) {
+  const scene = choices && atTime(w / RATE, choices);
+  if (scene && scene.bridge !== SCENES[scene.index].bridge)
+    return (
+      sample(baseHeights, w) +
+      roadRelief(w, scene) +
+      (bridgeAt(w, choices)?.height ?? 0)
+    );
+  return sample(heights, w) + roadRelief(w, scene);
+}
 function shipAt(t) {
   return BOAT.state(t).weight;
 }
-NAV.configure(distanceAt, PLAYER_Z);
 function lateralAt(travel, z, choices) {
   const { start, end, lateral } = NAV.tokyoRoads;
   const here = travel + PLAYER_Z;
@@ -144,6 +152,16 @@ function lateralAt(travel, z, choices) {
     const weight =
       smooth(start, start + RATE, here) * (1 - smooth(end - RATE, end, here));
     const mapped = lateral(travel, z, choices);
+    return weight === 1
+      ? mapped
+      : mix(arcadeLateral(travel, z, choices), mapped, weight);
+  }
+  const kansai = NAV.kansaiRoads.get(sceneAt(here / RATE, choices).name);
+  if (kansai && here >= kansai.start && here <= kansai.end) {
+    const weight =
+      smooth(kansai.start, kansai.start + RATE, here) *
+      (1 - smooth(kansai.end - RATE, kansai.end, here));
+    const mapped = kansai.lateral(travel, z);
     return weight === 1
       ? mapped
       : mix(arcadeLateral(travel, z, choices), mapped, weight);
@@ -239,7 +257,7 @@ function geometry(m) {
     n.clipRoad = roadClip;
     n.clipLand = landClip;
     roadClip = Math.min(roadClip, n.y);
-    if (!bridgeAt(n.world)) landClip = Math.min(landClip, n.y);
+    if (!bridgeAt(n.world, m.routeChoices)) landClip = Math.min(landClip, n.y);
   }
   const rows = new Array(282);
   for (let i = 0; i < nodes.length - 1; i++) {

@@ -155,6 +155,11 @@ const places = {
     ['KANGIEN SHUFUAN', 'school', 0, 590],
     ['KUSANO RESIDENCE', 'merchant', 0, 650],
   ],
+  UJI: [['BYODOIN PHOENIX HALL', 'palace', 0, 925]],
+  AKASHI: [
+    ['AKASHI PLANETARIUM', 'clocktower', 0, 670],
+    ['AKASHI CASTLE', 'castle', 0, 995],
+  ],
 };
 export const LANDMARKS = Object.entries(places).flatMap(([city, entries]) =>
   entries.map(([name, kind, variant, width], order) => ({
@@ -173,6 +178,7 @@ export const LANDMARKS = Object.entries(places).flatMap(([city, entries]) =>
       'act',
       'lattice',
       'porttower',
+      'clocktower',
       'glob-tower',
       'glass',
       'kannon',
