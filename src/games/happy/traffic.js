@@ -1,3 +1,4 @@
+import { breakChain, chargeChain } from './chain.js';
 import { chargeTank } from './rally.js';
 import { shipAt, NAV, PLAYER_Z, profileAtTime, clamp } from './route.js';
 import { cityNamed } from './itinerary.js';
@@ -42,12 +43,15 @@ const widths = [49, 50, 55, 52, 54, 52],
   byId = new Map(TRAFFIC.map((car) => [car.id, car]));
 export const CONTACT_DEPTH = 4.8;
 export const IMPACT_GRACE = 0.55;
+function trafficDepth(car, t, offset = 0) {
+  return 22 + car.relative * (car.passTime - t) + offset;
+}
 export function trafficPosition(o, t, bodies) {
   const body = bodies?.get(o.id);
   return {
     ...o,
     lane: o.lane + (body?.lateral || 0),
-    z: 22 + o.relative * (o.passTime - t) + (body?.depth || 0),
+    z: trafficDepth(o, t, body?.depth),
     impact: body?.impact || 0,
     yaw: clamp((body?.velocity || 0) * 0.07, -0.18, 0.18),
     hidden: body?.hidden || false,
@@ -97,13 +101,14 @@ export function advanceTraffic(run, dt) {
     const car = byId.get(id);
     if (
       !car ||
-      22 + car.relative * (car.passTime - run.progress) + b.depth < -120 ||
+      trafficDepth(car, run.progress, b.depth) < -120 ||
       run.progress >= 630
     ) {
       run.traffic.delete(id);
       continue;
     }
     b.lateral += (b.velocity * (1 - Math.exp(-1.8 * dt))) / 1.8;
+    b.previousDepth = b.depth;
     b.depth += (b.push * (1 - Math.exp(-1.4 * dt))) / 1.4;
     b.velocity *= Math.exp(-1.8 * dt);
     b.push *= Math.exp(-1.4 * dt);
@@ -121,7 +126,7 @@ export function resolveRivalTraffic(run, duel, z, roadWidth) {
   if (run.progress >= 630 || z < 10) return;
   for (const car of TRAFFIC) {
     if (car.passTime > run.progress + z / 110 + 1) break;
-    const depth = 22 + car.relative * (car.passTime - run.progress);
+    const depth = trafficDepth(car, run.progress);
     if (Math.abs(depth - z) >= CONTACT_DEPTH && !run.traffic.has(car.id))
       continue;
     const p = trafficPosition(car, run.progress, run.traffic);
@@ -175,6 +180,8 @@ export function resolveTraffic(run, previous) {
       } else {
         b.depth += (Math.sign(dz) || 1) * (penetrationZ + 0.02);
       }
+      b.passed = true;
+      breakChain(run);
       if (b.cooldown <= 0) {
         b.cooldown = IMPACT_GRACE;
         b.velocity -= side * 1.7;
@@ -191,6 +198,20 @@ export function resolveTraffic(run, previous) {
           event = 'impact';
         }
       }
+    }
+    // Wait until the rear clears the other car before crediting a clean pass.
+    const body = run.traffic.get(o.id);
+    if (
+      !run.trial &&
+      !body?.passed &&
+      dz <= -CONTACT_DEPTH &&
+      trafficDepth(o, previous, body?.previousDepth ?? body?.depth) >
+        PLAYER_Z - CONTACT_DEPTH &&
+      Math.abs(dx) >= halfWidth &&
+      Math.abs(dx) <= 1.1
+    ) {
+      bodyFor(run, o.id).passed = true;
+      chargeChain(run, 'pass');
     }
     if (
       !run.resolved.has(o.id) &&

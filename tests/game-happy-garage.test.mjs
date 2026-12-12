@@ -283,3 +283,62 @@ test('tuning helps without manual steering and the same perks leave boat control
     assert.ok(Math.abs(boat.boost - 73) < 1e-6);
   }
 });
+
+test('a chain can tune the other car just once per city across swaps and rebuilds', () => {
+  const db = storage();
+  const rally = createRally(db);
+  const g = createGarage(db, rally);
+  assert.equal(g.trainParked('roadster', 'UJI'), null);
+  rally.stamp('SHIBUYA');
+  rally.stamp('CHOFU');
+  g.target('sprint', 'acceleration');
+  assert.equal(g.trainParked('roadster', 'UJI'), 'sprint');
+  assert.equal(g.trainParked('sprint', 'UJI'), null);
+  assert.equal(g.trainParked('roadster', 'unknown'), null);
+  assert.equal(g.trainParked('unknown', 'KYOTO'), null);
+  const other = createGarage(db, rally);
+  assert.equal(other.state('sprint').progress.acceleration, 1);
+  assert.equal(other.trainParked('roadster', 'UJI'), null);
+  assert.equal(other.state('roadster').progress.steering, 0);
+  for (let i = 0; i < 11; i++) finish(g, 'sprint', 'drive' + i);
+  assert.equal(other.trainParked('roadster', 'AKASHI'), null);
+  assert.ok(g.rebuild('sprint', 0, 'launch'));
+  assert.equal(other.trainParked('roadster', 'UJI'), null);
+  assert.equal(other.trainParked('roadster', 'KOBE'), 'sprint');
+  assert.equal(other.state('sprint').progress.acceleration, 1);
+});
+
+test('rebuilds unlock individual burst choices and optional tuning by Chana', () => {
+  const db = storage();
+  const rally = createRally(db);
+  const g = createGarage(db, rally);
+  const id = 'roadster';
+  g.target(id, 'auto');
+  assert.equal(g.state().auto, false);
+  for (let i = 0; i < 6; i++) g.clear(g.state().build, 'first', i, true);
+  assert.ok(g.rebuild(id, 0, 'slalom'));
+  assert.equal(g.state().chainPerk, 'reserve');
+  g.equipChain(id, 'overdrive');
+  assert.equal(g.state().chainPerk, 'reserve');
+  g.target(id, 'auto');
+  g.clear(g.state().build, 'next', 1, true);
+  assert.equal(g.state().target, 'acceleration');
+  g.clear(g.state().build, 'next', 2, true);
+  assert.deepEqual(g.state().progress, { steering: 3, acceleration: 3 });
+  for (let i = 3; i <= 4; i++) g.clear(g.state().build, 'next', i, true);
+  assert.ok(g.rebuild(id, 1, 'launch'));
+  assert.equal(g.state().chainPerk, 'overdrive');
+  assert.equal(g.state().auto, true);
+  g.target(id, 'steering');
+  assert.equal(g.state().auto, false);
+  for (const city of ['SHINJUKU', 'SHIBUYA', 'KAWASAKI'])
+    g.winRival(id, city, 'miki');
+  assert.ok(g.rebuild(id, 2, 'draftKit'));
+  assert.equal(g.state().chainPerk, 'recovery');
+  g.equipChain(id, 'reserve');
+  const other = createGarage(db, rally);
+  assert.deepEqual(other.state().perks, ['reserve', 'overdrive', 'recovery']);
+  assert.equal(other.state().chainPerk, 'reserve');
+  assert.equal(other.state().build.specialty, 'launch');
+  assert.equal(other.state('sprint').chainPerk, undefined);
+});

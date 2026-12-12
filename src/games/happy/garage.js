@@ -5,6 +5,11 @@ import { profileStorage } from './profile-storage.js';
 export const CARS = ['roadster', 'sprint'];
 export const PARTS = ['steering', 'acceleration'];
 export const SPECIALTIES = ['slalom', 'launch'];
+export const CHAIN_PERKS = {
+  slalom: 'reserve',
+  launch: 'overdrive',
+  draftKit: 'recovery',
+};
 export const THRESHOLDS = [0, 1, 3, 6];
 export const finishPoints = (generation, newStamp = false) =>
   1 + generation + Number(newStamp);
@@ -65,12 +70,30 @@ export function createGarage(storage, rally) {
       (part) => build[part] < THRESHOLDS.length - 1,
     );
     const preference = db.read(car + '.target');
-    const target = unfinished.includes(preference) ? preference : unfinished[0];
+    const auto = generation > 0 && preference === 'auto';
+    const target = auto
+      ? unfinished.sort((a, b) => progress[a] - progress[b])[0]
+      : unfinished.includes(preference)
+        ? preference
+        : unfinished[0];
+    const perks = rebuilds.map((perk) => CHAIN_PERKS[perk]);
+    const chosen = db.read(car + '.chain');
+    const chainPerk = perks.includes(chosen) ? chosen : perks.at(-1);
     const choices = target
       ? []
       : SPECIALTIES.filter((perk) => !unlocks.includes(perk));
     if (wins >= TITLE_WINS && !draftKit) choices.push('draftKit');
-    return { build, progress, unlocks, target, wins, choices };
+    return {
+      build,
+      progress,
+      unlocks,
+      target,
+      auto,
+      wins,
+      choices,
+      perks,
+      chainPerk,
+    };
   }
   return {
     owns,
@@ -103,7 +126,27 @@ export function createGarage(storage, rally) {
       if (owns(car)) db.write('selected', car);
     },
     target(car, part) {
-      if (owns(car) && PARTS.includes(part)) db.write(car + '.target', part);
+      if (
+        owns(car) &&
+        (PARTS.includes(part) ||
+          (part === 'auto' && state(car).build.generation))
+      )
+        db.write(car + '.target', part);
+    },
+    equipChain(car, perk) {
+      if (owns(car) && state(car).perks.includes(perk))
+        db.write(car + '.chain', perk);
+    },
+    // A city can train one other car once, even after swapping cars or rebuilding.
+    trainParked(car, city) {
+      if (!owns(car) || !cityNamed(city)) return null;
+      const parked = CARS.find((id) => id !== car && owns(id));
+      const receipt = 'clear.crew.' + city;
+      if (!parked || db.read(receipt)) return null;
+      const { target, build } = state(parked);
+      if (!target) return null;
+      db.write(receipt, [parked, build.generation, target].join('.'));
+      return parked;
     },
     specialize(car, perk) {
       if (owns(car) && state(car).unlocks.includes(perk))
@@ -156,6 +199,7 @@ export function createGarage(storage, rally) {
       )
         return false;
       db.write(car + '.rebuild.' + generation, perk);
+      db.write(car + '.chain', CHAIN_PERKS[perk]);
       if (perk !== 'draftKit') db.write(car + '.specialty', perk);
       return true;
     },

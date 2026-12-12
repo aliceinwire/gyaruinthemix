@@ -95,11 +95,11 @@ export function drawDriveLights(ctx, run, x, y, wet) {
   const { id, generation } = run.build;
   const burst = run.duel?.burst > 0;
   const braking = run.brakingTime > 0;
-  const boost = !braking && (run.boosting || burst);
+  const boost = !braking && (run.boosting || burst || run.chain?.active);
   const glow = rebuildColor(id, generation);
   const color = glow || REBUILD_COLORS[id][1];
   drawUnderglow(ctx, x, y + 1, 62, boost ? color : glow);
-  if (!boost && !braking) return;
+  if (!braking && (!boost || run.chain?.active)) return;
 
   const alpha = ctx.globalAlpha;
   for (const side of [-1, 1]) {
@@ -124,6 +124,55 @@ export function drawDriveLights(ctx, run, x, y, wet) {
     }
   }
   ctx.globalAlpha = alpha;
+}
+
+// Centres of the two exhaust tips in each rear sprite, including turns.
+export const EXHAUSTS = [
+  { left: 15, right: 41, y: 27 },
+  { left: 26, right: 46, y: 23 },
+  { left: 11, right: 31, y: 24 },
+];
+
+// Draw after the body so both flames start at the pipes. All trails end
+// above the radio display, even when the cockpit bounces with the beat.
+export function drawChainBurst(ctx, run, pose, left, top, ground) {
+  if (!run.chain?.active || run.brakingTime > 0) return;
+  const pipes = EXHAUSTS[pose];
+  const y = top + pipes.y;
+  const phase = Math.floor(run.elapsed * 14);
+  const tint = rebuildColor(run.build.id, 1);
+  const alpha = ctx.globalAlpha;
+  for (const side of [-1, 1]) {
+    const x = left + (side < 0 ? pipes.left : pipes.right);
+    const length = run.reducedMotion
+      ? 5
+      : ground - y + 10 + Math.round(2 * Math.sin(phase + side));
+    ctx.fillStyle = tint;
+    ctx.globalAlpha = alpha * 0.62;
+    ctx.fillRect(x - 3, y + 1, 7, Math.ceil(length * 0.5));
+    ctx.globalAlpha = alpha;
+    ctx.fillRect(x - 2, y, 5, Math.ceil(length * 0.7));
+    ctx.fillRect(x - 1, y + 1, 3, Math.ceil(length * 0.8));
+    ctx.fillRect(x, y + 1, 1, length - 1);
+    ctx.fillStyle = '#ffcc66';
+    ctx.fillRect(x - 1, y, 3, Math.ceil(length * 0.55));
+    ctx.fillRect(x, y, 1, Math.ceil(length * 0.85));
+    ctx.fillStyle = '#fff4da';
+    ctx.fillRect(x, y, 1, Math.ceil(length * 0.45));
+    if (run.reducedMotion) continue;
+
+    const track = x + side * 9;
+    ctx.fillStyle = tint;
+    ctx.globalAlpha = alpha * 0.55;
+    for (let i = 0; i < 7; i++)
+      ctx.fillRect(track + side * i - 2, ground + i * 2, 5, 2);
+    ctx.globalAlpha = alpha;
+    const step = (phase + (side < 0 ? 4 : 0)) % 8;
+    const sx = track + side * (4 + Math.floor(step / 2));
+    ctx.fillStyle = '#ffeeaa';
+    ctx.fillRect(sx, ground + step, 1, 5);
+    ctx.fillRect(sx - 2, ground + step + 2, 5, 1);
+  }
 }
 
 export function drawBrakeLights(ctx, pose, left, top) {

@@ -1,5 +1,12 @@
-import { TITLE_WINS } from './rivals.js';
-import { CARS, PARTS, THRESHOLDS, finishPoints } from './garage.js';
+import { LIVERY_WINS, REGION_GOAL } from './tour.js';
+import { RIVALS, TITLE_WINS } from './rivals.js';
+import {
+  CARS,
+  CHAIN_PERKS,
+  PARTS,
+  THRESHOLDS,
+  finishPoints,
+} from './garage.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -9,7 +16,7 @@ export function tuningGoal({ target, build, progress }, t) {
   return t('nextPart').replace('{part}', t(target)).replace('{left}', left);
 }
 
-export function garageControls({ garage, rally, t, changed, locks }) {
+export function garageControls({ garage, tour, rally, t, changed, locks }) {
   let shown,
     locked = false;
   function options(select, values, selected) {
@@ -18,7 +25,14 @@ export function garageControls({ garage, rally, t, changed, locks }) {
     );
     if (values.includes(selected)) select.value = selected;
   }
+  function showRebuild() {
+    const perk = $('rebuild-specialty').value;
+    $('rebuild-effect').textContent = perk
+      ? t(perk + 'Effect') + ' ' + t(CHAIN_PERKS[perk] + 'Burst')
+      : '';
+  }
   function refresh(renderer, freeze) {
+    const record = tour.state();
     const car = garage.active();
     const state = garage.state(car);
     shown = state.build;
@@ -35,9 +49,10 @@ export function garageControls({ garage, rally, t, changed, locks }) {
       const badge = document.querySelector('[data-generation="' + id + '"]');
       badge.hidden = !tier;
       badge.textContent = 'GEN ' + tier;
-      if (renderer && art.dataset.painted !== String(tier)) {
-        renderer.drawGarageCar(art, id, tier);
-        art.dataset.painted = String(tier);
+      const paint = tier + '-' + record.livery;
+      if (renderer && art.dataset.painted !== paint) {
+        renderer.drawGarageCar(art, id, tier, record.livery);
+        art.dataset.painted = paint;
       }
     }
     const missing = ['SHIBUYA', 'CHOFU'].filter((exit) => !rally.stamped(exit));
@@ -61,10 +76,38 @@ export function garageControls({ garage, rally, t, changed, locks }) {
       ).textContent = t('partRank').replace('{rank}', shown[part]);
     }
     $('garage-next').textContent = tuningGoal(state, t);
+    $('training-guide').hidden = !garage.owns('sprint');
+    $('auto-label').hidden = !shown.generation;
+    $('garage-auto').checked = state.auto;
+    $('garage-auto').disabled = locked;
     $('garage-rate').hidden = !state.target;
     const lineup = garage.rivals();
     for (const img of document.querySelectorAll('[data-challenger]')) {
-      img.hidden = !lineup.invited.some((r) => r.id === img.dataset.challenger);
+      const id = img.dataset.challenger;
+      img.parentElement.hidden = !lineup.invited.some((r) => r.id === id);
+      img.nextElementSibling.textContent =
+        img.alt + ' ' + record.wins[id] + '/' + LIVERY_WINS;
+    }
+    const paint = $('garage-paint');
+    $('paint-label').hidden = !record.liveries.length;
+    paint.disabled = locked;
+    paint.replaceChildren(
+      new Option(t('factoryPaint'), 'stock'),
+      ...RIVALS.filter(({ id }) => record.liveries.includes(id)).map(
+        ({ id, name }) => new Option(name + ' · ' + t(id + 'Paint'), id),
+      ),
+    );
+    paint.value = record.livery;
+    $('region-goal').textContent = t('regionGoal')
+      .replace('{goal}', REGION_GOAL)
+      .replace('{count}', record.regions.length);
+    $('tour-title').textContent =
+      record.ending === 'sunset' ? '' : t(record.ending);
+    for (const item of document.querySelectorAll('[data-region]')) {
+      const region = item.dataset.region;
+      const earned = record.regions.includes(region);
+      item.classList.toggle('earned', earned);
+      item.textContent = (earned ? '✓ ' : '') + t(region);
     }
     const opponent = $('garage-opponent');
     opponent.replaceChildren(
@@ -97,13 +140,44 @@ export function garageControls({ garage, rally, t, changed, locks }) {
     $('active-effect').textContent = state.unlocks.length
       ? t(shown.specialty + 'Effect')
       : '';
+    $('chain-install').hidden = !state.perks.length;
+    const slot = $('garage-chain');
+    slot.disabled = locked || state.perks.length < 2;
+    slot.replaceChildren(
+      ...state.perks.map((id) => new Option(t(id + 'Perk'), id)),
+    );
+    if (state.chainPerk) slot.value = state.chainPerk;
+    $('chain-effect').textContent = state.chainPerk
+      ? t(state.chainPerk + 'Burst')
+      : '';
     $('rebuild-choices').hidden = locked || !remaining.length;
     const rebuild = $('rebuild-specialty');
     options(rebuild, remaining, rebuild.value);
-    $('rebuild-effect').textContent = rebuild.value
-      ? t(rebuild.value + 'Effect')
-      : '';
+    showRebuild();
   }
+  $('garage-auto').addEventListener('change', () => {
+    if (!locked) {
+      garage.target(
+        shown.id,
+        $('garage-auto').checked
+          ? 'auto'
+          : garage.state(shown.id).target || PARTS[0],
+      );
+      changed();
+    }
+  });
+  $('garage-chain').addEventListener('change', () => {
+    if (!locked) {
+      garage.equipChain(shown.id, $('garage-chain').value);
+      changed();
+    }
+  });
+  $('garage-paint').addEventListener('change', () => {
+    if (!locked) {
+      tour.equip($('garage-paint').value);
+      changed();
+    }
+  });
   $('garage-opponent').addEventListener('change', () => {
     if (!locked) {
       garage.preferRival($('garage-opponent').value);
@@ -132,11 +206,7 @@ export function garageControls({ garage, rally, t, changed, locks }) {
       changed();
     }
   });
-  $('rebuild-specialty').addEventListener('change', () => {
-    $('rebuild-effect').textContent = t(
-      $('rebuild-specialty').value + 'Effect',
-    );
-  });
+  $('rebuild-specialty').addEventListener('change', showRebuild);
   $('garage-rebuild').addEventListener('click', async () => {
     if (locked) return;
     const { id, generation } = shown;
