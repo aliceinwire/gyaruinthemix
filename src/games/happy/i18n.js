@@ -3,6 +3,10 @@ import { eventCopy } from './chain-events.js';
 export const COPY = {
   ja: {
     ...eventCopy.ja,
+    perfectGoal:
+      'エリア優勝、全カラー、3人それぞれの後ろについて追い抜き成功でパーフェクトツアーやで',
+    perfectPasses: 'あと{names}の後ろについて、合図で車線を変えてな',
+    allPasses: '3人とも追い抜き成功！',
     chainHeading: 'バウンスチェインの遊び方',
     chainGuide:
       'ハートと追い抜きで各＋1、ライバルに勝つと＋3。車線を変えて2秒以内か、ブースト中に隣の車を抜いてな。ハートと追い抜きが1秒以内ならさらに＋2。5つで自動加速、ぶつかったり道を外れたりするとリセットやで',
@@ -271,6 +275,10 @@ export const COPY = {
   },
   en: {
     ...eventCopy.en,
+    perfectGoal:
+      'For a Perfect Tour, win the championship, collect all three colors and slingshot past each rival.',
+    perfectPasses: 'Draft and pass on cue against {names}.',
+    allPasses: 'All three slingshots complete!',
     chainHeading: 'How Bounce Chain works',
     chainGuide:
       'Hearts +1. Pass close by while boosting or within 2 seconds of a lane change for +1. Pair a heart and a pass within 1 second for +2 extra. Beat a rival for +3. At 5, get a free burst. Contact or leaving the road breaks the chain.',
@@ -545,6 +553,10 @@ export const COPY = {
   },
   it: {
     ...eventCopy.it,
+    perfectGoal:
+      'Per il Tour perfetto vinci il campionato, sblocca le tre livree e supera ogni rivale sfruttando la scia.',
+    perfectPasses: 'Segui e supera al segnale le rivali rimaste ({names}).',
+    allPasses: 'Tre sorpassi in scia completati!',
     chainHeading: 'Come funziona Bounce Chain',
     chainGuide:
       'Cuore +1. Supera da vicino col boost o entro 2 secondi dal cambio di corsia per +1. Cuore e sorpasso entro 1 secondo danno altri 2 punti. Batti una rivale per +3. A 5 scatta il turbo gratis. Urti e uscite di strada azzerano la catena.',

@@ -103,6 +103,20 @@ export function garageControls({ garage, tour, rally, t, changed, locks }) {
       .replace('{count}', record.regions.length);
     $('tour-title').textContent =
       record.ending === 'sunset' ? '' : t(record.ending);
+    const missingPasses = RIVALS.filter(
+      ({ id }) => !record.slingshots.includes(id),
+    );
+    const goal = $('perfect-goal');
+    goal.hidden = !record.liveries.length || record.ending === 'perfectTour';
+    goal.textContent =
+      t('perfectGoal') +
+      ' ' +
+      (missingPasses.length
+        ? t('perfectPasses').replace(
+            '{names}',
+            missingPasses.map(({ name }) => name).join(' · '),
+          )
+        : t('allPasses'));
     for (const item of document.querySelectorAll('[data-region]')) {
       const region = item.dataset.region;
       const earned = record.regions.includes(region);

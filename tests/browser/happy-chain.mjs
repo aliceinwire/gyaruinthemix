@@ -63,6 +63,10 @@ export async function checkHappyChain(page) {
   await page.locator('#pause').click();
   await page.locator('#open-garage').click();
   assert.ok(await page.locator('[data-region="tokyo"].earned').isVisible());
+  assert.match(
+    await page.locator('#perfect-goal').innerText(),
+    /Miki · Aya · Rin/,
+  );
   const paint = page.locator('#garage-paint');
   assert.equal(await paint.inputValue(), 'miki');
   const image = () =>

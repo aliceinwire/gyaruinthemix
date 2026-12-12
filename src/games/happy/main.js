@@ -1003,9 +1003,9 @@ function loop(now) {
       effects.burst();
     }
     if (run.rivalVictory) {
-      const { car, city, id } = run.rivalVictory;
+      const { car, city, id, slingshot } = run.rivalVictory;
       const previousInvites = run.rivals.invited.length;
-      if (tour.win(city, id)) {
+      if (tour.win(city, id, slingshot)) {
         const record = tour.state();
         // A pass can clear the finish line in the same simulation frame.
         if (run.duel?.phase === 'won') run.duel.paintWins = record.wins[id];

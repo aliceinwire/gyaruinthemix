@@ -72,15 +72,19 @@ export function createTour(storage) {
     const titles = REGION_NAMES.filter(
       (name) => db.read('region.' + name) === '1',
     );
+    const slingshots = Object.keys(wins).filter(
+      (id) => db.read('sling.' + id) === '1',
+    );
     const rivalsWon = liveries.length === RIVALS.length;
     const champion = titles.length >= REGION_GOAL;
     return {
       wins,
       liveries,
+      slingshots,
       livery: liveries.includes(selected) ? selected : 'stock',
       regions: titles,
       ending: champion
-        ? rivalsWon
+        ? rivalsWon && slingshots.length === RIVALS.length
           ? 'perfectTour'
           : 'regionChampions'
         : rivalsWon
@@ -90,7 +94,13 @@ export function createTour(storage) {
   }
 
   return {
-    win: (city, id) => credit(progress(), city, id),
+    win(city, id, slingshot = false) {
+      const wins = progress();
+      // A successful slingshot still counts after the paint has unlocked.
+      if (slingshot && canRace(city) && Object.hasOwn(wins, id))
+        db.write('sling.' + id, '1');
+      return credit(wins, city, id);
+    },
     state,
     burst(city) {
       const name = regionFor(city);
@@ -112,7 +122,20 @@ export function createTour(storage) {
             wins[id] < LIVERY_WINS && db.read('win.' + id + '.' + city) !== '1',
         )
         .sort((a, b) => wins[a.id] - wins[b.id])[0];
-      return preferred ? { ...lineup, preferred } : lineup;
+      if (preferred) return { ...lineup, preferred };
+      const pending = lineup.invited.filter(
+        ({ id }) => db.read('sling.' + id) !== '1',
+      );
+      if (
+        pending.length &&
+        canRace(city) &&
+        Object.values(wins).every((n) => n === LIVERY_WINS)
+      )
+        return {
+          ...lineup,
+          preferred: pending[cityNamed(city).index % pending.length],
+        };
+      return lineup;
     },
   };
 }
