@@ -13,7 +13,7 @@ import {
 } from './simulation.js';
 import { SCENES, NAV } from './route.js';
 import { cityIndexAt, sceneForStage } from './itinerary.js';
-import { TITLE_WINS } from './rivals.js';
+import { TITLE_WINS, rivalPullingAway } from './rivals.js';
 import { shinjuku } from './tokyo-roads.js';
 import { cityPlaceAt } from './world.js';
 import { createGarage } from './garage.js';
@@ -388,16 +388,20 @@ function updateRivalCall(playable, fork) {
       !run.routeChoices[fork.id]);
   if (call.hidden) return;
   const phase = duel.phase;
-  $('miki-portrait').hidden = !miki;
+  const portrait = $('rival-portrait');
+  if (portrait.dataset.driver !== duel.rival.id) {
+    portrait.dataset.driver = duel.rival.id;
+    portrait.src = '/game/art/' + duel.rival.id + '-portrait.png';
+    portrait.alt = duel.rival.name;
+  }
   const meter = $('rival-draft');
-  meter.hidden = !miki || !['drafting', 'ready', 'wait'].includes(phase);
+  meter.hidden = !['drafting', 'ready', 'wait'].includes(phase);
   if (!meter.hidden) meter.dataset.level = Math.floor(duel.charge * 3);
   let cue;
   if (miki) {
     if (phase === 'ready')
       cue = t(controlMode === 'gestures' ? 'miki_swipe' : 'miki_steer');
-    else if (phase === 'chase' && duel.position - run.progress > 1.65)
-      cue = t('miki_catch');
+    else if (phase === 'chase' && rivalPullingAway(run)) cue = t('miki_catch');
     else if (phase === 'passing' || phase === 'missed')
       cue = t('rival_' + phase);
     else cue = t('miki_' + phase);

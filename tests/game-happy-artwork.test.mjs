@@ -124,14 +124,21 @@ test('the artwork loader waits for every city atlas, caches success and retries 
     assert.equal(await assets(), loaded);
     assert.equal(
       requested.length,
-      2 * (4 + LANDMARK_SHEETS.length + CITY_ART_SHEETS.length),
+      2 * (6 + LANDMARK_SHEETS.length + CITY_ART_SHEETS.length),
     );
     assert.deepEqual(
       loaded.citySheets.map((sheet) => sheet.path),
       CITY_ART_SHEETS.map((sheet) => sheet.src),
     );
     assert.equal(loaded.crashSheet.path, CRASH_ART.src);
-    assert.equal(loaded.mikiCoupe.path, '/game/art/miki-coupe.png');
+    assert.deepEqual(
+      Object.values(loaded.rivalCars).map((image) => image.path),
+      [
+        '/game/art/miki-coupe.png',
+        '/game/art/aya-hatch.png',
+        '/game/art/rin-drift.png',
+      ],
+    );
     assert.equal(loaded.vegetationSheet.path, '/game/art/vegetation.png');
   } finally {
     if (previousImage === undefined) delete globalThis.Image;
@@ -169,4 +176,27 @@ test('the independent radio keeps Japanese and Italian controls without retired 
     assert.ok(Object.keys(catalog).length < 50);
     assert.ok(Object.keys(catalog).every((key) => !key.includes('NIGHTFALL')));
   }
+});
+
+test('each rival has distinct driver and rear artwork matching her collision width', async () => {
+  const { RIVALS } = await import('../src/games/happy/rivals.js');
+  const models = { miki: 'coupe', aya: 'hatch', rin: 'drift' };
+  const art = new Set();
+  for (const rival of RIVALS) {
+    for (const role of ['portrait', models[rival.id]]) {
+      const file = new URL(
+        `../public/game/art/${rival.id}-${role}.png`,
+        import.meta.url,
+      );
+      const { data, info } = await sharp(await readFile(file))
+        .ensureAlpha()
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+      assert.equal(info.width, role === 'portrait' ? 80 : rival.width);
+      assert.ok(data.some((v, i) => i % 4 === 3 && v === 0));
+      assert.ok(data.some((v, i) => i % 4 === 3 && v > 245));
+      art.add(createHash('sha256').update(data).digest('hex'));
+    }
+  }
+  assert.equal(art.size, 2 * RIVALS.length);
 });
