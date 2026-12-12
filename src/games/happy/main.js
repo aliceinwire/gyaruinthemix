@@ -368,6 +368,53 @@ function rewardText(result) {
     );
   return result?.part ? t('partMark').replace('{part}', t(result.part)) : '';
 }
+function updateRivalCall(playable, fork) {
+  const duel = run.duel;
+  const call = $('rival-call');
+  const miki = duel?.rival.id === 'miki';
+  call.hidden =
+    !playable ||
+    !duel ||
+    duel.closed ||
+    (miki &&
+      duel.ended === null &&
+      fork?.alternate &&
+      !run.routeChoices[fork.id]);
+  if (call.hidden) return;
+  const phase = duel.phase;
+  $('miki-portrait').hidden = !miki;
+  const meter = $('rival-draft');
+  meter.hidden = !miki || !['drafting', 'ready', 'wait'].includes(phase);
+  if (!meter.hidden) meter.dataset.level = Math.floor(duel.charge * 3);
+  let cue;
+  if (miki) {
+    if (phase === 'ready')
+      cue = t(controlMode === 'gestures' ? 'miki_swipe' : 'miki_steer');
+    else if (phase === 'chase' && duel.position - run.progress > 1.65)
+      cue = t('miki_catch');
+    else if (phase === 'passing' || phase === 'missed')
+      cue = t('rival_' + phase);
+    else cue = t('miki_' + phase);
+    if (phase === 'won') {
+      if (duel.cityWins)
+        cue += ' · ' + t('rivalCityWins').replace('{n}', duel.cityWins);
+      if (duel.invitation)
+        cue += ' · ' + t('rivalNext').replace('{name}', duel.invitation);
+      if (duel.title) cue += ' · ' + t('rivalTitleWon');
+    }
+  } else {
+    const lane =
+      duel.lane < -0.5 ? 'left' : duel.lane > 0.5 ? 'right' : 'middleLane';
+    cue = duel.invitation
+      ? t('rivalInvite').replace('{name}', duel.invitation)
+      : duel.title
+        ? t('rivalTitleWon')
+        : duel.rival.name +
+          ' · ' +
+          t('rival_' + phase).replace('{lane}', t(lane));
+  }
+  if ($('rival-cue').textContent !== cue) $('rival-cue').textContent = cue;
+}
 function updateUI() {
   const city = cityAt(run),
     index = run.crash?.fatal ? run.checkpoint : cityIndexAt(run.progress),
@@ -375,23 +422,8 @@ function updateUI() {
     playable =
       run.status === 'running' && !run.crash && control.kind !== 'automatic';
   document.body.dataset.control = control.kind;
-  const duel = run.duel;
-  const call = $('rival-call');
-  call.hidden = !playable || !duel || duel.closed;
-  if (!call.hidden) {
-    const lane =
-      duel.lane < -0.5 ? 'left' : duel.lane > 0.5 ? 'right' : 'middleLane';
-    const cue =
-      duel.rival.name +
-      ' · ' +
-      t('rival_' + duel.phase).replace('{lane}', t(lane));
-    const label = duel.invitation
-      ? t('rivalInvite').replace('{name}', duel.invitation)
-      : duel.title
-        ? t('rivalTitleWon')
-        : cue;
-    if (call.textContent !== label) call.textContent = label;
-  }
+  const fork = NAV.upcoming(run.progress, NAV.routeChoicesAt(run));
+  updateRivalCall(playable, fork);
   const checkpoint = run.checkpointResult;
   $('checkpoint-result').hidden =
     !checkpoint ||
@@ -474,7 +506,6 @@ function updateUI() {
             : '';
   $('road-message').textContent =
     event && run.status !== 'finished' ? t(event) : '';
-  const fork = NAV.upcoming(run.progress, NAV.routeChoicesAt(run));
   if (fork && !run.routeChoices[fork.id] && playable) {
     const label = (road) => (fork.alternate ? road[1] : road[0]);
     $('road-message').textContent =
@@ -895,6 +926,7 @@ function loop(now) {
   if (run.status === 'running') {
     const wasCrashing = Boolean(run.crash);
     const previousHearts = run.hearts;
+    const previousImpact = run.duel?.impactAt;
     const previousCheckpoint = run.checkpoint;
     const epoch = run.controlEpoch;
     step(run, input(now), dt);
@@ -906,10 +938,14 @@ function loop(now) {
       if (run.duel?.phase === 'won') {
         if (run.rivals.invited.length > previousInvites)
           run.duel.invitation = run.rivals.invited.at(-1).name;
-        run.duel.title = newCity && garage.state(car).wins === TITLE_WINS;
+        const wins = garage.state(car).wins;
+        if (newCity && wins <= TITLE_WINS) run.duel.cityWins = wins;
+        run.duel.title = newCity && wins === TITLE_WINS;
       }
       run.rivalVictory = null;
     }
+    if (run.duel?.impactAt != null && run.duel.impactAt !== previousImpact)
+      effects.impact(run.duel.phase === 'scrape');
     if (run.hearts > previousHearts) effects.pickup();
     if (epoch !== run.controlEpoch) {
       for (const code of physicallyHeld) blockedKeys.add(code);

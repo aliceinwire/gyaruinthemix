@@ -996,7 +996,7 @@ async function makeRenderer(canvas) {
   }
   function traffic(o, m) {
     const r = project(o.z, m),
-      sprite = a.traffic[o.kind],
+      sprite = o.rival?.id === 'miki' ? a.mikiCoupe : a.traffic[o.kind],
       w = Math.max(2, Math.round(sprite.width * r.scale)),
       h = Math.max(2, Math.round(sprite.height * r.scale));
     const x = Math.round(r.center + ((r.half * 2) / 3) * o.lane),
@@ -1009,29 +1009,45 @@ async function makeRenderer(canvas) {
       Math.max(1, Math.round(2 * r.scale)),
     );
     if (o.wake) {
-      ctx.fillStyle = o.rival.color;
-      for (const distance of [8, 17, 27]) {
-        const z = o.z - distance;
-        if (z <= R.PLAYER_Z + 2) break;
-        const trail = project(z, m);
-        const center = trail.center + ((trail.half * 2) / 3) * o.lane;
-        const half = Math.round(18 * trail.scale);
-        ctx.fillRect(Math.round(center - half), Math.round(trail.y), 2, 2);
-        ctx.fillRect(Math.round(center + half), Math.round(trail.y), 2, 2);
+      ctx.strokeStyle = o.rival.color;
+      for (const distance of [6, 16, 26]) {
+        const farZ = o.z - distance;
+        const nearZ = Math.max(R.PLAYER_Z + 2, farZ - 4);
+        if (nearZ >= farZ) break;
+        const far = project(farZ, m);
+        const near = project(nearZ, m);
+        for (const side of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(
+            far.center + ((far.half * 2) / 3) * o.lane + side * 19 * far.scale,
+            far.y,
+          );
+          ctx.lineTo(
+            near.center +
+              ((near.half * 2) / 3) * o.lane +
+              side * 21 * near.scale,
+            near.y,
+          );
+          ctx.stroke();
+        }
       }
     }
     ctx.save();
     ctx.translate(x, y - h / 2);
     ctx.rotate(o.yaw || 0);
     ctx.drawImage(sprite, -Math.floor(w / 2), -h / 2, w, h);
-    if (o.rival) {
+    if (o.contactSide != null) {
+      const sx = Math.round(o.contactSide * (w / 2 - 2));
+      const sy = Math.round(h * (o.contactSide ? 0.2 : 0.38));
+      ctx.fillStyle = '#ffb75a';
+      ctx.fillRect(sx - 3, sy, 7, 1);
+      ctx.fillRect(sx, sy - 3, 1, 6);
+      ctx.fillStyle = '#fff1ce';
+      ctx.fillRect(sx - 1, sy - 1, 3, 2);
+    }
+    if (o.rival && o.rival.id !== 'miki') {
       ctx.fillStyle = o.rival.color;
       ctx.fillRect(-w * 0.29, h * 0.06, w * 0.58, Math.max(1, h * 0.1));
-      const label = o.rival.name.toUpperCase();
-      const half = label.length * 3;
-      ctx.fillStyle = PALETTE[0];
-      ctx.fillRect(-half - 2, -h / 2 - 10, half * 2 + 3, 9);
-      text(ctx, label, -half, -h / 2 - 9, 9);
     }
     ctx.restore();
   }

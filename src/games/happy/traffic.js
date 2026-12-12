@@ -59,6 +59,25 @@ export function trafficAt(t, bodies) {
     (o) => !o.hidden && o.z > 10 && o.z < 1800,
   );
 }
+export function passingLaneClear(run, lane, lookahead) {
+  if (run.progress >= 630) return true;
+  for (const car of TRAFFIC) {
+    if (car.passTime > run.progress + lookahead + 1) break;
+    if (car.passTime < run.progress - 1 && !run.traffic.has(car.id)) continue;
+    const p = trafficPosition(car, run.progress, run.traffic);
+    if (
+      !p.hidden &&
+      Math.abs(p.lane - lane) < 0.8 &&
+      p.z > PLAYER_Z - CONTACT_DEPTH * 2 &&
+      p.z < PLAYER_Z + CONTACT_DEPTH + car.relative * lookahead
+    )
+      return false;
+  }
+  return true;
+}
+export function contactWidth(carWidth, roadWidth) {
+  return ((56 / (22 / PLAYER_Z) + carWidth) * 0.75) / roadWidth;
+}
 function bodyFor(run, id) {
   if (!run.traffic.has(id))
     run.traffic.set(id, {
@@ -105,7 +124,7 @@ export function resolveTraffic(run, previous) {
     if (p.hidden) continue;
     const dx = run.lane - p.lane,
       dz = p.z - PLAYER_Z,
-      halfWidth = ((56 / (22 / PLAYER_Z) + widths[o.kind]) * 0.75) / roadWidth;
+      halfWidth = contactWidth(widths[o.kind], roadWidth);
     if (Math.abs(dx) < halfWidth && Math.abs(dz) < CONTACT_DEPTH) {
       const b = bodyFor(run, o.id),
         side = Math.sign(dx) || Math.sign(o.lane) || (o.id % 2 ? 1 : -1),
