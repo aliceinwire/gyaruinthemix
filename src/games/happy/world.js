@@ -107,15 +107,31 @@ export function landmarkTime(scene, site) {
     )[0] ?? desired
   );
 }
-const heritageZones = ALL_CITIES.flatMap((scene) =>
-  landmarksFor(scene.name).map((site) => {
-    return {
-      world: R.distanceAt(landmarkTime(scene, site)) + R.PLAYER_Z,
-      side: scene.shore && site.kind !== 'volcano' ? 1 : site.order ? 1 : -1,
-      radius: Math.max(230, site.width * 0.35 + 100),
-    };
-  }),
+const citySites = new Map(
+  ALL_CITIES.map((scene) => [
+    scene.name,
+    landmarksFor(scene.name).map((site) => {
+      const time = landmarkTime(scene, site);
+      return {
+        site,
+        time,
+        world: R.distanceAt(time) + R.PLAYER_Z,
+        side: scene.shore && site.kind !== 'volcano' ? 1 : site.order ? 1 : -1,
+        radius: Math.max(230, site.width * 0.35 + 100),
+      };
+    }),
+  ]),
 );
+const heritageZones = [...citySites.values()].flat();
+export function cityPlaceAt(scene, time) {
+  const nearby = citySites
+    .get(scene.name)
+    .find(
+      ({ time: pass }) =>
+        time >= Math.max(scene.start + 0.8, pass - 2.6) && time <= pass + 0.45,
+    );
+  return nearby?.site.name ?? cityProfile(scene.name).district;
+}
 function heritagePlaza(world, side) {
   return heritageZones.some(
     (zone) => zone.side === side && Math.abs(zone.world - world) < zone.radius,
@@ -281,12 +297,45 @@ add({
 });
 for (const scene of ALL_CITIES) {
   const addCityObject = (o) => add(o, scene);
-  for (const site of landmarksFor(scene.name)) {
-    const time = landmarkTime(scene, site);
-    const side =
-      scene.shore && site.kind !== 'volcano' ? 1 : site.order ? 1 : -1;
+  const fork = branches.get(scene.index);
+  const alternate = fork?.alternate === scene;
+  const choices = alternate ? { [fork.id]: 1 } : undefined;
+  // A shorter crossing opens up shop frontage where the main road is elevated.
+  if (alternate && scene.bridge !== R.SCENES[scene.index].bridge) {
+    for (
+      let world = R.distanceAt(scene.start);
+      world < R.distanceAt(scene.end);
+      world += 62
+    ) {
+      for (const side of [-1, 1]) {
+        const pos = world + (side > 0 ? 25 : 0);
+        if (
+          !R.bridgeAt(pos) ||
+          R.bridgeAt(pos, choices) ||
+          heritagePlaza(pos, side)
+        )
+          continue;
+        storeObject(
+          dressProp(
+            {
+              world: pos,
+              side,
+              type: 'prop',
+              category: 'building',
+              branch: fork.id,
+              alternate: true,
+              offset: 48,
+              heightScale: 1,
+            },
+            scene,
+          ),
+        );
+      }
+    }
+  }
+  for (const { site, world, side } of citySites.get(scene.name)) {
     addCityObject({
-      world: R.distanceAt(time) + R.PLAYER_Z,
+      world,
       lateral: side * (scene.width + site.width / 2 + 180 + site.order * 130),
       family: 'cityLandmarks',
       kind: site.index,
@@ -298,7 +347,7 @@ for (const scene of ALL_CITIES) {
   }
   if (scene.bridge) {
     const { start, end: stop } = R.bridgeRange(scene);
-    const style = R.bridgeAt((start + stop) / 2).style;
+    const style = R.bridgeAt((start + stop) / 2, choices).style;
     if (style === 'ayumi') {
       for (let near = start; near < stop; near += 31) {
         const far = Math.min(near + 31, stop);
@@ -355,7 +404,7 @@ for (const scene of ALL_CITIES) {
       world < R.distanceAt(scene.end);
       world += 39
     )
-      if (!R.bridgeAt(world))
+      if (!R.bridgeAt(world, choices))
         addCityObject({
           world,
           kind: 'guard',

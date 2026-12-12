@@ -12,6 +12,8 @@ export const COPY = {
     miki_won: 'ミキを抜いた！',
     rivalCityWins: '都市勝利 {n}/3',
     rivalNext: '次の相手：{name}',
+    chanaKyoto: 'ちゃな「左は大阪、右は宇治の茶どころやで」',
+    chanaKobe: 'ちゃな「左は姫路、右は明石の海沿いやで」',
     chanaShinjuku: 'ちゃな「新宿四丁目や。左折で渋谷、右車線を直進で調布やで」',
     chanaMeiji: 'ちゃな「明治通りを南へ、渋谷やで」',
     chanaKoshu: 'ちゃな「甲州街道を西へ、調布やで」',
@@ -221,6 +223,8 @@ export const COPY = {
     miki_won: 'You passed Miki!',
     rivalCityWins: 'City wins {n}/3',
     rivalNext: 'Next rival: {name}',
+    chanaKyoto: 'Chana: Left for OSAKA, right for the tea shops in UJI.',
+    chanaKobe: 'Chana: Left for HIMEJI, right for the AKASHI waterfront.',
     chanaShinjuku:
       'Chana: Shinjuku 4-chome. Left for SHIBUYA, right lane straight for CHOFU.',
     chanaMeiji: 'Chana: South on Meiji-dori to SHIBUYA',
@@ -434,6 +438,10 @@ export const COPY = {
     miki_won: 'Hai superato Miki!',
     rivalCityWins: 'Vittorie in città {n}/3',
     rivalNext: 'Prossima rivale: {name}',
+    chanaKyoto:
+      'Chana: A sinistra per OSAKA, a destra per le botteghe del tè di UJI.',
+    chanaKobe:
+      'Chana: A sinistra per HIMEJI, a destra per il lungomare di AKASHI.',
     chanaShinjuku:
       'Chana: Shinjuku 4-chome. A sinistra per SHIBUYA, dritto a destra per CHOFU.',
     chanaMeiji: 'Chana: A sud sulla Meiji-dori verso SHIBUYA',

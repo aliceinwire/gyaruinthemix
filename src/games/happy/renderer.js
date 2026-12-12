@@ -605,7 +605,7 @@ async function makeRenderer(canvas) {
       const p = r.scale,
         world = r.world,
         mat = streetMaterial(r.profile),
-        bridge = R.bridgeAt(world),
+        bridge = R.bridgeAt(world, m.routeChoices),
         shore = r.profile.shore,
         fork = NAV.forkAt(world, forks),
         cross = MARK.section(
@@ -1495,7 +1495,18 @@ async function makeRenderer(canvas) {
     ctx.fillRect(0, 30, 320, 1);
     ctx.fillRect(0, 282, 320, 2);
     text(ctx, 'GYARUINTHEMIX', 8, 5, 20);
-    text(ctx, 'HAPPY RETRO BOUNCE REACTOR', 8, 17, 9);
+    const driving =
+      activeGame &&
+      ['running', 'paused'].includes(activeGame.status) &&
+      !activeGame.crash &&
+      controlAt(t).kind === 'car';
+    text(
+      ctx,
+      driving ? WORLD.cityPlaceAt(m.scene, t) : 'HAPPY RETRO BOUNCE REACTOR',
+      8,
+      17,
+      9,
+    );
     const name = activeGame?.crash?.fatal
         ? sceneForStage(activeGame.checkpoint, m.routeChoices).name
         : m.scene.name,

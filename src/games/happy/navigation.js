@@ -13,8 +13,6 @@ const corridors = [
   ['HAKONE', 'HAKONE', ['P732', 'OLD ROAD'], ['R1', 'BYPASS']],
   ['NUMAZU', 'NUMAZU IC', ['R1', 'COAST'], ['E1', 'EXPRESS']],
   ['NAGOYA', 'NAGOYA JCT', ['E1A', 'SHINMEI'], ['E1', 'MEISHIN']],
-  ['KYOTO', 'KYOTO', ['R1', 'RIVERSIDE'], ['E1', 'EXPRESS']],
-  ['KOBE', 'KOBE JCT', ['R2', 'COAST'], ['E2', 'SANYO']],
   ['HIROSHIMA', 'HIROSHIMA', ['R2', 'SEASIDE'], ['E2', 'EXPRESS']],
   ['YAMAGUCHI', 'YAMAGUCHI', ['R2', 'COAST'], ['E2A', 'EXPRESS']],
   ['KUMAMOTO', 'KUMAMOTO', ['R3', 'SCENIC'], ['E3', 'EXPRESS']],

@@ -61,8 +61,8 @@ export function bridgeRange(scene) {
     : scene.end - 3;
   return { start: distanceAt(scene.start + 4), end: distanceAt(stop) };
 }
-function bridgeAt(w) {
-  const s = atTime(w / RATE);
+function bridgeAt(w, choices) {
+  const s = atTime(w / RATE, choices);
   if (!s.bridge) return null;
   const { start, end } = bridgeRange(s);
   if (w < start || w > end) return null;
@@ -122,17 +122,23 @@ function sample(array, w) {
     f = clamp(w - i);
   return mix(array[i], array[i + 1], f);
 }
-function roadRelief(w, choices) {
-  if (!choices) return 0;
-  const time = w / RATE,
-    scene = sceneAt(time, choices);
-  if (!scene.rise) return 0;
-  const phase = Math.PI * clamp((time - scene.start) / scene.duration);
+function roadRelief(w, scene) {
+  if (!scene?.rise) return 0;
+  const phase = Math.PI * clamp((w / RATE - scene.start) / scene.duration);
   return scene.rise * Math.sin(phase) ** 2;
 }
-const heightAt = (w, choices) => sample(heights, w) + roadRelief(w, choices),
-  baseHeightAt = (w, choices) =>
-    sample(baseHeights, w) + roadRelief(w, choices);
+const baseHeightAt = (w, choices) =>
+  sample(baseHeights, w) + roadRelief(w, choices && atTime(w / RATE, choices));
+function heightAt(w, choices) {
+  const scene = choices && atTime(w / RATE, choices);
+  if (scene && scene.bridge !== SCENES[scene.index].bridge)
+    return (
+      sample(baseHeights, w) +
+      roadRelief(w, scene) +
+      (bridgeAt(w, choices)?.height ?? 0)
+    );
+  return sample(heights, w) + roadRelief(w, scene);
+}
 function shipAt(t) {
   return BOAT.state(t).weight;
 }
@@ -239,7 +245,7 @@ function geometry(m) {
     n.clipRoad = roadClip;
     n.clipLand = landClip;
     roadClip = Math.min(roadClip, n.y);
-    if (!bridgeAt(n.world)) landClip = Math.min(landClip, n.y);
+    if (!bridgeAt(n.world, m.routeChoices)) landClip = Math.min(landClip, n.y);
   }
   const rows = new Array(282);
   for (let i = 0; i < nodes.length - 1; i++) {

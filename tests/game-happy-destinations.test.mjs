@@ -22,11 +22,17 @@ import {
   RATE,
   lateralAt,
   heightAt,
+  baseHeightAt,
+  bridgeAt,
   camera,
   point,
   PLAYER_Z,
 } from '../src/games/happy/route.js';
-import { objects } from '../src/games/happy/world.js';
+import {
+  objects,
+  cityPlaceAt,
+  landmarkTime,
+} from '../src/games/happy/world.js';
 import { LANDMARKS } from '../src/games/happy/landmarks.js';
 import { cityProfile } from '../src/games/happy/city-profiles.js';
 import { fixture } from '../src/games/happy/signage.js';
@@ -112,7 +118,9 @@ test('alternate road grades meet the common road smoothly and keep the car groun
       );
     }
     const w = (city.start + city.duration / 2) * RATE;
-    assert.ok(Math.abs(heightAt(w, choices) - heightAt(w) - city.rise) < 0.001);
+    assert.ok(
+      Math.abs(baseHeightAt(w, choices) - baseHeightAt(w) - city.rise) < 0.001,
+    );
     const m = { travel: w, routeChoices: choices, ...camera(w, 0, choices) };
     assert.ok(Math.abs(point(PLAYER_Z, m).y - 268) < 0.01);
   }
@@ -135,8 +143,8 @@ test('all destination combinations visit 34 distinct cities and converge on both
     );
     paths.add(itinerary.join('/'));
   }
-  assert.equal(paths.size, 32);
-  assert.equal(new Set(ALL_CITIES.map((c) => c.name)).size, 39);
+  assert.equal(paths.size, 128);
+  assert.equal(new Set(ALL_CITIES.map((c) => c.name)).size, 41);
 });
 
 test('old local Fukuoka bypass choices keep Kurume in saved city results', () => {
@@ -153,6 +161,56 @@ test('old local Fukuoka bypass choices keep Kurume in saved city results', () =>
   assert.equal(resultsRows(run)[run.checkpoint].name, 'KURUME');
   assert.equal(run.routeChoices.hakone, 1);
   assert.deepEqual([run.score, run.elapsed], [1345, 601.25]);
+});
+
+test('earlier Kyoto and Kobe bypass saves keep Osaka and Himeji in the ledger', () => {
+  for (const name of ['OSAKA', 'HIMEJI']) {
+    const checkpoint = cityNamed(name).index;
+    const run = createRun({
+      version: 2,
+      checkpoint,
+      routeChoices: { kyoto: 1, kobe: 1 },
+      elapsed: cityNamed(name).start,
+      health: 80,
+      score: 200,
+      hearts: 2,
+    });
+    assert.equal(cityAt(run), name);
+    assert.equal(resultsRows(run)[checkpoint].name, name);
+  }
+});
+
+test('Uji leaves the Osaka flyover for shops beside a short river crossing', () => {
+  const scene = cityNamed('UJI'),
+    choices = { 'kyoto-cities': 1 };
+  const river = distanceAt(scene.start + 5),
+    street = distanceAt(scene.start + 11);
+  assert.equal(bridgeAt(river, choices).kind, 'river');
+  assert.equal(bridgeAt(street).kind, 'flyover');
+  assert.equal(bridgeAt(street, choices), null);
+  assert.equal(heightAt(street, choices), baseHeightAt(street, choices));
+  assert.ok(
+    objects(street, choices).some(
+      (o) => o.city === 'UJI' && o.category === 'building' && o.z < 350,
+    ),
+  );
+});
+
+test('the dashboard names the district on entry and the local landmark on approach', () => {
+  for (const city of ALL_CITIES) {
+    assert.equal(
+      cityPlaceAt(city, city.start),
+      cityProfile(city.name).district,
+    );
+  }
+  for (const name of ['KYOTO', 'UJI', 'AKASHI', 'HIMEJI']) {
+    const scene = cityNamed(name);
+    for (const site of LANDMARKS.filter((s) => s.city === name)) {
+      const time = landmarkTime(scene, site);
+      assert.equal(cityPlaceAt(scene, time - 1), site.name);
+      assert.equal(cityPlaceAt(scene, time + 0.7), cityProfile(name).district);
+    }
+  }
 });
 
 test('the Kagoshima checkpoint reaches the ferry on either approach from Fukuoka', () => {

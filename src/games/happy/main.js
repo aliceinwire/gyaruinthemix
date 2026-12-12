@@ -15,6 +15,7 @@ import { SCENES, NAV } from './route.js';
 import { cityIndexAt, sceneForStage } from './itinerary.js';
 import { TITLE_WINS } from './rivals.js';
 import { shinjuku } from './tokyo-roads.js';
+import { cityPlaceAt } from './world.js';
 import { createGarage } from './garage.js';
 import { garageControls } from './garage-ui.js';
 import { createRally, makeTank } from './rally.js';
@@ -36,6 +37,11 @@ import {
   saveControlMode,
 } from './gestures.js';
 
+const cityForkCue = {
+  [shinjuku.id]: 'chanaShinjuku',
+  'kyoto-cities': 'chanaKyoto',
+  'kobe-cities': 'chanaKobe',
+};
 const $ = (id) => document.getElementById(id);
 let storage;
 try {
@@ -421,6 +427,14 @@ function updateUI() {
     control = controlAt(run.progress),
     playable =
       run.status === 'running' && !run.crash && control.kind !== 'automatic';
+  const place =
+    ['running', 'paused'].includes(run.status) &&
+    !run.crash &&
+    control.kind === 'car'
+      ? cityPlaceAt(sceneForStage(index, run.routeChoices), run.progress)
+      : '';
+  if ($('city-place').textContent !== place)
+    $('city-place').textContent = place;
   document.body.dataset.control = control.kind;
   const fork = NAV.upcoming(run.progress, NAV.routeChoicesAt(run));
   updateRivalCall(playable, fork);
@@ -508,10 +522,9 @@ function updateUI() {
     event && run.status !== 'finished' ? t(event) : '';
   if (fork && !run.routeChoices[fork.id] && playable) {
     const label = (road) => (fork.alternate ? road[1] : road[0]);
-    $('road-message').textContent =
-      fork.id === shinjuku.id
-        ? t('chanaShinjuku')
-        : `${t('chooseRoad')}: ${t('left')} ${label(fork.left)} / ${t('right')} ${label(fork.right)}`;
+    $('road-message').textContent = cityForkCue[fork.id]
+      ? t(cityForkCue[fork.id])
+      : `${t('chooseRoad')}: ${t('left')} ${label(fork.left)} / ${t('right')} ${label(fork.right)}`;
   } else if (fork?.alternate && playable)
     $('road-message').textContent =
       fork.id === shinjuku.id

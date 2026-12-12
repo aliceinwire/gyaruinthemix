@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { cityNamed } from '../../src/games/happy/itinerary.js';
+import { ALL_CITIES, cityNamed } from '../../src/games/happy/itinerary.js';
 import { createGarage } from '../../src/games/happy/garage.js';
 import { createRally } from '../../src/games/happy/rally.js';
 import { SAVE_KEY } from '../../src/games/happy/simulation.js';
@@ -36,7 +36,10 @@ export async function checkHappyRally(page) {
   await page.locator('[data-target="acceleration"]').click();
   await page.locator('.garage-album summary').click();
   await page.locator('.garage-accessory summary').click();
-  assert.match(await page.locator('#stamp-count').innerText(), /^3 \/ 39$/);
+  assert.equal(
+    await page.locator('#stamp-count').innerText(),
+    `3 / ${ALL_CITIES.length}`,
+  );
   assert.equal(
     await page.locator('[data-stamp="SHIBUYA"] canvas').evaluate((el) =>
       el

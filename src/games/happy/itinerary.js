@@ -139,6 +139,27 @@ export const CITY_JUNCTIONS = [
     width: 124,
     rise: -190,
   }),
+  cityJunction('KYOTO', 6, 'R1', 'R24', {
+    name: 'UJI',
+    road: 'P7',
+    type: 'traditional',
+    landscape: 'hills',
+    bridge: 'river',
+    shore: 0,
+    urban: 0.52,
+    width: 128,
+    rise: -105,
+  }),
+  cityJunction('KOBE', 6, 'E2', 'R2', {
+    name: 'AKASHI',
+    road: 'R2',
+    type: 'coast',
+    landscape: 'bay',
+    shore: 1,
+    urban: 0.64,
+    width: 148,
+    rise: -55,
+  }),
 ];
 const junctionByStop = new Map(
   CITY_JUNCTIONS.map((j) => [j.alternate.index, j]),

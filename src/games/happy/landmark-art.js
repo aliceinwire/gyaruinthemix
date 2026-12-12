@@ -119,6 +119,17 @@ export const LANDMARK_SHEETS = [
       'HITA/KUSANO RESIDENCE',
     ],
   },
+  {
+    src: '/game/art/landmarks-kansai-detours.png',
+    columns: 2,
+    rows: 2,
+    sites: [
+      'UJI/BYODOIN PHOENIX HALL',
+      'AKASHI/AKASHI PLANETARIUM',
+      'UJI/UJI BRIDGE',
+      'AKASHI/AKASHI CASTLE',
+    ],
+  },
 ];
 export const LANDMARK_ART = new Map(
   LANDMARK_SHEETS.flatMap((sheet, sheetIndex) =>

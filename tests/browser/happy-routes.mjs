@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { cityNamed } from '../../src/games/happy/itinerary.js';
+import { TRAFFIC } from '../../src/games/happy/traffic.js';
 import { FORKS } from '../../src/games/happy/navigation.js';
 import { citySave } from './happy-save.mjs';
 
@@ -108,6 +109,65 @@ export async function checkHappyRoutes(page, { output }) {
     await page.locator('#resume:not([disabled])').click();
     assert.equal(await page.locator('#city').textContent(), destination);
     assert.ok((await number('health')) > 0);
+  }
+
+  for (const [origin, destination, district, landmark, next] of [
+    ['KYOTO', 'UJI', 'Ujibashi Street', 'BYODOIN PHOENIX HALL', 'KOBE'],
+    ['KOBE', 'AKASHI', 'Uonotana', 'AKASHI PLANETARIUM', 'OKAYAMA'],
+  ]) {
+    const fork = FORKS.find((f) => f.city === origin);
+    await loadCity(origin);
+    assert.match(
+      await page.locator('#road-message').innerText(),
+      new RegExp('Chana:.*' + destination),
+    );
+    await page.locator('#control-mode').selectOption('gestures');
+    let lane = 0;
+    async function driveTo(time) {
+      const road = page.locator('#happy-road');
+      await road.scrollIntoViewIfNeeded();
+      const box = await road.boundingBox();
+      const x = box.x + box.width / 2,
+        y = box.y + box.height / 2;
+      const width = Math.max(32, Math.min(64, box.width * 0.12)) + 1;
+      await advanceUntil(async () => {
+        const now = await progress();
+        if (now >= time) return true;
+        const traffic = TRAFFIC.filter(
+          (car) => car.passTime > now - 0.2 && car.passTime < now + 1.5,
+        );
+        const free = [lane, 0, -1, 1].find((l) =>
+          traffic.every((car) => car.lane !== l),
+        );
+        const target =
+          now >= fork.time - 2 && now <= fork.time + 0.2 ? 1 : (free ?? lane);
+        if (target !== lane) {
+          await page.mouse.move(x, y);
+          await page.mouse.down();
+          await page.mouse.move(x + (target - lane) * width, y);
+          await page.mouse.up();
+          lane = target;
+        }
+        return false;
+      }, 40000);
+    }
+    await driveTo(fork.time + 0.25);
+    assert.equal(await page.locator('#next-city').textContent(), destination);
+    const scene = cityNamed(destination);
+    await driveTo(scene.start + 0.05);
+    assert.equal(await page.locator('#city').textContent(), destination);
+    await page.reload();
+    await page.locator('#resume:not([disabled])').click();
+    lane = 0;
+    assert.equal(await page.locator('#city-place').textContent(), district);
+    await driveTo(scene.start + 7);
+    assert.equal(await page.locator('#city-place').textContent(), landmark);
+    await page.screenshot({
+      path: resolve(output, destination.toLowerCase() + '-drive.png'),
+    });
+    await driveTo(scene.end + 0.05);
+    assert.equal(await page.locator('#city').textContent(), next);
+    assert.equal(await page.locator('#stamp-city').textContent(), destination);
   }
 
   await loadCity('NAKANO', { health: 1, score: 4000 });
