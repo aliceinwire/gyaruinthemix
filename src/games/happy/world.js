@@ -3,6 +3,7 @@ import { ALL_CITIES, CITY_JUNCTIONS } from './itinerary.js';
 import { cityProfile } from './city-profiles.js';
 import {
   buildingVariant,
+  districtVariant,
   buildingKind,
   buildingSize,
 } from './building-layout.js';
@@ -44,7 +45,7 @@ function dressProp(o, scene) {
       frontageCount.set(scene.name, frontage + 1);
     if (o.variant === undefined && lastBuilding.get(key) === variant) {
       variant = o.row ? 3 + ((variant - 2) % 6) : (variant + 1) % 9;
-      if (scene.name === 'NAKANO' && variant === 2) variant = 3;
+      if (variant === districtVariant(scene.name)) variant++;
     }
     lastBuilding.set(key, variant);
     o.family = 'cityBuildings';
@@ -63,7 +64,9 @@ function add(o, stage) {
   if (o.type === 'prop') {
     stage = R.profileAt(o.world).scene;
     const fork = branches.get(stage.index);
-    if (fork && !(fork.alternate.shore && o.side < 0)) {
+    const deck = fork && R.NAV.kansaiRoads.get(fork.alternate.name)?.bridge;
+    const overRiver = deck && o.world >= deck.start && o.world <= deck.end;
+    if (fork && !overRiver && !(fork.alternate.shore && o.side < 0)) {
       storeObject(
         dressProp({ ...o, branch: fork.id, alternate: true }, fork.alternate),
       );
@@ -87,6 +90,8 @@ function choice(a) {
   return a[Math.floor(rand() * a.length)];
 }
 export function landmarkTime(scene, site) {
+  const mapped = R.NAV.kansaiRoads.get(scene.name);
+  if (mapped) return mapped.sites.get(site.name).time;
   const end = Math.min(scene.end, scene.start < 630 ? 630 : scene.end),
     desired =
       scene.start +
@@ -111,26 +116,54 @@ const citySites = new Map(
   ALL_CITIES.map((scene) => [
     scene.name,
     landmarksFor(scene.name).map((site) => {
+      const mapped = R.NAV.kansaiRoads.get(scene.name)?.sites.get(site.name);
       const time = landmarkTime(scene, site);
+      const side = mapped
+        ? Math.sign(mapped.lateral)
+        : scene.shore && site.kind !== 'volcano'
+          ? 1
+          : site.order
+            ? 1
+            : -1;
       return {
         site,
         time,
-        world: R.distanceAt(time) + R.PLAYER_Z,
-        side: scene.shore && site.kind !== 'volcano' ? 1 : site.order ? 1 : -1,
+        world: mapped?.world ?? R.distanceAt(time) + R.PLAYER_Z,
+        side,
+        lateral:
+          mapped?.lateral ??
+          side * (scene.width + site.width / 2 + 180 + site.order * 130),
         radius: Math.max(230, site.width * 0.35 + 100),
       };
     }),
   ]),
 );
 const heritageZones = [...citySites.values()].flat();
+for (const { frontage } of R.NAV.kansaiRoads.values())
+  if (frontage)
+    heritageZones.push({
+      world: frontage.world,
+      side: Math.sign(frontage.lateral),
+      radius: 110,
+    });
 export function cityPlaceAt(scene, time) {
+  const road = R.NAV.kansaiRoads.get(scene.name);
+  if (
+    road?.bridge &&
+    time >= road.bridge.entryTime &&
+    time <= road.bridge.exitTime
+  )
+    return road.bridge.name;
+  if (road?.frontage && Math.abs(time - road.frontage.time) < 1.1)
+    return road.frontage.name;
   const nearby = citySites
     .get(scene.name)
     .find(
       ({ time: pass }) =>
         time >= Math.max(scene.start + 0.8, pass - 2.6) && time <= pass + 0.45,
     );
-  return nearby?.site.name ?? cityProfile(scene.name).district;
+  if (nearby) return nearby.site.name;
+  return road?.streetAt(time).district ?? cityProfile(scene.name).district;
 }
 function heritagePlaza(world, side) {
   return heritageZones.some(
@@ -333,10 +366,30 @@ for (const scene of ALL_CITIES) {
       }
     }
   }
-  for (const { site, world, side } of citySites.get(scene.name)) {
+  const market = R.NAV.kansaiRoads.get(scene.name)?.frontage;
+  if (market) {
+    storeObject(
+      dressProp(
+        {
+          world: market.world,
+          side: Math.sign(market.lateral),
+          type: 'prop',
+          category: 'building',
+          variant: market.variant,
+          districtFeature: true,
+          offset: Math.max(4, Math.abs(market.lateral) - scene.width),
+          heightScale: 1,
+          branch: fork.id,
+          alternate: true,
+        },
+        scene,
+      ),
+    );
+  }
+  for (const { site, world, lateral } of citySites.get(scene.name)) {
     addCityObject({
       world,
-      lateral: side * (scene.width + site.width / 2 + 180 + site.order * 130),
+      lateral,
       family: 'cityLandmarks',
       kind: site.index,
       size: site.width,

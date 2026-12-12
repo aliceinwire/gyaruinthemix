@@ -1,5 +1,6 @@
 ---
 import '../games/happy/style.css';
+import kansaiRoadData from '../games/happy/kansai-routes.json?url&no-inline';
 import tokyoRoadData from '../games/happy/tokyo-routes.json?url&no-inline';
 import HappyGarage from '../components/HappyGarage.astro';
 import '../games/happy/radio.css';
@@ -394,6 +395,10 @@ import { releaseVersion } from '../data/release.mjs';
         href={tokyoRoadData}
         download="tokyo-routes.geojson"
         data-copy="tokyoData">東京の道路データ</a
+      > · <a
+        href={kansaiRoadData}
+        download="kansai-routes.geojson"
+        data-copy="kansaiData">関西の道路データ</a
       >
     </footer>
     <HappyGarage />

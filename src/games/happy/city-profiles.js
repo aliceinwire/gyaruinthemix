@@ -664,8 +664,8 @@ const streets = [
   ],
   [
     'UJI',
-    'Ujibashi Street',
-    'canal',
+    'Keihan Uji',
+    'merchant',
     'willow',
     '#66754a',
     '#b39c78',
@@ -681,8 +681,8 @@ const streets = [
   ],
   [
     'AKASHI',
-    'Uonotana',
-    'quayside',
+    'Akashi Route 2',
+    'merchant',
     'pine',
     '#788681',
     '#b2a596',

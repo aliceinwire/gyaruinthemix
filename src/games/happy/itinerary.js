@@ -153,9 +153,9 @@ export const CITY_JUNCTIONS = [
   cityJunction('KOBE', 6, 'E2', 'R2', {
     name: 'AKASHI',
     road: 'R2',
-    type: 'coast',
-    landscape: 'bay',
-    shore: 1,
+    type: 'city',
+    landscape: 'hills',
+    shore: 0,
     urban: 0.64,
     width: 148,
     rise: -55,

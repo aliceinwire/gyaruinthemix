@@ -111,9 +111,9 @@ export async function checkHappyRoutes(page, { output }) {
     assert.ok((await number('health')) > 0);
   }
 
-  for (const [origin, destination, district, landmark, next] of [
-    ['KYOTO', 'UJI', 'Ujibashi Street', 'BYODOIN PHOENIX HALL', 'KOBE'],
-    ['KOBE', 'AKASHI', 'Uonotana', 'AKASHI PLANETARIUM', 'OKAYAMA'],
+  for (const [origin, destination, district, next] of [
+    ['KYOTO', 'UJI', 'Keihan Uji', 'KOBE'],
+    ['KOBE', 'AKASHI', 'Akashi Route 2', 'OKAYAMA'],
   ]) {
     const fork = FORKS.find((f) => f.city === origin);
     await loadCity(origin);
@@ -160,8 +160,21 @@ export async function checkHappyRoutes(page, { output }) {
     await page.locator('#resume:not([disabled])').click();
     lane = 0;
     assert.equal(await page.locator('#city-place').textContent(), district);
-    await driveTo(scene.start + 7);
-    assert.equal(await page.locator('#city-place').textContent(), landmark);
+    const places =
+      destination === 'UJI'
+        ? [
+            [10, 'UJI BRIDGE'],
+            [19, 'BYODOIN PHOENIX HALL'],
+          ]
+        : [
+            [4, 'AKASHI PLANETARIUM'],
+            [12, 'UONOTANA MARKET'],
+            [14, 'AKASHI CASTLE'],
+          ];
+    for (const [seconds, label] of places) {
+      await driveTo(scene.start + seconds);
+      assert.equal(await page.locator('#city-place').textContent(), label);
+    }
     await page.screenshot({
       path: resolve(output, destination.toLowerCase() + '-drive.png'),
     });

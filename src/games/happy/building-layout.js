@@ -9,6 +9,8 @@ export function sceneryNoise(value) {
   return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
 }
 
+const districtVariants = { NAKANO: 2, AKASHI: 0 };
+export const districtVariant = (name) => districtVariants[name];
 const bags = new Map();
 export function buildingVariant(name, ordinal, side = 0, row = 0) {
   const city = cityProfile(name),
@@ -16,7 +18,7 @@ export function buildingVariant(name, ordinal, side = 0, row = 0) {
       { length: CITY_BUILDING_VARIANTS },
       (_, i) => i,
     ).filter((i) =>
-      row > 0 && row < 5 ? i >= 3 : name !== 'NAKANO' || i !== 2,
+      row > 0 && row < 5 ? i >= 3 : i !== districtVariant(name),
     ),
     block = Math.floor(ordinal / choices.length),
     salt = city.index * 10739 + side * 593 + row * 2371,

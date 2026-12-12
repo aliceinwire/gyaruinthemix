@@ -116,7 +116,7 @@ test('each street shuffles its city architecture without adjacent duplicates or 
         );
         assert.equal(
           new Set(variants).size,
-          row ? 6 : name === 'NAKANO' ? 8 : 9,
+          row ? 6 : ['NAKANO', 'AKASHI'].includes(name) ? 8 : 9,
         );
         for (let i = 1; i < variants.length; i++)
           assert.notEqual(variants[i], variants[i - 1]);

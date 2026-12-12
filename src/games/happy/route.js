@@ -55,12 +55,21 @@ function profileAtTime(t, choices) {
   };
 }
 const profileAt = (w, choices) => profileAtTime(w / RATE, choices);
+NAV.configure(distanceAt, PLAYER_Z);
 export function bridgeRange(scene) {
+  const crossing = NAV.kansaiRoads.get(scene.name)?.bridge;
+  if (crossing) return crossing;
   const stop = ['river', 'arch'].includes(scene.bridge)
     ? Math.min(scene.end - 3, scene.start + 6.5)
     : scene.end - 3;
   return { start: distanceAt(scene.start + 4), end: distanceAt(stop) };
 }
+const bridgeStyles = {
+  UJI: 'uji',
+  ATSUGI: 'ayumi',
+  HAMAMATSU: 'hamanako',
+  SHIMONOSEKI: 'kanmon',
+};
 function bridgeAt(w, choices) {
   const s = atTime(w / RATE, choices);
   if (!s.bridge) return null;
@@ -69,19 +78,13 @@ function bridgeAt(w, choices) {
   return {
     scene: s,
     kind: s.bridge,
-    style:
-      s.name === 'ATSUGI'
-        ? 'ayumi'
-        : s.name === 'HAMAMATSU'
-          ? 'hamanako'
-          : s.name === 'SHIMONOSEKI'
-            ? 'kanmon'
-            : 'river',
+    name: NAV.kansaiRoads.get(s.name)?.bridge?.name,
+    style: bridgeStyles[s.name] ?? 'river',
     start,
     end,
     u: (w - start) / (end - start),
     height:
-      (s.name === 'HAMAMATSU' ? 160 : 480) *
+      (s.name === 'UJI' ? 35 : s.name === 'HAMAMATSU' ? 160 : 480) *
       smooth(start, start + 650, w) *
       (1 - smooth(end - 650, end, w)),
   };
@@ -142,7 +145,6 @@ function heightAt(w, choices) {
 function shipAt(t) {
   return BOAT.state(t).weight;
 }
-NAV.configure(distanceAt, PLAYER_Z);
 function lateralAt(travel, z, choices) {
   const { start, end, lateral } = NAV.tokyoRoads;
   const here = travel + PLAYER_Z;
@@ -150,6 +152,16 @@ function lateralAt(travel, z, choices) {
     const weight =
       smooth(start, start + RATE, here) * (1 - smooth(end - RATE, end, here));
     const mapped = lateral(travel, z, choices);
+    return weight === 1
+      ? mapped
+      : mix(arcadeLateral(travel, z, choices), mapped, weight);
+  }
+  const kansai = NAV.kansaiRoads.get(sceneAt(here / RATE, choices).name);
+  if (kansai && here >= kansai.start && here <= kansai.end) {
+    const weight =
+      smooth(kansai.start, kansai.start + RATE, here) *
+      (1 - smooth(kansai.end - RATE, kansai.end, here));
+    const mapped = kansai.lateral(travel, z);
     return weight === 1
       ? mapped
       : mix(arcadeLateral(travel, z, choices), mapped, weight);

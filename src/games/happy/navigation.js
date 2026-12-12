@@ -1,3 +1,4 @@
+import { createKansaiRoads } from './kansai-roads.js';
 import { createTokyoRoads, shinjuku } from './tokyo-roads.js';
 import {
   SCENES,
@@ -44,12 +45,13 @@ const FORKS = [
 const SIGNALS = SCENES.filter(
   (s) => ['local', 'city', 'traditional'].includes(s.type) && s.start < 630,
 ).map((s, id) => ({ time: s.start + 3.5, id, world: 0 }));
-export let tokyoRoads;
+export let tokyoRoads, kansaiRoads;
 let ready = false,
   playerDepth = 23.75;
 function configure(distanceAt, playerZ) {
   if (ready) return;
   playerDepth = playerZ;
+  kansaiRoads = createKansaiRoads(distanceAt, playerZ);
   tokyoRoads = createTokyoRoads(distanceAt, playerZ);
   for (const f of FORKS) {
     f.world = distanceAt(f.time) + playerZ;
@@ -106,7 +108,7 @@ function routeAtTime(t, choices) {
     return choices?.[shinjuku.id] === 1 ? shinjuku.right : shinjuku.left;
   const scene = sceneAt(t, choices);
   return [
-    scene.road,
+    kansaiRoads?.get(scene.name)?.streetAt(t).ref ?? scene.road,
     sceneForStage(scene.index + 1, choices)?.name || 'WEST COAST',
   ];
 }

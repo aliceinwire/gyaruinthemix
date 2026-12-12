@@ -1,3 +1,4 @@
+import { sampleRoad, projectRoad } from './mapped-road.js';
 import data from './tokyo-routes.json' with { type: 'json' };
 import { CITY_JUNCTIONS, cityNamed } from './itinerary.js';
 
@@ -40,38 +41,7 @@ function makeCourse(approach, feature, split, end) {
       route: [feature.properties.ref, name],
     }),
   );
-  // Equal-distance samples keep road projection constant-time per scanline.
-  const spacing = 24;
-  const forkIndex = Math.ceil((split - start) / spacing);
-  const first = split - forkIndex * spacing;
-  const count = Math.ceil((end - first) / spacing);
-  const raw = [];
-  let segment = 0;
-  for (let i = 0; i <= count; i++) {
-    const w = first + i * spacing;
-    while (segment < vertices.length - 2 && vertices[segment + 1].world < w)
-      segment++;
-    const a = vertices[segment],
-      b = vertices[segment + 1];
-    const u = (w - a.world) / (b.world - a.world);
-    raw.push([
-      a.east + (b.east - a.east) * u,
-      a.north + (b.north - a.north) * u,
-    ]);
-  }
-  // Round surveyed corners over a few pixels of travel for the chase camera.
-  const path = raw.map((p, i) => {
-    const radius = Math.min(3, i, count - i, Math.abs(i - forkIndex));
-    return p.map(
-      (v, axis) => (raw[i - radius][axis] + 2 * v + raw[i + radius][axis]) / 4,
-    );
-  });
-  function position(world, axis) {
-    const index = (world - first) / spacing;
-    const i = Math.max(0, Math.min(count - 1, Math.floor(index)));
-    return path[i][axis] + (path[i + 1][axis] - path[i][axis]) * (index - i);
-  }
-  return { position, signs };
+  return { position: sampleRoad(vertices, start, split, end), signs };
 }
 
 export function createTokyoRoads(distanceAt, playerZ) {
@@ -82,19 +52,6 @@ export function createTokyoRoads(distanceAt, playerZ) {
   const left = makeCourse(approach, features.shibuya, split, end);
   const right = makeCourse(approach, features.chofu, split, end);
   const course = (choices) => (choices?.[shinjuku.id] === 1 ? right : left);
-  function project(course, here, ahead, z) {
-    const p = course.position;
-    // Look along the approach at the decision line. Both exits then share
-    // a camera until the driver actually turns onto one of them.
-    const east = p(here, 0) - p(here - 192, 0);
-    const north = p(here, 1) - p(here - 192, 1);
-    const across =
-      (p(ahead, 0) - p(here, 0)) * north - (p(ahead, 1) - p(here, 1)) * east;
-    // Exaggerate the actual bearing changes for the 320px arcade view.
-    return (
-      145 * Math.tanh((110 * across) / (Math.hypot(east, north) * z * 145))
-    );
-  }
   return {
     start,
     split,
@@ -104,12 +61,18 @@ export function createTokyoRoads(distanceAt, playerZ) {
       if (world <= split) return 0;
       const z = world - split + playerZ;
       const gap =
-        project(right, split, world, z) - project(left, split, world, z);
+        projectRoad(right.position, split, world, z) -
+        projectRoad(left.position, split, world, z);
       // The branch renderer expects half the spacing in world units.
       return (Math.max(0, gap) * z) / 44;
     },
     lateral(travel, z, choices) {
-      return project(course(choices), travel + playerZ, travel + z, z);
+      return projectRoad(
+        course(choices).position,
+        travel + playerZ,
+        travel + z,
+        z,
+      );
     },
   };
 }

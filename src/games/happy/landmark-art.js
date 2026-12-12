@@ -121,12 +121,11 @@ export const LANDMARK_SHEETS = [
   },
   {
     src: '/game/art/landmarks-kansai-detours.png',
-    columns: 2,
-    rows: 2,
+    columns: 3,
+    rows: 1,
     sites: [
       'UJI/BYODOIN PHOENIX HALL',
       'AKASHI/AKASHI PLANETARIUM',
-      'UJI/UJI BRIDGE',
       'AKASHI/AKASHI CASTLE',
     ],
   },
