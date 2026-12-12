@@ -57,7 +57,7 @@ function profileAtTime(t, choices) {
 const profileAt = (w, choices) => profileAtTime(w / RATE, choices);
 NAV.configure(distanceAt, PLAYER_Z);
 export function bridgeRange(scene) {
-  const crossing = NAV.kansaiRoads.get(scene.name)?.bridge;
+  const crossing = NAV.cityRoads.get(scene.name)?.bridge;
   if (crossing) return crossing;
   const stop = ['river', 'arch'].includes(scene.bridge)
     ? Math.min(scene.end - 3, scene.start + 6.5)
@@ -78,7 +78,7 @@ function bridgeAt(w, choices) {
   return {
     scene: s,
     kind: s.bridge,
-    name: NAV.kansaiRoads.get(s.name)?.bridge?.name,
+    name: NAV.cityRoads.get(s.name)?.bridge?.name,
     style: bridgeStyles[s.name] ?? 'river',
     start,
     end,
@@ -134,7 +134,8 @@ const baseHeightAt = (w, choices) =>
   sample(baseHeights, w) + roadRelief(w, choices && atTime(w / RATE, choices));
 function heightAt(w, choices) {
   const scene = choices && atTime(w / RATE, choices);
-  if (scene && scene.bridge !== SCENES[scene.index].bridge)
+  // Two branches may both cross rivers, but their decks need not coincide.
+  if (scene && scene !== SCENES[scene.index])
     return (
       sample(baseHeights, w) +
       roadRelief(w, scene) +
@@ -156,12 +157,12 @@ function lateralAt(travel, z, choices) {
       ? mapped
       : mix(arcadeLateral(travel, z, choices), mapped, weight);
   }
-  const kansai = NAV.kansaiRoads.get(sceneAt(here / RATE, choices).name);
-  if (kansai && here >= kansai.start && here <= kansai.end) {
+  const road = NAV.cityRoads.get(sceneAt(here / RATE, choices).name);
+  if (road && here >= road.start && here <= road.end) {
     const weight =
-      smooth(kansai.start, kansai.start + RATE, here) *
-      (1 - smooth(kansai.end - RATE, kansai.end, here));
-    const mapped = kansai.lateral(travel, z);
+      smooth(road.start, road.start + RATE, here) *
+      (1 - smooth(road.end - RATE, road.end, here));
+    const mapped = road.lateral(travel, z);
     return weight === 1
       ? mapped
       : mix(arcadeLateral(travel, z, choices), mapped, weight);

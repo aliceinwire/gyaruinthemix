@@ -1,3 +1,4 @@
+import { controlAt } from './controls.js';
 import { clamp, NAV, PLAYER_Z, profileAtTime } from './route.js';
 import {
   contactWidth,
@@ -76,6 +77,27 @@ function rivalContact(run, duel, gap, width) {
   return true;
 }
 
+function passOpen(run, duel, lane, width, lookahead) {
+  // One swipe moves one lane. A clear far lane behind a blocked one won't do.
+  return (
+    Math.abs(lane) <= 1 &&
+    Math.abs(lane - duel.draftLane) === 1 &&
+    (duel.rival.id !== 'miki' || (duel.draftLane === 1 && lane === 0)) &&
+    Math.abs(lane - duel.lane) >= width &&
+    passingLaneClear(run, lane, lookahead)
+  );
+}
+
+function passingDirection(run, duel, width, lookahead) {
+  // Keep a clear route stable while the player responds to the arrow.
+  const first = duel.passDirection === 'left' ? -1 : 1;
+  for (const side of [first, -first]) {
+    if (passOpen(run, duel, duel.draftLane + side, width, lookahead))
+      return side < 0 ? 'left' : 'right';
+  }
+  return null;
+}
+
 function race(run, duel, gap, pace, dt, roadWidth) {
   const width = contactWidth(duel.rival.width, roadWidth);
   if (rivalContact(run, duel, gap, width)) return;
@@ -106,7 +128,25 @@ function race(run, duel, gap, pace, dt, roadWidth) {
     duel.phase = 'chase';
     return;
   }
-  if (Math.abs(offset) < 0.4) {
+  const aligned = Math.abs(offset) < 0.4;
+  const ready = duel.phase === 'ready';
+  if (aligned) duel.draftLane = Math.round(run.lane);
+  // Allow time to leave the slipstream when first offering the pass.
+  // Once cued, only a car between the two drivers actually breaks the tow.
+  if (
+    (aligned || duel.charge === 1) &&
+    !passingLaneClear(
+      run,
+      duel.draftLane,
+      ready ? 0 : 0.4 * pace,
+      gap * DEPTH_PER_SECOND,
+    )
+  ) {
+    duel.charge = 0;
+    duel.phase = 'wait';
+    return;
+  }
+  if (aligned) {
     duel.charge = Math.min(
       1,
       duel.charge + dt / (run.build.draftKit ? 0.45 : 1.1),
@@ -116,28 +156,26 @@ function race(run, duel, gap, pace, dt, roadWidth) {
   if (duel.charge === 1) {
     // Allow time for one lane change and the player's rear bumper to clear the rival.
     const passTime = 0.55 + (gap + BUMPER) / (0.55 * pace);
-    const lookahead = 1.58 * pace * passTime;
-    const shifted = Math.abs(offset) >= Math.max(0.53, width);
-    const clear = (lane) => passingLaneClear(run, lane, lookahead);
-    const open = miki
-      ? clear(0)
-      : shifted
-        ? clear(Math.round(run.lane))
-        : [-1, 0, 1].some(
-            (lane) => Math.abs(lane - duel.lane) >= width && clear(lane),
-          );
-    if (open) {
-      duel.phase = 'ready';
-      if (shifted) {
-        duel.burst = Math.max(2.4, passTime);
-        duel.charge = 0;
-        duel.phase = 'passing';
-      }
-    } else if (Math.abs(offset) >= 0.53) {
+    // Leave half a second to react before showing the arrow.
+    const lookahead = pace * (1.58 * passTime + (ready ? 0 : 0.5));
+    const target = Math.round(run.lane);
+    if (Math.abs(offset) < Math.max(0.53, width)) {
+      duel.passDirection = passingDirection(run, duel, width, lookahead);
+      duel.phase = duel.passDirection ? 'ready' : 'wait';
+      return;
+    }
+    // Check the actual exit again. Traffic can move after the cue.
+    if (
+      Math.abs(run.lane) <= 1.32 &&
+      passOpen(run, duel, target, width, lookahead)
+    ) {
+      duel.burst = Math.max(2.4, passTime);
       duel.charge = 0;
-      duel.phase = 'chase';
-    } else duel.phase = 'wait';
-  } else if (Math.abs(offset) >= 0.53) {
+      duel.phase = 'passing';
+      return;
+    }
+  }
+  if (Math.abs(offset) >= 0.53) {
     duel.charge = 0;
     duel.phase = 'chase';
   }
@@ -157,6 +195,12 @@ export function stepRival(run, road, control, pace, dt) {
   }
   if (!duel) {
     if (run.progress < road.start + 1 || run.progress > road.end - 5) return;
+    // The next boarding or beach handoff can end driving before the stage ends.
+    if (
+      control.phase === 'coast' &&
+      controlAt(run.progress + 5).phase !== 'coast'
+    )
+      return;
     const { preferred, invited } = run.rivals;
     const rival =
       preferred || invited[Math.floor((road.index - 1) / 2) % invited.length];
@@ -185,11 +229,18 @@ export function stepRival(run, road, control, pace, dt) {
   duel.burst = Math.max(0, duel.burst - dt);
   const changesLane = duel.rival.id === 'aya' && run.progress - duel.start > 5;
   const recovering = duel.trafficHit && run.elapsed - duel.trafficHit.at < 0.5;
-  const targetLane = recovering
+  let targetLane = recovering
     ? duel.trafficHit.lane
     : changesLane
       ? 0
       : duel.rival.lane;
+  // Once the driver takes the cue, keep the rival's recovery or lane change
+  // inside her own lane. Bumper and side contact still use the actual bodies.
+  if (
+    duel.phase === 'passing' ||
+    (duel.phase === 'ready' && Math.abs(run.velocity) > 0.15)
+  )
+    targetLane = clamp(targetLane, duel.draftLane - 0.2, duel.draftLane + 0.2);
   const laneStep = recovering ? 2.5 * dt : dt;
   duel.lane += clamp(targetLane - duel.lane, -laneStep, laneStep);
   if (duel.phase === 'won') {

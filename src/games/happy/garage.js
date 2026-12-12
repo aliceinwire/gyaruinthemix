@@ -6,6 +6,8 @@ export const CARS = ['roadster', 'sprint'];
 export const PARTS = ['steering', 'acceleration'];
 export const SPECIALTIES = ['slalom', 'launch'];
 export const THRESHOLDS = [0, 1, 3, 6];
+export const finishPoints = (generation, newStamp = false) =>
+  1 + generation + Number(newStamp);
 export const starterBuild = Object.freeze({
   id: 'roadster',
   steering: 0,
@@ -42,8 +44,10 @@ export function createGarage(storage, rally) {
     for (const key of db.keys('clear.')) {
       const value = db.read(key);
       if (value?.startsWith(group)) {
-        const part = value.slice(group.length);
-        if (PARTS.includes(part)) progress[part]++;
+        // One part per point. Original receipts already hold a single part.
+        for (const part of value.slice(group.length).split('.')) {
+          if (PARTS.includes(part)) progress[part]++;
+        }
       }
     }
     const selected = db.read(car + '.specialty');
@@ -105,7 +109,7 @@ export function createGarage(storage, rally) {
       if (owns(car) && state(car).unlocks.includes(perk))
         db.write(car + '.specialty', perk);
     },
-    clear(build, driveId, index) {
+    clear(build, driveId, index, newStamp = false) {
       if (!owns(build.id)) return null;
       const before = state(build.id);
       const receipt = 'clear.' + driveId + '.' + index;
@@ -115,10 +119,33 @@ export function createGarage(storage, rally) {
         db.read(receipt)
       )
         return null;
-      db.write(receipt, [build.id, build.generation, before.target].join('.'));
-      const part = before.target;
-      const level = rankAt(before.progress[part] + 1);
-      return { part, level, upgraded: before.build[part] < level };
+      const awards = [];
+      let remaining = finishPoints(build.generation, newStamp);
+      // Keep overflow in this same receipt so retrying never pays twice.
+      const order = [
+        before.target,
+        ...PARTS.filter((p) => p !== before.target),
+      ];
+      for (const part of order) {
+        const points = Math.min(
+          remaining,
+          THRESHOLDS.at(-1) - before.progress[part],
+        );
+        if (points <= 0) break;
+        const level = rankAt(before.progress[part] + points);
+        awards.push({
+          part,
+          points,
+          level,
+          upgraded: before.build[part] < level,
+        });
+        remaining -= points;
+      }
+      const parts = awards.flatMap(({ part, points }) =>
+        Array(points).fill(part),
+      );
+      db.write(receipt, [build.id, build.generation, ...parts].join('.'));
+      return { awards };
     },
     rebuild(car, generation, perk) {
       const current = state(car);

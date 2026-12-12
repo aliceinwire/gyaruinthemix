@@ -17,7 +17,7 @@ import { TITLE_WINS, rivalPullingAway } from './rivals.js';
 import { shinjuku } from './tokyo-roads.js';
 import { cityPlaceAt } from './world.js';
 import { createGarage } from './garage.js';
-import { garageControls } from './garage-ui.js';
+import { garageControls, tuningGoal } from './garage-ui.js';
 import { createRally, makeTank } from './rally.js';
 import { COPY } from './i18n.js';
 import { controlAt } from './controls.js';
@@ -79,6 +79,7 @@ const refreshCars = garageControls({
   changed() {
     if (!run.trial) applyEquipment(garage.active());
     updateGarage();
+    updateOverlay();
     updateUI();
   },
 });
@@ -232,6 +233,12 @@ function updateOverlay() {
         ? 'finishedCopy'
         : 'intro',
   );
+  if (overlay === 'paused' && !run.trial) {
+    const state = garage.state();
+    $('overlay-copy').textContent = state.choices.length
+      ? t('rebuildReady')
+      : tuningGoal(state, t);
+  }
   if (trialEnded) {
     $('overlay-copy').textContent =
       overlay === 'trialComplete'
@@ -368,11 +375,16 @@ function updateControlMode() {
 }
 function rewardText(result) {
   if (result?.sprintUnlocked) return t('sprintUnlocked');
-  if (result?.upgraded)
-    return (
-      t(result.part) + ' · ' + t('partRank').replace('{rank}', result.level)
-    );
-  return result?.part ? t('partMark').replace('{part}', t(result.part)) : '';
+  if (result?.rebuildReady) return t('rebuildReady');
+  if (!result?.awards) return '';
+  const rewards = result.awards.map(
+    ({ part, points, level, upgraded }) =>
+      t(part) +
+      ' +' +
+      points +
+      (upgraded ? ' · ' + t('partRank').replace('{rank}', level) : ''),
+  );
+  return rewards.join(' / ');
 }
 function updateRivalCall(playable, fork) {
   const duel = run.duel;
@@ -398,10 +410,11 @@ function updateRivalCall(playable, fork) {
   meter.hidden = !['drafting', 'ready', 'wait'].includes(phase);
   if (!meter.hidden) meter.dataset.level = Math.floor(duel.charge * 3);
   let cue;
-  if (miki) {
-    if (phase === 'ready')
-      cue = t(controlMode === 'gestures' ? 'miki_swipe' : 'miki_steer');
-    else if (phase === 'chase' && rivalPullingAway(run)) cue = t('miki_catch');
+  if (phase === 'ready') {
+    const action = controlMode === 'gestures' ? 'swipe' : 'steer';
+    cue = t(action + '_' + duel.passDirection);
+  } else if (miki) {
+    if (phase === 'chase' && rivalPullingAway(run)) cue = t('miki_catch');
     else if (phase === 'passing' || phase === 'missed')
       cue = t('rival_' + phase);
     else cue = t('miki_' + phase);
@@ -987,7 +1000,17 @@ function loop(now) {
       rally.complete(result, run.tank);
       if (result.newStamp) showStamp(result.name);
       result.sprintUnlocked = !hadSprint && garage.owns('sprint');
-      Object.assign(result, garage.clear(run.build, run.driveId, result.index));
+      const reward = garage.clear(
+        run.build,
+        run.driveId,
+        result.index,
+        result.newStamp,
+      );
+      if (reward) {
+        result.awards = reward.awards;
+        const state = garage.state(run.build.id);
+        result.rebuildReady = !state.target && state.choices.length > 0;
+      }
       result.tankUnlocked = result.newStamp && rally.cities.length === 3;
       applyEquipment();
       if (!run.trial && run.status !== 'finished') storeCheckpoint();

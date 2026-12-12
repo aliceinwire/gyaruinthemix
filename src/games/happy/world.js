@@ -19,8 +19,11 @@ function random(seed) {
     return (s >>> 0) / 4294967296;
   };
 }
-const rand = random(0x7b3ea62),
-  bins = new Map();
+// Isolate cities so a new road or bridge cannot reshuffle every later town.
+const cityRandom = R.SCENES.map((scene) =>
+  random(0x7b3ea62 ^ Math.imul(scene.index, 0x9e3779b9)),
+);
+const bins = new Map();
 let count = 0;
 const lastBuilding = new Map();
 const frontageCount = new Map();
@@ -63,8 +66,10 @@ function dressProp(o, scene) {
 function add(o, stage) {
   if (o.type === 'prop') {
     stage = R.profileAt(o.world).scene;
+    // The first eight units are behind the near plane on checkpoint entry.
+    if (o.world <= R.distanceAt(stage.start) + 8) return;
     const fork = branches.get(stage.index);
-    const deck = fork && R.NAV.kansaiRoads.get(fork.alternate.name)?.bridge;
+    const deck = fork && R.NAV.cityRoads.get(fork.alternate.name)?.bridge;
     const overRiver = deck && o.world >= deck.start && o.world <= deck.end;
     if (fork && !overRiver && !(fork.alternate.shore && o.side < 0)) {
       storeObject(
@@ -86,11 +91,11 @@ function storeObject(o) {
   bins.get(key).push(o);
   count++;
 }
-function choice(a) {
+function choice(rand, a) {
   return a[Math.floor(rand() * a.length)];
 }
 export function landmarkTime(scene, site) {
-  const mapped = R.NAV.kansaiRoads.get(scene.name);
+  const mapped = R.NAV.cityRoads.get(scene.name);
   if (mapped) return mapped.sites.get(site.name).time;
   const end = Math.min(scene.end, scene.start < 630 ? 630 : scene.end),
     desired =
@@ -115,31 +120,35 @@ export function landmarkTime(scene, site) {
 const citySites = new Map(
   ALL_CITIES.map((scene) => [
     scene.name,
-    landmarksFor(scene.name).map((site) => {
-      const mapped = R.NAV.kansaiRoads.get(scene.name)?.sites.get(site.name);
-      const time = landmarkTime(scene, site);
-      const side = mapped
-        ? Math.sign(mapped.lateral)
-        : scene.shore && site.kind !== 'volcano'
-          ? 1
-          : site.order
+    landmarksFor(scene.name)
+      .map((site) => {
+        const mapped = R.NAV.cityRoads.get(scene.name)?.sites.get(site.name);
+        const time = landmarkTime(scene, site);
+        const side = mapped
+          ? Math.sign(mapped.lateral)
+          : scene.shore && site.kind !== 'volcano'
             ? 1
-            : -1;
-      return {
-        site,
-        time,
-        world: mapped?.world ?? R.distanceAt(time) + R.PLAYER_Z,
-        side,
-        lateral:
-          mapped?.lateral ??
-          side * (scene.width + site.width / 2 + 180 + site.order * 130),
-        radius: Math.max(230, site.width * 0.35 + 100),
-      };
-    }),
+            : site.order
+              ? 1
+              : -1;
+        return {
+          site,
+          time,
+          world: mapped?.world ?? R.distanceAt(time) + R.PLAYER_Z,
+          side,
+          lateral:
+            mapped?.lateral ??
+            side * (scene.width + site.width / 2 + 180 + site.order * 130),
+          radius: mapped
+            ? Math.max(95, site.width * 0.15)
+            : Math.max(230, site.width * 0.35 + 100),
+        };
+      })
+      .sort((a, b) => a.time - b.time),
   ]),
 );
 const heritageZones = [...citySites.values()].flat();
-for (const { frontage } of R.NAV.kansaiRoads.values())
+for (const { frontage } of R.NAV.cityRoads.values())
   if (frontage)
     heritageZones.push({
       world: frontage.world,
@@ -147,20 +156,24 @@ for (const { frontage } of R.NAV.kansaiRoads.values())
       radius: 110,
     });
 export function cityPlaceAt(scene, time) {
-  const road = R.NAV.kansaiRoads.get(scene.name);
+  const road = R.NAV.cityRoads.get(scene.name);
+  const deck = road?.bridge;
+  // Announce short crossings on approach so the label stays readable.
   if (
-    road?.bridge &&
-    time >= road.bridge.entryTime &&
-    time <= road.bridge.exitTime
+    deck &&
+    time >= Math.min(deck.entryTime, deck.exitTime - 0.85) &&
+    time <= deck.exitTime
   )
-    return road.bridge.name;
+    return deck.name;
   if (road?.frontage && Math.abs(time - road.frontage.time) < 1.1)
     return road.frontage.name;
   const nearby = citySites
     .get(scene.name)
     .find(
       ({ time: pass }) =>
-        time >= Math.max(scene.start + 0.8, pass - 2.6) && time <= pass + 0.45,
+        time >= Math.max(scene.start + 0.8, pass - 2.6) &&
+        time <= pass + 0.45 &&
+        !(deck && time > deck.exitTime && pass <= deck.exitTime + 0.1),
     );
   if (nearby) return nearby.site.name;
   return road?.streetAt(time).district ?? cityProfile(scene.name).district;
@@ -175,7 +188,8 @@ const inTunnel = (world) =>
 const end = R.distanceAt(718) + 7000;
 for (let world = 40; world < end; world += 31)
   for (const side of [-1, 1]) {
-    const pos = world + (side > 0 ? 12 : 0) + rand() * 8,
+    const rand = cityRandom[R.atTime(world / R.RATE).index],
+      pos = world + (side > 0 ? 12 : 0) + rand() * 8,
       p = R.profileAt(pos),
       scene = rand() < p.mix ? p.to : p.from,
       type = scene.name === 'KAGOSHIMA' ? 'country' : scene.type;
@@ -192,28 +206,34 @@ for (let world = 40; world < end; world += 31)
       offset = 42;
     if (type === 'mountain') {
       family = 'nature';
-      kind = choice([0, 0, 1, 4, 5]);
+      kind = choice(rand, [0, 0, 1, 4, 5]);
       category = 'nature';
       if (rand() < 0.08) {
         family = 'regional';
-        kind = choice([1, 2]);
+        kind = choice(rand, [1, 2]);
         category = 'building';
       }
     } else if (type === 'country') {
       family = rand() < 0.42 ? 'regional' : 'nature';
-      kind = family === 'regional' ? choice([1, 2, 3]) : choice([1, 2, 3, 4]);
+      kind =
+        family === 'regional'
+          ? choice(rand, [1, 2, 3])
+          : choice(rand, [1, 2, 3, 4]);
       category = family === 'nature' ? 'nature' : 'building';
     } else if (type === 'traditional') {
       family = rand() < 0.8 ? 'regional' : 'nature';
-      kind = family === 'regional' ? choice([0, 0, 1, 2]) : choice([1, 2]);
+      kind =
+        family === 'regional'
+          ? choice(rand, [0, 0, 1, 2])
+          : choice(rand, [1, 2]);
       category = family === 'nature' ? 'nature' : 'building';
     } else if (type === 'tropical') {
       family = 'tropical';
-      kind = choice([0, 0, 1, 1, 2, 3]);
+      kind = choice(rand, [0, 0, 1, 1, 2, 3]);
       category = kind === 2 ? 'building' : 'nature';
     } else {
       family = rand() < p.urban ? 'shinjuku' : 'roadside';
-      kind = choice([0, 1]);
+      kind = choice(rand, [0, 1]);
       if (rand() < 0.17) {
         family = 'nature';
         kind = 1;
@@ -240,7 +260,8 @@ for (let world = 40; world < end; world += 31)
 for (let world = 20; world < end; world += 69)
   for (const side of [-1, 1]) {
     const pos = world + (side > 0 ? 31 : 0),
-      p = R.profileAt(pos);
+      p = R.profileAt(pos),
+      rand = cityRandom[p.scene.index];
     if (
       R.bridgeAt(pos) ||
       inTunnel(pos) ||
@@ -264,7 +285,7 @@ for (let world = 20; world < end; world += 69)
         world: pos,
         side,
         family: p.scene.type === 'tropical' ? 'tropical' : 'nature',
-        kind: p.scene.type === 'tropical' ? 3 : choice([3, 4, 5]),
+        kind: p.scene.type === 'tropical' ? 3 : choice(rand, [3, 4, 5]),
         type: 'prop',
         category: 'street',
         offset: 12,
@@ -283,7 +304,8 @@ for (let world = 25; world < end; world += 63)
         heritagePlaza(pos, side)
       )
         continue;
-      const scene = rand() < p.mix ? p.to : p.from,
+      const rand = cityRandom[p.scene.index],
+        scene = rand() < p.mix ? p.to : p.from,
         type = scene.name === 'KAGOSHIMA' ? 'country' : scene.type;
       let family = 'blocks',
         kind = Math.floor(rand() * 4),
@@ -291,17 +313,17 @@ for (let world = 25; world < end; world += 63)
       if (type === 'mountain') {
         if (rand() > 0.4) continue;
         family = 'nature';
-        kind = choice([0, 1]);
+        kind = choice(rand, [0, 1]);
         category = 'nature';
       } else if (type === 'country' || type === 'traditional') {
         if (rand() > 0.62) continue;
         family = rand() < 0.65 ? 'regional' : 'nature';
-        kind = family === 'regional' ? choice([0, 1, 2]) : choice([0, 1, 2]);
+        kind = choice(rand, [0, 1, 2]);
         category = family === 'nature' ? 'nature' : 'background';
       } else if (type === 'tropical') {
         if (rand() > 0.55) continue;
         family = 'tropical';
-        kind = choice([0, 1, 2]);
+        kind = choice(rand, [0, 1, 2]);
         category = kind === 2 ? 'background' : 'nature';
       }
       add({
@@ -334,7 +356,7 @@ for (const scene of ALL_CITIES) {
   const alternate = fork?.alternate === scene;
   const choices = alternate ? { [fork.id]: 1 } : undefined;
   // A shorter crossing opens up shop frontage where the main road is elevated.
-  if (alternate && scene.bridge !== R.SCENES[scene.index].bridge) {
+  if (alternate && R.SCENES[scene.index].bridge) {
     for (
       let world = R.distanceAt(scene.start);
       world < R.distanceAt(scene.end);
@@ -344,6 +366,7 @@ for (const scene of ALL_CITIES) {
         const pos = world + (side > 0 ? 25 : 0);
         if (
           !R.bridgeAt(pos) ||
+          (scene.shore && side < 0) ||
           R.bridgeAt(pos, choices) ||
           heritagePlaza(pos, side)
         )
@@ -366,7 +389,7 @@ for (const scene of ALL_CITIES) {
       }
     }
   }
-  const market = R.NAV.kansaiRoads.get(scene.name)?.frontage;
+  const market = R.NAV.cityRoads.get(scene.name)?.frontage;
   if (market) {
     storeObject(
       dressProp(
@@ -398,32 +421,50 @@ for (const scene of ALL_CITIES) {
       far: site.tall ? 8500 : site.kind === 'dog' ? 650 : 1800,
     });
   }
-  if (scene.bridge) {
-    const { start, end: stop } = R.bridgeRange(scene);
-    const style = R.bridgeAt((start + stop) / 2, choices).style;
-    if (style === 'ayumi') {
-      for (let near = start; near < stop; near += 31) {
-        const far = Math.min(near + 31, stop);
-        addCityObject({
-          world: (near + far) / 2,
-          length: far - near,
-          start,
-          stop,
-          kind: scene.bridge,
-          style,
-          type: 'rail',
+  function rails(start, stop, kind, style) {
+    const span = kind === 'guard' ? 39 : 31;
+    for (let near = start; near < stop; near += span) {
+      const length = Math.min(span, stop - near);
+      addCityObject({
+        world: near + length / 2,
+        length,
+        start,
+        stop,
+        kind,
+        style,
+        type: 'rail',
+      });
+    }
+  }
+  // Short pines edge the open plazas without blocking the temple silhouettes.
+  if (scene.shore && R.NAV.cityRoads.has(scene.name)) {
+    for (const site of citySites.get(scene.name)) {
+      if (site.side < 0) continue;
+      for (let offset = -site.radius; offset <= site.radius; offset += 47) {
+        const world = site.world + offset;
+        if (R.bridgeAt(world, choices)) continue;
+        storeObject({
+          branch: fork?.id,
+          alternate,
+          world,
+          type: 'prop',
+          category: 'nature',
+          city: scene.name,
+          family: 'cityScenery',
+          kind: cityProfile(scene.name).index * 3,
+          side: 1,
+          offset: 95 + (Math.abs(offset) % 64),
+          size: 100,
+          heightScale: 0.6,
         });
       }
-    } else
-      for (let world = start + 12; world < stop; world += 31)
-        addCityObject({
-          world,
-          start,
-          stop,
-          kind: scene.bridge,
-          style,
-          type: 'rail',
-        });
+    }
+  }
+  const deck = scene.bridge && R.bridgeRange(scene);
+  if (deck) {
+    const { start, end: stop } = deck;
+    const style = R.bridgeAt((start + stop) / 2, choices).style;
+    rails(start, stop, scene.bridge, style);
     if (style === 'hamanako')
       for (let world = start + 260; world < stop - 160; world += 450)
         addCityObject({ world, start, stop, style, type: 'pier' });
@@ -451,20 +492,15 @@ for (const scene of ALL_CITIES) {
         start: R.distanceAt(scene.start) + 7.5,
         stop: R.distanceAt(scene.end),
       });
-  if (scene.type === 'mountain' || scene.type === 'coast')
-    for (
-      let world = R.distanceAt(scene.start) + 20;
-      world < R.distanceAt(scene.end);
-      world += 39
-    )
-      if (!R.bridgeAt(world, choices))
-        addCityObject({
-          world,
-          kind: 'guard',
-          type: 'rail',
-          start: R.distanceAt(scene.start) + 0.5,
-          stop: R.distanceAt(scene.end),
-        });
+  if (scene.type === 'mountain' || scene.type === 'coast') {
+    // Keep the guardrails flush with both abutments, including short decks.
+    const start = R.distanceAt(scene.start),
+      end = R.distanceAt(scene.end);
+    if (deck) {
+      rails(start, deck.start, 'guard');
+      rails(deck.end, end, 'guard');
+    } else rails(start, end, 'guard');
+  }
 }
 function objects(travel, choices) {
   const out = [];

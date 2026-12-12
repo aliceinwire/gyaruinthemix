@@ -1,8 +1,10 @@
-import data from './kansai-routes.json' with { type: 'json' };
+import tokai from './tokai-routes.json' with { type: 'json' };
+import shonan from './shonan-routes.json' with { type: 'json' };
+import kansai from './kansai-routes.json' with { type: 'json' };
 import { cityNamed } from './itinerary.js';
 import { sampleRoad, projectRoad } from './mapped-road.js';
 
-function makeRoad(line, distanceAt, playerZ) {
+function makeRoad(line, data, distanceAt, playerZ) {
   const { city, ref, streets = [] } = line.properties;
   const scene = cityNamed(city);
   const start = distanceAt(scene.start) + playerZ,
@@ -100,13 +102,16 @@ function makeRoad(line, distanceAt, playerZ) {
   };
 }
 
-export function createKansaiRoads(distanceAt, playerZ) {
-  return new Map(
-    data.features
-      .filter((f) => f.properties.kind === 'road')
-      .map((line) => [
+export function createCityRoads(distanceAt, playerZ) {
+  const roads = new Map();
+  for (const data of [shonan, tokai, kansai]) {
+    for (const line of data.features) {
+      if (line.properties.kind !== 'road') continue;
+      roads.set(
         line.properties.city,
-        makeRoad(line, distanceAt, playerZ),
-      ]),
-  );
+        makeRoad(line, data, distanceAt, playerZ),
+      );
+    }
+  }
+  return roads;
 }

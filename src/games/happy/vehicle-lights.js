@@ -66,3 +66,100 @@ function createVehicleLights(ctx, palette, sprites) {
   return { draw };
 }
 export { REAR_LAMPS, signalOn, createVehicleLights };
+
+const REBUILD_COLORS = {
+  roadster: [null, '#ff55aa', '#aa78ff', '#ffcc66'],
+  sprint: [null, '#54dfcf', '#779bff', '#ffcc66'],
+};
+
+export function rebuildColor(id, generation) {
+  return REBUILD_COLORS[id][generation] ?? null;
+}
+
+// The same stepped pool of light sits under the car in the garage and on the road.
+export function drawUnderglow(ctx, x, y, width, color) {
+  if (!color) return;
+  const alpha = ctx.globalAlpha;
+  ctx.fillStyle = color;
+  ctx.globalAlpha = alpha * 0.32;
+  ctx.fillRect(x - width / 2, y - 1, width, 2);
+  ctx.fillRect(x - width / 2 + 5, y - 2, width - 10, 4);
+  ctx.fillRect(x - width / 2 + 13, y - 3, width - 26, 6);
+  ctx.globalAlpha = alpha * 0.68;
+  ctx.fillRect(x - width / 2 + 10, y - 1, width - 20, 2);
+  ctx.globalAlpha = alpha;
+  ctx.fillRect(x - width / 2 + 16, y - 1, width - 32, 1);
+}
+
+export function drawDriveLights(ctx, run, x, y, wet) {
+  const { id, generation } = run.build;
+  const burst = run.duel?.burst > 0;
+  const braking = run.brakingTime > 0;
+  const boost = !braking && (run.boosting || burst);
+  const glow = rebuildColor(id, generation);
+  const color = glow || REBUILD_COLORS[id][1];
+  drawUnderglow(ctx, x, y + 1, 62, boost ? color : glow);
+  if (!boost && !braking) return;
+
+  const alpha = ctx.globalAlpha;
+  for (const side of [-1, 1]) {
+    const tail = x + side * (braking ? 18 : 13);
+    if (braking) {
+      ctx.fillStyle = '#ff415b';
+      ctx.globalAlpha = alpha * (0.33 + 0.4 * wet);
+      ctx.fillRect(tail - 4, y + 1, 8, 2);
+      if (wet > 0.5) ctx.fillRect(tail - 2, y + 4, 4, 3);
+    } else {
+      const length = run.reducedMotion ? 4 : burst ? 14 : 10;
+      ctx.fillStyle = color;
+      ctx.globalAlpha = alpha * 0.64;
+      ctx.fillRect(tail - 3, y - 1, 7, Math.ceil(length / 2));
+      ctx.fillRect(tail - 2, y, 5, Math.ceil(length * 0.7));
+      ctx.globalAlpha = alpha;
+      ctx.fillRect(tail - 1, y, 3, length - 2);
+      ctx.fillRect(tail, y, 1, length);
+      ctx.fillStyle = '#fff3d7';
+      ctx.fillRect(tail - 1, y, 3, Math.ceil(length / 3));
+      ctx.fillRect(tail, y, 1, Math.ceil(length / 2));
+    }
+  }
+  ctx.globalAlpha = alpha;
+}
+
+export function drawBrakeLights(ctx, pose, left, top) {
+  for (const lamp of REAR_LAMPS[pose]) {
+    const x = left + lamp.x,
+      y = top + lamp.y;
+    ctx.fillStyle = '#ff304c';
+    ctx.fillRect(x, y, lamp.w, lamp.h);
+    ctx.fillStyle = '#ffcc99';
+    ctx.fillRect(x + 1, y + 1, lamp.w - 2, 1);
+  }
+}
+
+// Rear lamp centres as fractions of each traffic sprite's width and height.
+const CONTACT_LAMPS = {
+  0: [0.15, 0.6],
+  1: [0.16, 0.55],
+  2: [0.17, 0.6],
+  3: [0.13, 0.55],
+  4: [0.21, 0.58],
+  5: [0.14, 0.83],
+  miki: [0.2, 0.68],
+  aya: [0.13, 0.57],
+  rin: [0.22, 0.68],
+};
+
+export function drawImpactLights(ctx, model, width, height) {
+  if (width < 12) return;
+  const [u, v] = CONTACT_LAMPS[model];
+  const offset = Math.round((0.5 - u) * width);
+  const y = Math.round((v - 0.5) * height);
+  const radius = Math.max(1, Math.round(width * 0.05));
+  for (const x of [-offset, offset]) {
+    ctx.fillStyle = '#ff304c';
+    ctx.fillRect(x - radius, y - 1, radius * 2 + 1, 3);
+    ctx.fillStyle = '#ffcc99';
+    ctx.fillRect(x - radius + 1, y, radius * 2 - 1, 1);
+  }
+}

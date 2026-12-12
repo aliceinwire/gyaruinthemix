@@ -23,7 +23,7 @@ const places = {
     ['RED BRICK', 'warehouse', 0, 1000],
   ],
   FUJISAWA: [
-    ['SEA CANDLE', 'candle', 0, 700],
+    ['SEA CANDLE', 'candle', 0, 1300],
     ['ENOSHIMA JINJA', 'torii', 0, 650],
   ],
   ATSUGI: [['IIYAMA KANNON', 'shrine', 4, 800]],

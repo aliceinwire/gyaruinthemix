@@ -1,7 +1,13 @@
 import { TITLE_WINS } from './rivals.js';
-import { CARS, PARTS, THRESHOLDS } from './garage.js';
+import { CARS, PARTS, THRESHOLDS, finishPoints } from './garage.js';
 
 const $ = (id) => document.getElementById(id);
+
+export function tuningGoal({ target, build, progress }, t) {
+  if (!target) return t('fullTune');
+  const left = THRESHOLDS[build[target] + 1] - progress[target];
+  return t('nextPart').replace('{part}', t(target)).replace('{left}', left);
+}
 
 export function garageControls({ garage, rally, t, changed, locks }) {
   let shown,
@@ -24,9 +30,14 @@ export function garageControls({ garage, rally, t, changed, locks }) {
       input.checked = id === car;
       input.disabled = locked || !garage.owns(id);
       const art = document.querySelector('[data-car-art="' + id + '"]');
-      if (renderer && !art.dataset.painted) {
-        renderer.drawGarageCar(art, id);
-        art.dataset.painted = 'true';
+      const tier =
+        id === car ? shown.generation : garage.state(id).build.generation;
+      const badge = document.querySelector('[data-generation="' + id + '"]');
+      badge.hidden = !tier;
+      badge.textContent = 'GEN ' + tier;
+      if (renderer && art.dataset.painted !== String(tier)) {
+        renderer.drawGarageCar(art, id, tier);
+        art.dataset.painted = String(tier);
       }
     }
     const missing = ['SHIBUYA', 'CHOFU'].filter((exit) => !rally.stamped(exit));
@@ -36,24 +47,25 @@ export function garageControls({ garage, rally, t, changed, locks }) {
           missing.length === 2 ? t('bothExits') : missing[0],
         )
       : t('sprintUnlocked');
+    const rate = finishPoints(shown.generation);
+    $('garage-rate').textContent = t('workshopGuide').replace('{rate}', rate);
     for (const part of PARTS) {
       const button = document.querySelector('[data-target="' + part + '"]');
-      button.disabled = locked || shown[part] === 3;
+      button.disabled = locked || shown[part] === THRESHOLDS.length - 1;
+      button.querySelectorAll('i').forEach((tick, i) => {
+        tick.classList.toggle('earned', i < state.progress[part]);
+      });
       button.setAttribute('aria-pressed', String(state.target === part));
       document.querySelector(
         '[data-part-progress="' + part + '"]',
       ).textContent = t('partRank').replace('{rank}', shown[part]);
     }
-    const target = state.target;
-    $('garage-next').textContent = target
-      ? t('nextPart')
-          .replace('{part}', t(target))
-          .replace(
-            '{left}',
-            THRESHOLDS[shown[target] + 1] - state.progress[target],
-          )
-      : t('fullTune');
+    $('garage-next').textContent = tuningGoal(state, t);
+    $('garage-rate').hidden = !state.target;
     const lineup = garage.rivals();
+    for (const img of document.querySelectorAll('[data-challenger]')) {
+      img.hidden = !lineup.invited.some((r) => r.id === img.dataset.challenger);
+    }
     const opponent = $('garage-opponent');
     opponent.replaceChildren(
       new Option(t('tourOpponent'), 'tour'),
@@ -73,6 +85,10 @@ export function garageControls({ garage, rally, t, changed, locks }) {
         : state.unlocks.length === 2
           ? 'prestigeDone'
           : 'prestigeLocked',
+    ).replace('{rate}', rate + 1);
+    $('garage-prestige').classList.toggle(
+      'available',
+      remaining.length > 0 && !locked,
     );
     $('specialty-label').hidden = !state.unlocks.length;
     const select = $('garage-specialty');

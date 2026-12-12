@@ -100,6 +100,7 @@ export function createRun(save, spec = stock, build = starterBuild) {
     build,
     rivals: tourRivals(0),
     duel: null,
+    boosting: false,
     brakingTime: 0,
     exitTime: 0,
     progress,
@@ -317,6 +318,7 @@ function tick(run, input, dt) {
   advanceTraffic(run, dt);
   run.cameraLane += (run.lane - run.cameraLane) * (1 - Math.exp(-7 * dt));
   if (run.crash) {
+    run.boosting = false;
     run.brakingTime = run.exitTime = 0;
     run.crash.age += dt;
     run.speed *= Math.exp(-dt * 7);
@@ -385,6 +387,7 @@ function tick(run, input, dt) {
   const launching = run.exitTime > 0 && run.build.specialty === 'launch';
   const boosting =
     Boolean(input.boost) && run.boost > 0 && !guided && !input.brake;
+  run.boosting = driving && boosting;
   const slingshot = driving && !input.brake && run.duel?.burst > 0;
   const targetSpeed = guided
     ? control.phase === 'docking'
@@ -412,7 +415,8 @@ function tick(run, input, dt) {
   const response =
     run.speed < targetSpeed ? (slingshot ? 3 : 0.95) + exitResponse : 3;
   run.speed += (targetSpeed - run.speed) * (1 - Math.exp(-response * dt));
-  run.boost = clamp(run.boost + dt * (boosting ? -27 : 9), 0, 100);
+  const drain = driving ? 27 - 3 * run.build.acceleration : 27;
+  run.boost = clamp(run.boost + dt * (boosting ? -drain : 9), 0, 100);
   const road = sceneForStage(cityIndexAt(previous), run.routeChoices);
   const grip = sailing ? 1.8 : road.type === 'mountain' ? 2.25 : 2.8;
   const oldLane = run.lane;
@@ -477,13 +481,15 @@ function tick(run, input, dt) {
       if (run.collected.has(o.id) || o.time < previous || o.time > run.progress)
         continue;
       const u = (o.time - previous) / (run.progress - previous || 1);
-      if (Math.abs(oldLane + (run.lane - oldLane) * u - o.lane) < 0.48) {
+      const reach = driving ? 0.48 + 0.08 * run.build.steering : 0.48;
+      if (Math.abs(oldLane + (run.lane - oldLane) * u - o.lane) < reach) {
         run.collected.add(o.id);
         run.hearts++;
         if (!sailing) chargeTank(run.tank);
         run.combo++;
         run.score += 100 + run.combo * 25;
-        run.boost = Math.min(100, run.boost + 8);
+        const refill = driving && run.build.specialty === 'slalom' ? 16 : 8;
+        run.boost = Math.min(100, run.boost + refill);
         notify(run, 'heart');
       }
     }
