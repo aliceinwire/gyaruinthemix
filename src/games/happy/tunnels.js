@@ -7,7 +7,6 @@ const definitions = [
   ['KAWASAKI', 9, 14, 'closed', 1],
   ['HAKONE', 8, 14, 'gallery', -1],
   ['HAKONE', 8, 14, 'closed', 1],
-  ['MISHIMA', 3, 10, 'closed', 0],
   ['NUMAZU', 8, 14, 'gallery', -1],
   ['NUMAZU', 8, 14, 'closed', 1],
   ['TOYOHASHI', 3, 10, 'gallery', 0],

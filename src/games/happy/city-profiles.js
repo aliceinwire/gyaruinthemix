@@ -120,7 +120,7 @@ const streets = [
   ],
   [
     'ODAWARA',
-    'Kamaboko Street',
+    'Honcho',
     'castle',
     'plum',
     '#5a6a53',
@@ -154,7 +154,7 @@ const streets = [
   ],
   [
     'MISHIMA',
-    'Genbe River',
+    'Hinodecho',
     'channel',
     'willow',
     '#587c59',
@@ -596,7 +596,7 @@ const streets = [
   ],
   [
     'KAMAKURA',
-    'Yuigahama',
+    'Zaimokuza',
     'seawall',
     'pine',
     '#557964',

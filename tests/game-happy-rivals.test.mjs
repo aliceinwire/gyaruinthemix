@@ -69,6 +69,7 @@ test('gesture lane changes build a tow and win a rolling duel on the first visit
   swipe(gestures, run, 1);
   until(run, () => run.duel?.phase === 'ready', input);
   assert.equal(run.rivalVictory, undefined);
+  assert.equal(run.duel.passDirection, 'left');
   swipe(gestures, run, -1);
   until(run, () => run.duel?.phase === 'passing', input);
   until(run, () => run.duel?.phase === 'won', input);
@@ -131,21 +132,22 @@ test('the rebuilt car charges its tow sooner and trials and sea legs have no cha
   assert.equal(sea.duel, null);
 });
 
-function mikiAt(progress) {
+function rivalAt(progress, id = 'miki') {
   const run = enter('SHINJUKU');
   run.progress = progress;
+  run.rivals = tourRivals(2, id);
   run.routeChoices['shinjuku-cities'] = 1;
   stepRival(run, cityNamed('SHINJUKU'), { phase: 'road' }, 1, dt);
   return run;
 }
-function placeMiki(run, gap, lane) {
+function placeRival(run, gap, lane) {
   run.lane = lane;
   run.duel.position = run.progress + gap;
   stepRival(run, cityNamed('SHINJUKU'), { phase: 'road' }, 1, 0);
 }
 
 test('boosting into Miki costs speed and health and a held contact cannot deal repeated damage', () => {
-  const run = mikiAt(18.1);
+  const run = rivalAt(18.1);
   run.lane = 1;
   until(
     run,
@@ -160,53 +162,125 @@ test('boosting into Miki costs speed and health and a held contact cannot deal r
   const hit = run.duel.impactAt;
   run.invulnerable = 0;
   run.elapsed += 1;
-  placeMiki(run, 0.02, 1);
+  placeRival(run, 0.02, 1);
   assert.equal(run.duel.impactAt, hit);
   assert.equal(run.health, 90);
-  placeMiki(run, 0.5, 1);
-  placeMiki(run, 0.02, 1);
+  placeRival(run, 0.5, 1);
+  placeRival(run, 0.02, 1);
   assert.equal(run.health, 80);
 });
 
 test('a sideswipe separates the bodies and a clean pass only counts after the rear clears', () => {
-  const run = mikiAt(19);
+  const run = rivalAt(19);
   const width = contactWidth(
     run.duel.rival.width,
     profileAtTime(run.progress, run.routeChoices).width,
   );
-  placeMiki(run, 0, 1 - width * 0.92);
+  placeRival(run, 0, 1 - width * 0.92);
   assert.equal(run.duel.phase, 'scrape');
   assert.equal(run.health, 96);
   assert.ok(run.velocity < 0 && run.lane <= 1 - width);
   assert.equal(run.rivalVictory, undefined);
   run.elapsed += 1;
-  placeMiki(run, -0.025, 0);
+  placeRival(run, -0.025, 0);
   assert.equal(run.duel.phase, 'alongside');
   assert.equal(run.rivalVictory, undefined);
   assert.ok(rivalSprite(run).z > PLAYER_Z - CONTACT_DEPTH);
-  placeMiki(run, -0.09, 0);
+  placeRival(run, -0.09, 0);
   assert.ok(rivalSprite(run).z < PLAYER_Z - CONTACT_DEPTH);
   assert.equal(run.duel.phase, 'won');
   run.rivalVictory = null;
-  placeMiki(run, -0.12, 0);
+  placeRival(run, -0.12, 0);
   assert.equal(run.rivalVictory, null);
 });
 
 test('Miki holds a full draft behind centre-lane traffic and withdraws the cue if traffic moves across', () => {
-  const run = mikiAt(18.1);
+  const run = rivalAt(18.1);
   run.progress = 24.9;
   run.duel.charge = 1;
-  placeMiki(run, 0.65, 1);
+  placeRival(run, 0.65, 1);
   assert.equal(run.duel.phase, 'wait');
   assert.equal(run.duel.charge, 1);
   const car = TRAFFIC.find((c) => c.lane === 0 && c.passTime > run.progress);
   run.traffic.set(car.id, { lateral: -1, depth: 0 });
-  placeMiki(run, 0.65, 1);
+  placeRival(run, 0.65, 1);
   assert.equal(run.duel.phase, 'ready');
   run.traffic.clear();
-  placeMiki(run, 0.65, 0);
+  placeRival(run, 0.65, 0);
   assert.equal(run.duel.burst, 0);
   assert.equal(run.duel.charge, 0);
+});
+
+test('Aya waits behind blocked centre traffic even when the far right lane is clear', () => {
+  const run = rivalAt(18.1, 'aya');
+  run.progress = 25.25;
+  run.duel.charge = 1;
+  placeRival(run, 0.65, -1);
+  assert.equal(run.duel.phase, 'wait');
+  assert.equal(run.duel.charge, 1);
+  placeRival(run, 0.65, 1);
+  assert.equal(run.duel.burst, 0);
+});
+
+test('Rin points to an open lane, holds the cue and checks the swipe again', () => {
+  const run = rivalAt(18.1, 'rin');
+  run.progress = 22.1;
+  run.duel.charge = 1;
+  const car = TRAFFIC.find((c) => c.passTime > run.progress);
+  run.traffic.set(car.id, { hidden: true });
+  placeRival(run, 0.4, 0);
+  assert.equal(run.duel.passDirection, 'right');
+  run.traffic.clear();
+  placeRival(run, 0.4, 0);
+  assert.equal(run.duel.passDirection, 'left');
+  run.traffic.set(car.id, { hidden: true });
+  placeRival(run, 0.4, 0);
+  assert.equal(run.duel.passDirection, 'left');
+  run.traffic.set(car.id, { lateral: -1 - car.lane });
+  placeRival(run, 0.4, -1);
+  assert.equal(run.duel.burst, 0);
+});
+
+test('a car between driver and rival breaks a full tow before a burst', () => {
+  const run = rivalAt(18.1, 'rin');
+  const car = TRAFFIC.find((c) => c.passTime > run.progress);
+  run.progress = car.passTime - 0.12;
+  run.traffic.set(car.id, { hidden: true });
+  run.duel.charge = 1;
+  placeRival(run, 0.35, 0);
+  assert.equal(run.duel.passDirection, 'left');
+  run.traffic.set(car.id, { lateral: -car.lane });
+  placeRival(run, 0.35, -1);
+  assert.equal(run.duel.charge, 0);
+  assert.equal(run.duel.burst, 0);
+  assert.equal(run.duel.phase, 'wait');
+});
+
+test('short coastal transfers cannot start a challenge that ends mid-pass', () => {
+  for (const [city, progress] of [
+    ['NAHA', 675],
+    ['ISHIGAKI', 704],
+  ]) {
+    const run = enter(city);
+    run.progress = progress;
+    step(run, {}, dt);
+    assert.equal(run.duel, null);
+  }
+});
+
+test('a traffic impact does not send the rival into the recommended passing lane', () => {
+  const run = enter('HIMEJI');
+  run.lane = 1;
+  run.rivals = tourRivals(2, 'miki');
+  const gestures = createGestureInput();
+  const input = () =>
+    gestures.sample(run.elapsed * 1000, run.lane, run.velocity);
+  until(run, () => run.duel?.phase === 'ready', input, 260);
+  assert.equal(run.duel.passDirection, 'left');
+  swipe(gestures, run, -1);
+  until(run, () => run.duel?.phase === 'won', input, 240);
+  assert.ok(run.duel.trafficHit);
+  assert.equal(run.health, 100);
 });
 
 for (const rival of RIVALS) {
@@ -218,6 +292,24 @@ for (const rival of RIVALS) {
     step(run, {}, dt);
     return run;
   }
+
+  test(
+    rival.name + ' can be passed with one swipe in the indicated direction',
+    () => {
+      const run = encounter();
+      run.lane = rival.lane;
+      const gestures = createGestureInput();
+      const input = () =>
+        gestures.sample(run.elapsed * 1000, run.lane, run.velocity);
+      until(run, () => run.duel?.phase === 'ready', input, 260);
+      const direction = run.duel.passDirection;
+      assert.ok(['left', 'right'].includes(direction));
+      swipe(gestures, run, direction === 'left' ? -1 : 1);
+      until(run, () => run.duel?.phase === 'passing', input, 60);
+      until(run, () => run.duel?.phase === 'won', input, 240);
+      assert.equal(run.health, 100);
+    },
+  );
 
   test(
     rival.name + ' approaches from down the road before reaching draft range',

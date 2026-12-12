@@ -208,3 +208,62 @@ export function drawStreetRow(ctx, row, cross, street, palette, bridge) {
     }
   }
 }
+
+// Use road depth so the haze follows the hills and leaves the shoulders clear.
+export function drawRoadHaze(ctx, row, cross, fog, haze) {
+  if (row.scale >= 0.68) return;
+  const distance = 1 - row.scale / 0.68;
+  const level = Math.round(
+    (0.66 + fog * 0.6) * distance * distance * (haze.length - 1),
+  );
+  if (!level) return;
+  ctx.fillStyle = haze[level];
+  for (const { left, right } of cross.union)
+    ctx.fillRect(
+      Math.round(left),
+      row.y,
+      Math.round(right) - Math.round(left),
+      1,
+    );
+}
+
+// Broken reflections sit inside each curb. The gaps follow the asphalt instead
+// of flickering each frame, and painted markings stay on top.
+export function drawWetRoad(ctx, row, cross, wet, color) {
+  if (wet <= 0.3 || cross.overlap || row.scale < 0.08) return;
+  const p = row.scale;
+  const width = Math.max(1, Math.round(12 * p));
+  ctx.fillStyle = color;
+  ctx.globalAlpha = wet * 0.26;
+  for (const road of cross.roads) {
+    const offset = Math.round(8 * p);
+    if (row.world % 78 < 49)
+      ctx.fillRect(Math.round(road.left) + offset, row.y, width, 1);
+    if (row.world % 64 < 43)
+      ctx.fillRect(Math.round(road.right) - offset - width, row.y, width, 1);
+  }
+  ctx.globalAlpha = 1;
+}
+
+// Pixel swells get wider towards the camera. Keep highlights between the banks.
+export function drawWaterRow(ctx, row, water, start, end, phase) {
+  if (end <= start) return;
+  const { y, scale } = row;
+  ctx.fillStyle = water;
+  ctx.fillRect(start, y, end - start, 1);
+  const band = (y * 13 + Math.floor(y / 6)) % 19;
+  if (band < 5) {
+    ctx.fillStyle = '#213660';
+    ctx.globalAlpha = 0.27;
+    ctx.fillRect(start, y, end - start, 1);
+  }
+  const spacing = 38 + (y % 7) * 7;
+  const drift = (y * 97 + phase) % spacing;
+  ctx.globalAlpha = band < 5 ? 0.28 : 0.42;
+  ctx.fillStyle = band < 5 ? '#62dae2' : '#dcfff4';
+  const width = 1 + Math.round(Math.min(1, scale) * ((band % 7) + 5));
+  for (let x = start + drift; x < end; x += spacing) {
+    ctx.fillRect(x, y, Math.min(width, end - x), 1);
+  }
+  ctx.globalAlpha = 1;
+}

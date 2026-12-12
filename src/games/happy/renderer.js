@@ -2,7 +2,13 @@ import { createLandmarkSprites } from './landmarks.js';
 import { createCityBuildings } from './city-art.js';
 import { propDimensions } from './building-layout.js';
 import { createCityScenery, createCityBackdrops } from './city-scenery.js';
-import { streetMaterial, drawStreetRow } from './city-roads.js';
+import {
+  streetMaterial,
+  drawStreetRow,
+  drawRoadHaze,
+  drawWetRoad,
+  drawWaterRow,
+} from './city-roads.js';
 import {
   tunnelAt,
   tunnelAtWorld,
@@ -328,12 +334,6 @@ const BAYER = [
   [3, 11, 1, 9],
   [15, 7, 13, 5],
 ];
-const blend = (a, b, v) => a + (b - a) * v;
-function colorBlend(a, b, v) {
-  const ca = RGB[a],
-    cb = RGB[b];
-  return `rgb(${Math.round(blend(ca[0], cb[0], v))},${Math.round(blend(ca[1], cb[1], v))},${Math.round(blend(ca[2], cb[2], v))})`;
-}
 async function makeRenderer(canvas) {
   const PLAYER = Array.from({ length: SECONDS * FPS + 1 }, () => ({
     lane: 0,
@@ -373,6 +373,20 @@ async function makeRenderer(canvas) {
   const imageData = ctx.createImageData(SIZE, SIZE),
     pixels = imageData.data,
     words = new Uint32Array(pixels.buffer);
+  // Pre-dither the haze against the same palette as the sky. A plain
+  // transparency ramp would quantize into bands across the road.
+  const haze = Array.from({ length: 24 }, (_, level) => {
+    const tile = createCanvas(4, 4);
+    const g = tile.getContext('2d');
+    g.fillStyle = PALETTE[55];
+    for (let y = 0; y < 4; y++)
+      for (let x = 0; x < 4; x++) {
+        const bias = (BAYER[y][x] - 7.5) / 32;
+        g.globalAlpha = Math.max(0, level / 40 + bias * Math.min(1, level / 6));
+        g.fillRect(x, y, 1, 1);
+      }
+    return ctx.createPattern(tile, 'repeat');
+  });
   const skies = {};
   for (const [name, weather] of Object.entries(WEATHER_DEFINITIONS)) {
     const c = createCanvas(SIZE, HORIZON - 32),
@@ -598,6 +612,7 @@ async function makeRenderer(canvas) {
   }
   function ground(m) {
     const rows = m.geometry.rows,
+      wave = m.player?.reducedMotion ? 0 : Math.floor(m.t * 4),
       forks = NAV.around(m.travel, m.routeChoices);
     for (let y = 32; y <= FLOOR; y++) {
       const r = rows[y];
@@ -617,36 +632,26 @@ async function makeRenderer(canvas) {
         walk = Math.max(1, Math.round(mat.walk * p));
       ctx.fillStyle = mat.land;
       ctx.fillRect(0, y, 320, 1);
-      const tropical =
-          (r.profile.from.type === 'tropical' ? 1 - r.profile.mix : 0) +
-          (r.profile.to.type === 'tropical' ? r.profile.mix : 0),
-        seaColour = mat.water;
-      if (bridge && bridge.kind !== 'flyover') {
-        ctx.fillStyle = seaColour;
-        ctx.fillRect(0, y, 320, 1);
-      } else if (shore > 0.5) {
-        ctx.fillStyle = seaColour;
-        ctx.fillRect(0, y, Math.max(0, cross.union[0].left - curb - walk), 1);
-      }
-      if ((bridge && bridge.kind !== 'flyover') || shore > 0.5) {
-        if ((y + Math.floor(m.t * 2)) % 7 < 2) {
-          ctx.fillStyle = PALETTE[tropical > 0.5 ? 9 : 15];
-          ctx.globalAlpha = 0.24;
-          const ranges = [[0, Math.max(0, cross.union[0].left - walk - curb)]];
-          if (bridge)
-            ranges.push([cross.union.at(-1).right + walk + curb, 320]);
-          for (const [a, b] of ranges)
-            for (
-              let xx = a + ((y * 7 + Math.floor(m.t * 5)) % 43);
-              xx < b;
-              xx += 43
-            )
-              ctx.fillRect(xx, y, Math.min(b - xx, 3 + Math.round(p * 8)), 1);
-          ctx.globalAlpha = 1;
+      const overWater = bridge && bridge.kind !== 'flyover';
+      if (overWater || shore > 0.5) {
+        const edge = Math.min(
+          320,
+          Math.max(0, Math.round(cross.union[0].left) - walk - curb),
+        );
+        drawWaterRow(ctx, r, mat.water, 0, edge, wave);
+        if (overWater) {
+          const right = Math.max(
+            0,
+            Math.round(cross.union.at(-1).right) + walk + curb,
+          );
+          drawWaterRow(ctx, r, mat.water, right, 320, wave);
         }
-      } else if (y % 2 === 0 && p > 0.012) {
+      }
+      if (!overWater && y % 2 === 0 && p > 0.012) {
         ctx.fillStyle = mat.tile;
-        for (let x = 0; x < 320; x += 3) {
+        const start =
+          shore > 0.5 ? Math.max(0, Math.ceil(cross.union.at(-1).right)) : 0;
+        for (let x = start; x < 320; x += 3) {
           const cell = Math.floor((x - r.center) / p / 18);
           let seed =
             Math.imul(Math.floor(world / 18), 73856093) ^
@@ -657,6 +662,10 @@ async function makeRenderer(canvas) {
           if (seed % 47 === 0)
             ctx.fillRect(x, y, Math.max(1, Math.min(3, Math.round(3 * p))), 1);
         }
+      }
+      if (p < 0.32) {
+        ctx.fillStyle = haze[Math.round((1 - p / 0.32) * 17)];
+        ctx.fillRect(0, y, 320, 1);
       }
       for (const u of cross.union) {
         const x = Math.round(u.left),
@@ -680,6 +689,10 @@ async function makeRenderer(canvas) {
           Math.max(1, Math.round(u.right) - Math.round(u.left)),
           1,
         );
+      if (!shelter) {
+        drawRoadHaze(ctx, r, cross, m.weather.fog, haze);
+        drawWetRoad(ctx, r, cross, m.weather.wet, PALETTE[55]);
+      }
       drawStreetRow(ctx, r, cross, mat, PALETTE, bridge);
       const line = Math.max(1, Math.round(1.5 * p));
       for (const road of cross.roads) {
@@ -722,18 +735,6 @@ async function makeRenderer(canvas) {
               1,
             );
           }
-        }
-      }
-      if (m.weather.wet > 0.3 && Math.sin(world * 0.015) > 0.2) {
-        for (const road of cross.roads) {
-          ctx.fillStyle = colorBlend(2, 13, 0.18 * m.weather.wet);
-          const x = Math.round(road.left + road.half * 0.08),
-            right = Math.min(
-              road.right - 2 * p,
-              x + p * (3 + m.weather.wet * 5),
-            );
-          if (right > x)
-            ctx.fillRect(x, y, Math.max(1, Math.round(right - x)), 1);
         }
       }
       const crossing = NAV.SIGNALS.find((s) => Math.abs(world - s.world) < 22);
@@ -961,7 +962,27 @@ async function makeRenderer(canvas) {
       const nx = n.x,
         fx = f.x,
         nh = 22 * n.scale,
-        fh = 22 * f.scale;
+        fh = 22 * f.scale,
+        reflective = o.kind === 'guard' || o.kind === 'river';
+      if (reflective) {
+        // Painted steel with a dark lower edge and amber reflectors.
+        polygon(
+          [
+            [fx, f.y - fh],
+            [nx, n.y - nh],
+            [nx, n.y - nh + Math.max(2, 7 * n.scale)],
+            [fx, f.y - fh + Math.max(2, 7 * f.scale)],
+          ],
+          34,
+        );
+        ctx.fillStyle = PALETTE[28];
+        ctx.fillRect(
+          Math.round(nx),
+          Math.round(n.y - nh - 4 * n.scale),
+          Math.max(1, 4 * n.scale),
+          Math.max(1, 4 * n.scale),
+        );
+      }
       polygon(
         [
           [fx, f.y - fh],
@@ -969,9 +990,9 @@ async function makeRenderer(canvas) {
           [nx, n.y - nh + Math.max(1, 3 * n.scale)],
           [fx, f.y - fh + Math.max(1, 3 * f.scale)],
         ],
-        8,
+        reflective ? 9 : 8,
       );
-      ctx.fillStyle = PALETTE[7];
+      ctx.fillStyle = PALETTE[reflective ? 35 : 7];
       ctx.fillRect(
         Math.round(nx),
         Math.round(n.y - nh),
@@ -1067,6 +1088,8 @@ async function makeRenderer(canvas) {
     ctx.translate(x, y - h / 2);
     ctx.rotate(o.yaw || 0);
     ctx.drawImage(sprite, -Math.floor(w / 2), -h / 2, w, h);
+    if (o.impact > 0 || o.contactSide != null)
+      dep8.drawImpactLights(ctx, o.rival?.id ?? o.kind, w, h);
     if (o.contactSide != null) {
       const sx = Math.round(o.contactSide * (w / 2 - 2));
       const sy = Math.round(h * (o.contactSide ? 0.2 : 0.38));
@@ -1302,6 +1325,14 @@ async function makeRenderer(canvas) {
       waistY = top + cut + 3;
     ctx.fillStyle = PALETTE[0];
     ctx.fillRect(x - 21, PLAYER_Y - 1, 42, 3);
+    if (activeGame)
+      dep8.drawDriveLights(
+        ctx,
+        activeGame,
+        x,
+        PLAYER_Y,
+        m.weather.wet * (1 - m.shelter),
+      );
     ctx.drawImage(sprite, x - Math.floor(sprite.width / 2), top);
     drawCockpitCrew(ctx, a.occupants, m.crew, cockpitX, waistY);
     ctx.drawImage(
@@ -1315,6 +1346,8 @@ async function makeRenderer(canvas) {
       sprite.width,
       sprite.height - cut,
     );
+    if (activeGame?.brakingTime > 0)
+      dep8.drawBrakeLights(ctx, idx, x - Math.floor(sprite.width / 2), top);
     if (!m.noIndicators)
       lights.draw(
         idx,
@@ -1467,6 +1500,12 @@ async function makeRenderer(canvas) {
   }
   function smoke(n, m) {
     if (m.ship > 0.7 || m.brake > 0.8) return;
+    if (
+      activeGame &&
+      Math.abs(activeGame.velocity) < 0.6 &&
+      !activeGame.brakingTime
+    )
+      return;
     const t = n / FPS,
       emitEvery = 0.055,
       life = 0.37,
@@ -1752,7 +1791,14 @@ async function makeRenderer(canvas) {
             continue;
           ctx.save();
           ctx.beginPath();
-          ctx.rect(0, 32, 320, Math.min(282, limit + 1) - 32);
+          // The player and the light cast under the rear bumper are in
+          // front of the crest used to clip the distant traffic.
+          ctx.rect(
+            0,
+            32,
+            320,
+            (o.type === 'player' ? 282 : Math.min(282, limit + 1)) - 32,
+          );
           ctx.clip();
           if (!tunnelOcclusion(ctx, near, bounds)) {
             ctx.restore();
@@ -1805,7 +1851,8 @@ async function makeRenderer(canvas) {
         }
       pickups(m, tunnelOcclusion);
       if (activeGame?.crash) accident(n, m);
-      else if (!noSmoke) smoke(n, m);
+      else if (!noSmoke && !activeGame?.boosting && !activeGame?.duel?.burst)
+        smoke(n, m);
     }
     if (m.weather.dark > 0) {
       ctx.globalAlpha = m.weather.dark;
@@ -1858,12 +1905,29 @@ async function makeRenderer(canvas) {
       drawEndingResults(ctx, game, text);
       return ctx.getImageData(0, 0, SIZE, SIZE).data;
     },
-    drawGarageCar(target, id) {
+    drawGarageCar(target, id, generation = 0) {
       const sprite = bodies[id].sideCar;
       const g = target.getContext('2d');
       g.clearRect(0, 0, target.width, target.height);
       g.imageSmoothingEnabled = false;
-      g.drawImage(sprite, 0, 0, target.width, target.height);
+      const color = dep8.rebuildColor(id, generation);
+      if (color) {
+        dep8.drawUnderglow(
+          g,
+          target.width / 2,
+          target.height - 3,
+          target.width - 12,
+          color,
+        );
+      }
+      const inset = color ? 6 : 0;
+      g.drawImage(
+        sprite,
+        inset,
+        0,
+        target.width - 2 * inset,
+        target.height - (color ? 4 : 0),
+      );
     },
     drawStamp(target, index) {
       const sprite = a.cityLandmarks[index];

@@ -1,5 +1,6 @@
 ---
-import { CARS, PARTS } from '../games/happy/garage.js';
+import { RIVALS } from '../games/happy/rivals.js';
+import { CARS, PARTS, THRESHOLDS } from '../games/happy/garage.js';
 import { ALL_CITIES } from '../games/happy/itinerary.js';
 import { LANDMARKS } from '../games/happy/landmarks.js';
 const stamps = ALL_CITIES.map(({ name }) => {
@@ -19,12 +20,15 @@ const stamps = ALL_CITIES.map(({ name }) => {
       CARS.map((id) => (
         <label class="garage-bay">
           <input name="garage-car" type="radio" value={id} />
-          <canvas
-            data-car-art={id}
-            width="152"
-            height="48"
-            aria-hidden="true"
-          />
+          <span class="bay-scene">
+            <canvas
+              data-car-art={id}
+              width="152"
+              height="48"
+              aria-hidden="true"
+            />
+            <b data-generation={id} hidden />
+          </span>
           <>
             <strong data-copy={id} />
             <small data-copy={id + 'Feel'} />
@@ -40,25 +44,22 @@ const stamps = ALL_CITIES.map(({ name }) => {
       >分岐を走る</button
     >
   </div>
-  <section aria-labelledby="rivals-title">
-    <h3 id="rivals-title" data-copy="rivalHeading">街のライバル</h3>
-    <p data-copy="rivalGuide"></p>
-    <label
-      ><span data-copy="chooseOpponent">次の対戦相手</span>
-      <select id="garage-opponent"></select>
-    </label>
-    <p id="rival-title"></p>
-  </section>
   <section aria-labelledby="workshop-title">
     <h3 id="workshop-title" data-copy="workshop">チューニング</h3>
-    <p data-copy="workshopGuide"></p>
+    <p id="garage-rate"></p>
     <div class="garage-parts">
       {
         PARTS.map((part) => (
           <button type="button" data-target={part} aria-pressed="false">
             <>
               <strong data-copy={part} />
+              <span class="tune-meter" aria-hidden="true">
+                {Array.from({ length: THRESHOLDS.at(-1) }, () => (
+                  <i />
+                ))}
+              </span>
               <span data-part-progress={part} />
+              <small data-copy={part + 'Effect'} />
             </>
           </button>
         ))
@@ -84,6 +85,30 @@ const stamps = ALL_CITIES.map(({ name }) => {
         >
       </div>
     </div>
+  </section>
+  <section aria-labelledby="rivals-title">
+    <h3 id="rivals-title" data-copy="rivalHeading">街のライバル</h3>
+    <div class="challengers">
+      {
+        RIVALS.map(({ id, name }) => (
+          <img
+            data-challenger={id}
+            alt={name}
+            width="40"
+            height="40"
+            loading="lazy"
+            hidden
+            src={'/game/art/' + id + '-portrait.png'}
+          />
+        ))
+      }
+    </div>
+    <p data-copy="rivalGuide"></p>
+    <label
+      ><span data-copy="chooseOpponent">次の対戦相手</span>
+      <select id="garage-opponent"></select>
+    </label>
+    <p id="rival-title"></p>
   </section>
   <details class="garage-accessory">
     <summary data-copy="tankBase">リザーブタンク</summary>

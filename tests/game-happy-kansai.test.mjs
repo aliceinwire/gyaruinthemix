@@ -28,7 +28,7 @@ function meters(line) {
   return length;
 }
 test('the Uji car deck spans the mapped riverbanks before Phoenix Hall on the left', () => {
-  const route = NAV.kansaiRoads.get('UJI'),
+  const route = NAV.cityRoads.get('UJI'),
     bridge = route.bridge,
     scene = cityNamed('UJI'),
     choices = { 'kyoto-cities': 1 };
@@ -71,7 +71,7 @@ test('the Uji car deck spans the mapped riverbanks before Phoenix Hall on the le
 });
 test('westbound Route 2 keeps the market gate on the left and the two monuments inland on the right', () => {
   const scene = cityNamed('AKASHI'),
-    road = NAV.kansaiRoads.get(scene.name),
+    road = NAV.cityRoads.get(scene.name),
     choices = { 'kobe-cities': 1 };
   const tower = road.sites.get('AKASHI PLANETARIUM'),
     castle = road.sites.get('AKASHI CASTLE'),
@@ -119,7 +119,7 @@ test('the selected centerline controls the actual road at driving and horizon di
     ['UJI', 'kyoto-cities'],
     ['AKASHI', 'kobe-cities'],
   ]) {
-    const road = NAV.kansaiRoads.get(name),
+    const road = NAV.cityRoads.get(name),
       scene = cityNamed(name);
     for (const z of [55, 450, 1900]) {
       const travel = distanceAt(scene.start + scene.duration * 0.45);

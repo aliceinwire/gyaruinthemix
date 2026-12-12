@@ -4,6 +4,7 @@ import { createGarage, starterBuild } from '../src/games/happy/garage.js';
 import { createRally, stock } from '../src/games/happy/rally.js';
 import {
   createRun,
+  PICKUPS,
   createForkTrial,
   snapshot,
   step,
@@ -22,7 +23,8 @@ function storage() {
   };
 }
 function finish(garage, car, id, index = 2) {
-  return garage.clear(garage.state(car).build, id, index);
+  const reward = garage.clear(garage.state(car).build, id, index);
+  return reward ? reward.awards[0] : null;
 }
 
 test('the two distinct completed exits award the Sprint across tours and reloads', () => {
@@ -51,6 +53,7 @@ test('city receipts survive checkpoint retries and pages while real replays adva
   assert.deepEqual(finish(garage, 'roadster', tour.driveId), {
     part: 'acceleration',
     level: 1,
+    points: 1,
     upgraded: true,
   });
   second.target('roadster', 'steering');
@@ -61,6 +64,7 @@ test('city receipts survive checkpoint retries and pages while real replays adva
   assert.deepEqual(finish(second, 'roadster', tour.driveId, 3), {
     part: 'steering',
     level: 1,
+    points: 1,
     upgraded: true,
   });
   assert.equal(
@@ -198,4 +202,84 @@ test('wins in distinct cities qualify only the winning car for its permanent dra
   }
   assert.equal(restored.state().build.draftKit, true);
   assert.equal(restored.state().build.generation, 3);
+});
+
+test('new stamps and each permanent rebuild shorten tuning without restarting the tour', () => {
+  const db = storage(),
+    rally = createRally(db),
+    garage = createGarage(db, rally);
+  const drive = createRun().driveId;
+  let index = 0;
+  for (const [generation, perk] of [
+    'slalom',
+    'launch',
+    'draftKit',
+    null,
+  ].entries()) {
+    const start = index;
+    while (garage.state().target) {
+      const { build } = garage.state();
+      const receipt = garage.clear(build, drive, index, true);
+      assert.equal(garage.clear(build, drive, index, true), null);
+      assert.equal(
+        receipt.awards.reduce((sum, award) => sum + award.points, 0),
+        Math.min(12 - (index - start) * (generation + 2), generation + 2),
+      );
+      index++;
+    }
+    assert.equal(index - start, [6, 4, 3, 3][generation]);
+    if (perk === 'draftKit') {
+      for (const city of ['SHINJUKU', 'SHIBUYA', 'KAWASAKI'])
+        garage.winRival('roadster', city, 'miki');
+    }
+    if (perk) assert.ok(garage.rebuild('roadster', generation, perk));
+  }
+  assert.deepEqual(createGarage(db, rally).state().choices, []);
+  assert.equal(garage.clear(garage.state().build, drive, index, true), null);
+});
+
+test('legacy receipts stack with a new city and overflow goes to the other part exactly once', () => {
+  const db = storage(),
+    rally = createRally(db);
+  for (let i = 0; i < 5; i++)
+    db.setItem(
+      'gyaruinthemix.happy.garage.v1.clear.old.' + i,
+      'roadster.0.steering',
+    );
+  const garage = createGarage(db, rally);
+  assert.deepEqual(garage.clear(garage.state().build, 'new', 0, true).awards, [
+    { part: 'steering', level: 3, upgraded: true, points: 1 },
+    { part: 'acceleration', level: 1, upgraded: true, points: 1 },
+  ]);
+  const reopened = createGarage(db, rally);
+  assert.equal(reopened.clear(reopened.state().build, 'new', 0, true), null);
+  assert.equal(reopened.state().target, 'acceleration');
+  assert.deepEqual(reopened.state().progress, { steering: 6, acceleration: 1 });
+});
+
+test('tuning helps without manual steering and the same perks leave boat controls alone', () => {
+  const pickup = PICKUPS[0];
+  const cross = (build, distance) =>
+    drive(build, {}, 1 / 120, {
+      boost: 10,
+      progress: pickup.time - 0.001,
+      lane: pickup.lane + (pickup.lane > 0 ? -distance : distance),
+    });
+  assert.equal(cross({}, 0.54).hearts, 0);
+  assert.equal(cross({ steering: 1 }, 0.54).hearts, 1);
+  assert.equal(cross({ steering: 2 }, 0.68).hearts, 0);
+  assert.equal(cross({ steering: 3 }, 0.68).hearts, 1);
+  assert.equal(cross({ specialty: 'slalom' }, 0).boost - cross({}, 0).boost, 8);
+  for (const acceleration of [0, 1, 2, 3]) {
+    const car = drive({ acceleration }, { boost: true }, 1);
+    assert.ok(car.boosting);
+    assert.ok(Math.abs(car.boost - (73 + 3 * acceleration)) < 1e-6);
+    const boat = drive({ acceleration }, { boost: true }, 1, {
+      progress: CONTROL_WINDOWS[0].leg.helm + 2,
+      control: 'boat',
+      speed: 30,
+    });
+    assert.ok(!boat.boosting);
+    assert.ok(Math.abs(boat.boost - 73) < 1e-6);
+  }
 });

@@ -1328,10 +1328,10 @@ body[data-screen='crashed'] .start-actions {
   accent-color: var(--pink);
 }
 .garage-bay canvas {
-  width: 100%;
+  width: 72%;
   max-width: 152px;
   height: auto;
-  margin-top: 0.4rem;
+  margin-bottom: 4%;
   image-rendering: pixelated;
 }
 .garage-bay:has(input:checked),
@@ -1365,4 +1365,80 @@ body[data-screen='crashed'] .start-actions {
 }
 #garage-reward {
   color: var(--cyan);
+}
+
+.bay-scene {
+  display: grid;
+  align-items: end;
+  justify-items: center;
+  margin: -0.6rem -0.6rem 0;
+  aspect-ratio: 2.55;
+  background: center / 100% 100% url('/game/art/garage-bay.png');
+  border-radius: 0.35rem 0.35rem 0 0;
+  image-rendering: pixelated;
+}
+.garage-bay input {
+  z-index: 1;
+}
+.bay-scene b {
+  position: absolute;
+  top: 0.35rem;
+  left: 0.35rem;
+  background: #140e25;
+  padding: 2px 5px;
+  font:
+    bold 0.7rem ArcadeMono,
+    monospace;
+  color: #ffda80;
+}
+.garage-bay:has(input:disabled:not(:checked)) .bay-scene {
+  filter: grayscale(0.85) brightness(0.65);
+}
+.tune-meter {
+  display: flex;
+  gap: 3px;
+}
+.tune-meter i {
+  flex: 1;
+  background: #130b19;
+  height: 0.45rem;
+  border: 1px solid #735674;
+  transform: skewX(-14deg);
+}
+.tune-meter i:is(:first-child, :nth-child(3)) {
+  margin-right: 4px;
+}
+.tune-meter i.earned {
+  background: var(--cyan);
+  border-color: #d5fbff;
+}
+.garage-parts button:disabled {
+  cursor: default;
+  opacity: 0.85;
+}
+.garage-parts small {
+  line-height: 1.35;
+  color: #efdaeb;
+}
+#garage-next {
+  color: var(--cyan);
+}
+#garage-prestige.available {
+  border-left: 3px solid var(--pink);
+  padding: 0.2rem 0.7rem 0.7rem;
+  background: #321a33;
+}
+#garage-rebuild {
+  color: #210d22;
+  background: var(--pink);
+  font-weight: bold;
+}
+.challengers {
+  display: inline-flex;
+  vertical-align: middle;
+  gap: 0.35rem;
+  margin-inline-start: 0.6rem;
+}
+#rivals-title {
+  display: inline;
 }

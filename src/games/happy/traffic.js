@@ -59,17 +59,19 @@ export function trafficAt(t, bodies) {
     (o) => !o.hidden && o.z > 10 && o.z < 1800,
   );
 }
-export function passingLaneClear(run, lane, lookahead) {
+export function passingLaneClear(run, lane, lookahead, depth = 0) {
   if (run.progress >= 630) return true;
+  // Depth covers a fixed gap to a rival. Lookahead covers travel during a pass.
+  const until = run.progress + lookahead + depth / 110 + 1;
   for (const car of TRAFFIC) {
-    if (car.passTime > run.progress + lookahead + 1) break;
+    if (car.passTime > until) break;
     if (car.passTime < run.progress - 1 && !run.traffic.has(car.id)) continue;
     const p = trafficPosition(car, run.progress, run.traffic);
     if (
       !p.hidden &&
       Math.abs(p.lane - lane) < 0.8 &&
       p.z > PLAYER_Z - CONTACT_DEPTH * 2 &&
-      p.z < PLAYER_Z + CONTACT_DEPTH + car.relative * lookahead
+      p.z < PLAYER_Z + CONTACT_DEPTH + depth + car.relative * lookahead
     )
       return false;
   }

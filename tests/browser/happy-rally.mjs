@@ -86,7 +86,12 @@ export async function checkHappyRally(page) {
   assert.match(await page.locator('#car-records').innerText(), /CHOFU 00:/);
   assert.match(
     await page.locator('[data-part-progress="acceleration"]').innerText(),
-    /1\/3/,
+    /2\/3/,
+  );
+  // Shinjuku was already stamped. The new Chofu exit adds two points.
+  assert.equal(
+    await page.locator('[data-target="acceleration"] .earned').count(),
+    3,
   );
   await page.locator('[name="garage-car"][value="sprint"]').check();
   assert.match(
@@ -135,6 +140,12 @@ export async function checkHappyRally(page) {
     await page.locator('[data-part-progress="acceleration"]').innerText(),
     /0\/3/,
   );
+  assert.match(await page.locator('#garage-rate').innerText(), /\+2/);
+  assert.equal(
+    await page.locator('[data-generation="roadster"]').innerText(),
+    'GEN 1',
+  );
+  assert.equal(await page.locator('.tune-meter .earned').count(), 0);
   await page.locator('#tank-rebuild').click();
   assert.equal(await page.locator('#tank-setup').inputValue(), 'touring');
   assert.match(await page.locator('#tank-marks').innerText(), /27/);
