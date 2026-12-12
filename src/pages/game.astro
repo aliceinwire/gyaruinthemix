@@ -2,6 +2,7 @@
 import '../games/happy/style.css';
 import kansaiRoadData from '../games/happy/kansai-routes.json?url&no-inline';
 import tokyoRoadData from '../games/happy/tokyo-routes.json?url&no-inline';
+import { CHAIN_GOAL } from '../games/happy/chain.js';
 import HappyGarage from '../components/HappyGarage.astro';
 import '../games/happy/radio.css';
 import { canonicalUrl } from '../data/urls.mjs';
@@ -289,7 +290,22 @@ import { releaseVersion } from '../data/release.mjs';
             id="journey-progress"
             value="0"
             max="718"
-            aria-label="Journey progress"></progress><p class="next-label">
+            aria-label="Journey progress"></progress>
+          <div id="chain-strip">
+            <b>CHAIN</b>
+            <span
+              class="chain-pips"
+              role="progressbar"
+              aria-label="Bounce Chain"
+              aria-valuemin="0"
+              aria-valuemax={CHAIN_GOAL}
+              aria-valuenow="0"
+            >
+              {Array.from({ length: CHAIN_GOAL }, () => <i />)}
+            </span>
+            <span id="chain-cue"></span>
+          </div>
+          <p class="next-label">
             <span data-copy="next">NEXT CITY</span><strong id="next-city"
               >SHINJUKU</strong
             >

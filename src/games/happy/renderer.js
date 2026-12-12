@@ -22,6 +22,7 @@ import {
   structureSpan,
 } from './road-structures.js';
 import { sprintArt } from './sprint-art.js';
+import { createCarArt } from './car-evolution.js';
 import { assets } from './assets.js';
 import { crewMotion, drawCockpitCrew } from './crew.js';
 import { shinjuku } from './tokyo-roads.js';
@@ -357,16 +358,11 @@ async function makeRenderer(canvas) {
   a.cityScenery = createCityScenery(PALETTE, a.vegetationSheet);
   a.cityBackdrops = createCityBackdrops(a.cityBuildings, PALETTE);
   const lights = dep8.createVehicleLights(ctx, PALETTE, a.cars);
-  const bodies = {
+  const carArt = createCarArt({
     roadster: { cars: a.cars, sideCar: a.sideCar },
     sprint: sprintArt(a),
-  };
-  const marine = Object.fromEntries(
-    Object.entries(bodies).map(([id, body]) => [
-      id,
-      dep9.createMarine(ctx, PALETTE, { ...a, ...body }, text, lights),
-    ]),
-  );
+  });
+  let marine, marineBody;
 
   const drawTunnels = createTunnelRenderer(ctx, PALETTE);
   const structures = createRoadStructures(ctx, PALETTE);
@@ -1319,6 +1315,7 @@ async function makeRenderer(canvas) {
     ctx.globalAlpha = (1 - m.park) * (1 - m.ship) * (m.recoveryAlpha ?? 1);
     const x = Math.round(position.x),
       y = Math.round(position.y),
+      left = x - Math.floor(sprite.width / 2),
       top = y - sprite.height,
       cut = Math.round(sprite.height * 0.3),
       cockpitX = x + (idx === 1 ? 2 : idx === 2 ? -2 : 0),
@@ -1333,7 +1330,7 @@ async function makeRenderer(canvas) {
         PLAYER_Y,
         m.weather.wet * (1 - m.shelter),
       );
-    ctx.drawImage(sprite, x - Math.floor(sprite.width / 2), top);
+    ctx.drawImage(sprite, left, top);
     drawCockpitCrew(ctx, a.occupants, m.crew, cockpitX, waistY);
     ctx.drawImage(
       sprite,
@@ -1341,20 +1338,21 @@ async function makeRenderer(canvas) {
       cut,
       sprite.width,
       sprite.height - cut,
-      x - Math.floor(sprite.width / 2),
+      left,
       top + cut,
       sprite.width,
       sprite.height - cut,
     );
-    if (activeGame?.brakingTime > 0)
-      dep8.drawBrakeLights(ctx, idx, x - Math.floor(sprite.width / 2), top);
+    if (activeGame)
+      dep8.drawChainBurst(ctx, activeGame, idx, left, top, PLAYER_Y);
+    if (activeGame?.brakingTime > 0) dep8.drawBrakeLights(ctx, idx, left, top);
     if (!m.noIndicators)
       lights.draw(
         idx,
         Math.abs(p.velocity) > 0.15 ? Math.sign(p.velocity) : 0,
         m.t,
         {
-          x: x - Math.floor(sprite.width / 2),
+          x: left,
           y: top,
           w: sprite.width,
           h: sprite.height,
@@ -1682,14 +1680,18 @@ async function makeRenderer(canvas) {
     }
   }
   function sea(m) {
-    marine[activeGame?.build?.id || 'roadster'](m);
+    const body = carArt(activeGame?.build);
+    if (marineBody !== body) {
+      marine = dep9.createMarine(ctx, PALETTE, { ...a, ...body }, text, lights);
+      marineBody = body;
+    }
+    marine(m);
   }
   function frame(
     n,
     { noSmoke = false, noIndicators = false, noOpenDoor = false } = {},
   ) {
-    const body = bodies[activeGame?.build?.id || 'roadster'];
-    a.cars = body.cars;
+    a.cars = carArt(activeGame?.build).cars;
     const t = Math.min(SECONDS - 0.02, Math.max(0, n / FPS)),
       m = motion(t, activeGame?.routeChoices);
     if (activeGame) {
@@ -1851,7 +1853,12 @@ async function makeRenderer(canvas) {
         }
       pickups(m, tunnelOcclusion);
       if (activeGame?.crash) accident(n, m);
-      else if (!noSmoke && !activeGame?.boosting && !activeGame?.duel?.burst)
+      else if (
+        !noSmoke &&
+        !activeGame?.boosting &&
+        !activeGame?.duel?.burst &&
+        !activeGame?.chain?.active
+      )
         smoke(n, m);
     }
     if (m.weather.dark > 0) {
@@ -1905,8 +1912,8 @@ async function makeRenderer(canvas) {
       drawEndingResults(ctx, game, text);
       return ctx.getImageData(0, 0, SIZE, SIZE).data;
     },
-    drawGarageCar(target, id, generation = 0) {
-      const sprite = bodies[id].sideCar;
+    drawGarageCar(target, id, generation = 0, livery) {
+      const sprite = carArt({ id, generation, livery }).sideCar;
       const g = target.getContext('2d');
       g.clearRect(0, 0, target.width, target.height);
       g.imageSmoothingEnabled = false;

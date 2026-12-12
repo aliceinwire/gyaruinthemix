@@ -16,6 +16,9 @@ import { cityIndexAt, sceneForStage } from './itinerary.js';
 import { TITLE_WINS, rivalPullingAway } from './rivals.js';
 import { shinjuku } from './tokyo-roads.js';
 import { cityPlaceAt } from './world.js';
+import { createTour } from './tour.js';
+import { forkEvents } from './chain-events.js';
+import { chainDisplay } from './chain-ui.js';
 import { createGarage } from './garage.js';
 import { garageControls, tuningGoal } from './garage-ui.js';
 import { createRally, makeTank } from './rally.js';
@@ -68,11 +71,22 @@ function updateRadioVisibility() {
 let saved = loadSave(storage);
 const rally = createRally(storage);
 const garage = createGarage(storage, rally);
+const tour = createTour(storage);
+const updateChain = chainDisplay($('chain-strip'), t);
+function equippedBuild(car) {
+  const { build, chainPerk } = garage.state(car);
+  return { ...build, chainPerk, livery: tour.state().livery };
+}
+function updateLineup() {
+  const city = cityAt(run);
+  run.rivals = tour.lineup(garage.rivals(), city);
+}
 if (saved) rally.importJourney(createRun(saved));
 const garageDialog = $('garage-dialog');
 let trialReturn = null;
 const refreshCars = garageControls({
   garage,
+  tour,
   rally,
   t,
   locks: navigator.locks,
@@ -98,7 +112,7 @@ const highScores = { stock: readBest(BEST_KEY), tuned: readBest(tunedBestKey) };
 function tourBest() {
   return highScores[run.tuned ? 'tuned' : 'stock'];
 }
-let run = createRun(null, rally.equipment(), garage.state().build);
+let run = createRun(null, rally.equipment(), equippedBuild());
 run.reducedMotion = window.matchMedia(
   '(prefers-reduced-motion: reduce)',
 ).matches;
@@ -233,6 +247,14 @@ function updateOverlay() {
         ? 'finishedCopy'
         : 'intro',
   );
+  if (
+    overlay === 'finished' &&
+    run.endingTitle &&
+    run.endingTitle !== 'sunset'
+  ) {
+    $('overlay-heading').textContent = t(run.endingTitle);
+    $('overlay-copy').textContent = t(run.endingTitle + 'Copy');
+  }
   if (overlay === 'paused' && !run.trial) {
     const state = garage.state();
     $('overlay-copy').textContent = state.choices.length
@@ -306,14 +328,14 @@ function start(continueSaved = false) {
   run = createRun(
     continueSaved ? saved : null,
     rally.equipment(),
-    garage.state().build,
+    equippedBuild(),
   );
   beginDrive();
   storeCheckpoint();
 }
 function beginDrive() {
   hideStamp();
-  run.rivals = garage.rivals();
+  updateLineup();
   run.reducedMotion = reduced.checked;
   run.status = 'running';
   effects.unlock();
@@ -454,6 +476,7 @@ function updateUI() {
     $('city-place').textContent = place;
   document.body.dataset.control = control.kind;
   const fork = NAV.upcoming(run.progress, NAV.routeChoicesAt(run));
+  updateChain(run, fork, control.kind === 'car');
   updateRivalCall(playable, fork);
   const checkpoint = run.checkpointResult;
   $('checkpoint-result').hidden =
@@ -567,7 +590,12 @@ function updateUI() {
       $('live-status').textContent =
         side && fork.id !== shinjuku.id
           ? `${t('next')} ${fork.selected[1]}`
-          : $('road-message').textContent;
+          : [
+              $('road-message').textContent,
+              !side && !run.trial && forkEvents(fork, t),
+            ]
+              .filter(Boolean)
+              .join(' · ');
     }
   }
   previousEvent = run.event;
@@ -765,7 +793,7 @@ function updateGarage() {
 function applyEquipment(car = run.build.id) {
   // Touring and Traffic are permanent unlocks; an active trial keeps its starting spec.
   if (run.trial || !['ready', 'paused', 'running'].includes(run.status)) return;
-  const next = garage.state(car).build;
+  const next = equippedBuild(car);
   if (next.id !== run.build.id || next.specialty !== run.build.specialty)
     run.brakingTime = run.exitTime = 0;
   if (
@@ -776,7 +804,7 @@ function applyEquipment(car = run.build.id) {
     if (run.duel.ended === null) run.duel.phase = 'chase';
   }
   run.build = next;
-  run.rivals = garage.rivals();
+  updateLineup();
   if (isTunedCar(run.build)) run.tuned = true;
   needsDraw = true;
   const spec = rally.equipment();
@@ -956,15 +984,35 @@ function loop(now) {
   if (run.status === 'running') {
     const wasCrashing = Boolean(run.crash);
     const previousHearts = run.hearts;
+    const previousBursts = run.chain.count;
     const previousImpact = run.duel?.impactAt;
     const previousCheckpoint = run.checkpoint;
     const epoch = run.controlEpoch;
     step(run, input(now), dt);
+    const burst = run.chain.count > previousBursts;
+    if (burst) {
+      const city = sceneForStage(run.chain.burstStage, run.routeChoices).name;
+      const earnedRegion = tour.burst(city);
+      const trained = garage.trainParked(run.build.id, city);
+      if (earnedRegion || trained)
+        Object.assign(run.chain, {
+          earnedRegion,
+          trained,
+          awardedAt: run.elapsed,
+        });
+      effects.burst();
+    }
     if (run.rivalVictory) {
-      const { car, city, id } = run.rivalVictory;
+      const { car, city, id, slingshot } = run.rivalVictory;
       const previousInvites = run.rivals.invited.length;
+      if (tour.win(city, id, slingshot)) {
+        const record = tour.state();
+        // A pass can clear the finish line in the same simulation frame.
+        if (run.duel?.phase === 'won') run.duel.paintWins = record.wins[id];
+        run.build.livery = record.livery;
+      }
       const newCity = garage.winRival(car, city, id);
-      run.rivals = garage.rivals();
+      updateLineup();
       if (run.duel?.phase === 'won') {
         if (run.rivals.invited.length > previousInvites)
           run.duel.invitation = run.rivals.invited.at(-1).name;
@@ -976,7 +1024,7 @@ function loop(now) {
     }
     if (run.duel?.impactAt != null && run.duel.impactAt !== previousImpact)
       effects.impact(run.duel.phase === 'scrape');
-    if (run.hearts > previousHearts) effects.pickup();
+    if (!burst && run.hearts > previousHearts) effects.pickup();
     if (epoch !== run.controlEpoch) {
       for (const code of physicallyHeld) blockedKeys.add(code);
       clearInput();
@@ -1049,7 +1097,10 @@ function loop(now) {
         storage?.setItem(run.tuned ? tunedBestKey : BEST_KEY, String(record));
         if (run.status === 'finished') storage?.removeItem(SAVE_KEY);
       } catch {}
-      if (run.status === 'finished') saved = null;
+      if (run.status === 'finished') {
+        saved = null;
+        run.endingTitle = tour.state().ending;
+      }
       effects.pause();
       clearInput();
       showOverlay(run.status === 'finished' ? null : run.status);

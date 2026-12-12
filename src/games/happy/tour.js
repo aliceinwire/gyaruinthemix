@@ -1,0 +1,141 @@
+import { CARS } from './garage.js';
+import { cityNamed } from './itinerary.js';
+import { profileStorage } from './profile-storage.js';
+import { RIVALS } from './rivals.js';
+
+export const LIVERY_WINS = 3;
+export const REGION_GOAL = 4;
+
+// Both exits of a junction share the same stage index.
+const regions = [
+  ['tokyo', 'SHIBUYA'],
+  ['kanagawa', 'HAKONE'],
+  ['tokai', 'NAGOYA'],
+  ['kansai', 'HIMEJI'],
+  ['chugoku', 'SHIMONOSEKI'],
+  ['kyushu', 'KAGOSHIMA'],
+].map(([name, last]) => ({ name, end: cityNamed(last).index }));
+
+export const REGION_NAMES = regions.map(({ name }) => name);
+
+function regionFor(city) {
+  const index = cityNamed(city)?.index;
+  return regions.find(({ end }) => index <= end)?.name;
+}
+
+function canRace(city) {
+  return city !== 'NAKANO' && Boolean(regionFor(city));
+}
+
+export function createTour(storage) {
+  const db = profileStorage(storage, 'gyaruinthemix.happy.tour.v1.');
+
+  function progress() {
+    const wins = Object.fromEntries(RIVALS.map(({ id }) => [id, 0]));
+    for (const key of db.keys('win.')) {
+      const [, id, city, extra] = key.split('.');
+      if (
+        extra === undefined &&
+        Object.hasOwn(wins, id) &&
+        canRace(city) &&
+        db.read(key) === '1'
+      )
+        wins[id] = Math.min(LIVERY_WINS, wins[id] + 1);
+    }
+    return wins;
+  }
+
+  function credit(wins, city, id) {
+    if (!canRace(city)) return false;
+    if (!Object.hasOwn(wins, id) || wins[id] >= LIVERY_WINS) return false;
+    const key = 'win.' + id + '.' + city;
+    if (db.read(key) === '1') return false;
+    db.write(key, '1');
+    wins[id]++;
+    if (wins[id] === LIVERY_WINS) db.write('latest', id);
+    return true;
+  }
+
+  // Credit earlier garage victories once per challenger and city across both cars.
+  const garage = profileStorage(storage, 'gyaruinthemix.happy.garage.v1.');
+  const previous = progress();
+  for (const key of garage.keys('rival.')) {
+    const [, car, city, extra] = key.split('.');
+    if (extra === undefined && CARS.includes(car))
+      credit(previous, city, garage.read(key));
+  }
+
+  function state() {
+    const wins = progress();
+    const liveries = Object.keys(wins).filter((id) => wins[id] === LIVERY_WINS);
+    const selected = db.read('selected') ?? db.read('latest');
+    const titles = REGION_NAMES.filter(
+      (name) => db.read('region.' + name) === '1',
+    );
+    const slingshots = Object.keys(wins).filter(
+      (id) => db.read('sling.' + id) === '1',
+    );
+    const rivalsWon = liveries.length === RIVALS.length;
+    const champion = titles.length >= REGION_GOAL;
+    return {
+      wins,
+      liveries,
+      slingshots,
+      livery: liveries.includes(selected) ? selected : 'stock',
+      regions: titles,
+      ending: champion
+        ? rivalsWon && slingshots.length === RIVALS.length
+          ? 'perfectTour'
+          : 'regionChampions'
+        : rivalsWon
+          ? 'rivalQueens'
+          : 'sunset',
+    };
+  }
+
+  return {
+    win(city, id, slingshot = false) {
+      const wins = progress();
+      // A successful slingshot still counts after the paint has unlocked.
+      if (slingshot && canRace(city) && Object.hasOwn(wins, id))
+        db.write('sling.' + id, '1');
+      return credit(wins, city, id);
+    },
+    state,
+    burst(city) {
+      const name = regionFor(city);
+      if (!name || db.read('region.' + name) === '1') return null;
+      db.write('region.' + name, '1');
+      return name;
+    },
+    equip(id) {
+      if (id !== 'stock' && !state().liveries.includes(id)) return false;
+      db.write('selected', id);
+      return true;
+    },
+    lineup(lineup, city) {
+      if (lineup.preferred) return lineup;
+      const wins = progress();
+      const preferred = lineup.invited
+        .filter(
+          ({ id }) =>
+            wins[id] < LIVERY_WINS && db.read('win.' + id + '.' + city) !== '1',
+        )
+        .sort((a, b) => wins[a.id] - wins[b.id])[0];
+      if (preferred) return { ...lineup, preferred };
+      const pending = lineup.invited.filter(
+        ({ id }) => db.read('sling.' + id) !== '1',
+      );
+      if (
+        pending.length &&
+        canRace(city) &&
+        Object.values(wins).every((n) => n === LIVERY_WINS)
+      )
+        return {
+          ...lineup,
+          preferred: pending[cityNamed(city).index % pending.length],
+        };
+      return lineup;
+    },
+  };
+}

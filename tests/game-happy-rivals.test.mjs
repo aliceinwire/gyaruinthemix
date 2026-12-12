@@ -78,6 +78,7 @@ test('gesture lane changes build a tow and win a rolling duel on the first visit
     car: 'roadster',
     city: 'SHINJUKU',
     id: 'miki',
+    slingshot: true,
   });
   run.rivals = tourRivals(1, 'aya');
   until(
@@ -307,6 +308,7 @@ for (const rival of RIVALS) {
       swipe(gestures, run, direction === 'left' ? -1 : 1);
       until(run, () => run.duel?.phase === 'passing', input, 60);
       until(run, () => run.duel?.phase === 'won', input, 240);
+      assert.equal(run.rivalVictory.slingshot, true);
       assert.equal(run.health, 100);
     },
   );

@@ -43,9 +43,14 @@ function rivalDepth(run, duel) {
 }
 
 function winPass(run, duel) {
+  run.rivalVictory = {
+    car: run.build.id,
+    city: duel.city,
+    id: duel.rival.id,
+    slingshot: duel.phase === 'passing',
+  };
   duel.phase = 'won';
   duel.ended = run.elapsed;
-  run.rivalVictory = { car: run.build.id, city: duel.city, id: duel.rival.id };
 }
 
 function rivalContact(run, duel, gap, width) {

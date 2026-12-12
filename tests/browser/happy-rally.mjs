@@ -35,7 +35,7 @@ export async function checkHappyRally(page) {
   assert.notEqual(carArt[0], carArt[1]);
   await page.locator('[data-target="acceleration"]').click();
   await page.locator('.garage-album summary').click();
-  await page.locator('.garage-accessory summary').click();
+  await page.locator('summary[data-copy="tankBase"]').click();
   assert.equal(
     await page.locator('#stamp-count').innerText(),
     `3 / ${ALL_CITIES.length}`,
@@ -100,6 +100,7 @@ export async function checkHappyRally(page) {
   );
   await page.locator('#launch-trial').click();
   assert.equal(await page.locator('#car-name').innerText(), 'Shinjuku Sprint');
+  assert.equal(await page.locator('#chain-strip').isVisible(), false);
   await page.locator('#pause').click();
   await page.locator('#leave-trial').click();
   assert.equal(await progress(), paused);
@@ -141,6 +142,8 @@ export async function checkHappyRally(page) {
     /0\/3/,
   );
   assert.match(await page.locator('#garage-rate').innerText(), /\+2/);
+  assert.equal(await page.locator('#garage-chain').inputValue(), 'overdrive');
+  await page.locator('#garage-auto').check();
   assert.equal(
     await page.locator('[data-generation="roadster"]').innerText(),
     'GEN 1',
@@ -155,6 +158,7 @@ export async function checkHappyRally(page) {
   await page.locator('#start:not([disabled])').waitFor();
   await page.locator('#open-garage').click();
   assert.equal(await page.locator('#garage-specialty').inputValue(), 'launch');
+  assert.ok(await page.locator('#garage-auto').isChecked());
   assert.equal(await page.locator('#tank-setup').inputValue(), 'traffic');
   assert.match(await page.locator('#car-records').innerText(), /CHOFU 00:/);
   assert.ok(

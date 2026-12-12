@@ -1442,3 +1442,115 @@ body[data-screen='crashed'] .start-actions {
 #rivals-title {
   display: inline;
 }
+
+#chain-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 7px;
+  margin-top: 7px;
+  font:
+    bold 11px/1.3 ArcadeMono,
+    monospace;
+  color: #f6c6e2;
+}
+#chain-strip.at-sea {
+  visibility: hidden;
+}
+.chain-pips {
+  display: flex;
+  gap: 3px;
+  transform: skewX(-13deg);
+}
+.chain-pips i {
+  width: 10px;
+  height: 8px;
+  background: #52334f;
+  box-shadow: inset 0 0 0 1px #88627f;
+}
+.chain-pips .earned {
+  background: var(--pink);
+  box-shadow: inset 0 2px #ffb1d5;
+}
+#chain-cue {
+  color: #f0e8ff;
+  font-family: Arial, 'Hiragino Kaku Gothic ProN', Meiryo, sans-serif;
+}
+#chain-strip.firing,
+#chain-strip.firing #chain-cue {
+  color: #8dfff8;
+}
+.firing .chain-pips i {
+  background: #69edea;
+  box-shadow:
+    inset 0 2px #edfffd,
+    0 0 6px #4bdad7;
+}
+@media (min-width: 851px), (max-height: 620px) and (orientation: landscape) {
+  #chain-cue {
+    flex-basis: 100%;
+  }
+}
+#garage-dialog section label:not([hidden]) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+#garage-dialog select {
+  max-width: 100%;
+}
+#auto-label {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 0.65rem;
+}
+#garage-auto {
+  accent-color: var(--pink);
+}
+#chain-install,
+#paint-label {
+  color: #b8f1ef;
+}
+.challengers {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0.6rem 0;
+}
+.rival-badge {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  border: 1px solid #714366;
+  padding: 0.4rem;
+  font-size: 0.78rem;
+  background: #301934;
+  border-radius: 4px;
+}
+.rival-badge img {
+  image-rendering: pixelated;
+}
+.region-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  list-style: none;
+  padding: 0;
+  gap: 5px;
+  font-size: 0.8rem;
+}
+.region-list li {
+  padding: 0.4rem 0;
+  text-align: center;
+  background: #332439;
+  color: #d1bfd3;
+  border: 1px solid transparent;
+}
+.region-list .earned {
+  border-color: #ff8aca;
+  background: #49203e;
+  color: #ffd6e8;
+}
+#tour-title {
+  color: var(--cyan);
+}

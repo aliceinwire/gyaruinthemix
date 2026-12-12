@@ -36,7 +36,12 @@ export function drawEndingResults(ctx, game, text) {
       label(score, 302 - score.length * 6, at, 29);
     });
   } else {
-    centre('SUNSET RUN COMPLETE', 66, 20);
+    const title = {
+      regionChampions: 'REGIONAL CHAMPIONS',
+      rivalQueens: 'RIVAL QUEENS',
+      perfectTour: 'PERFECT TOUR',
+    }[game.endingTitle];
+    centre(title || 'SUNSET RUN COMPLETE', 66, 20);
     centre('TOTAL TIME', 101, 10);
     centre(formatDuration(game.elapsed), 118, 29, 2);
     centre('TOTAL SCORE', 160, 10);

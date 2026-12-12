@@ -65,6 +65,9 @@ export function createPickupSound({
     pickup() {
       return playTone('triangle', 880, 1320);
     },
+    burst() {
+      return playTone('triangle', 660, 1760);
+    },
     impact(scrape) {
       return scrape
         ? playTone('sawtooth', 140, 75)
