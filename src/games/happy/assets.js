@@ -16,9 +16,9 @@ export function assets() {
   pending ??= Promise.all([
     load('/game/art/sprites.png'),
     load(CRASH_ART.src),
-    load('/game/art/miki-coupe.png'),
-    load('/game/art/aya-hatch.png'),
-    load('/game/art/rin-drift.png'),
+    load('/game/art/miki-roadster.png'),
+    load('/game/art/aya-roadster.png'),
+    load('/game/art/rin-roadster.png'),
     ...LANDMARK_SHEETS.map((sheet) => load(sheet.src)),
     ...CITY_ART_SHEETS.map((sheet) => load(sheet.src)),
     load('/game/art/vegetation.png'),

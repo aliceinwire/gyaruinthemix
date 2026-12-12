@@ -134,9 +134,9 @@ test('the artwork loader waits for every city atlas, caches success and retries 
     assert.deepEqual(
       Object.values(loaded.rivalCars).map((image) => image.path),
       [
-        '/game/art/miki-coupe.png',
-        '/game/art/aya-hatch.png',
-        '/game/art/rin-drift.png',
+        '/game/art/miki-roadster.png',
+        '/game/art/aya-roadster.png',
+        '/game/art/rin-roadster.png',
       ],
     );
     assert.equal(loaded.vegetationSheet.path, '/game/art/vegetation.png');
@@ -180,10 +180,9 @@ test('the independent radio keeps Japanese and Italian controls without retired 
 
 test('each rival has distinct driver and rear artwork matching her collision width', async () => {
   const { RIVALS } = await import('../src/games/happy/rivals.js');
-  const models = { miki: 'coupe', aya: 'hatch', rin: 'drift' };
   const art = new Set();
   for (const rival of RIVALS) {
-    for (const role of ['portrait', models[rival.id]]) {
+    for (const role of ['portrait', 'roadster']) {
       const file = new URL(
         `../public/game/art/${rival.id}-${role}.png`,
         import.meta.url,
@@ -195,6 +194,17 @@ test('each rival has distinct driver and rear artwork matching her collision wid
       assert.equal(info.width, role === 'portrait' ? 80 : rival.width);
       assert.ok(data.some((v, i) => i % 4 === 3 && v === 0));
       assert.ok(data.some((v, i) => i % 4 === 3 && v > 245));
+      if (role === 'roadster') {
+        // Above the windscreen the passenger side is open and the driver is visible.
+        const row = Math.floor(info.height * 0.16);
+        const opaque = (x) => data[4 * (row * info.width + x) + 3] > 128;
+        const columns = Array.from({ length: info.width }, (_, x) => x);
+        assert.ok(!columns.slice(0, info.width * 0.4).some(opaque), rival.id);
+        assert.ok(
+          columns.slice(info.width / 2).filter(opaque).length >= 5,
+          rival.id,
+        );
+      }
       art.add(createHash('sha256').update(data).digest('hex'));
     }
   }

@@ -216,7 +216,7 @@ export const COPY = {
     fallback: 'ブラウザでCanvasを有効にして遊んでな。',
   },
   en: {
-    miki_chase: 'Chana: Pink coupe on the right! Follow Miki.',
+    miki_chase: 'Chana: Pink convertible on the right! Follow Miki.',
     miki_catch: 'Chana: Miki’s pulling away. Boost to catch up!',
     miki_drafting: 'Chana: In Miki’s draft. Hold this lane.',
     miki_wait: 'Chana: Traffic in the middle. Hold the draft.',
@@ -436,7 +436,7 @@ export const COPY = {
     fallback: 'Enable Canvas in your browser to play.',
   },
   it: {
-    miki_chase: 'Chana: Coupé rosa a destra! Segui Miki.',
+    miki_chase: 'Chana: Cabrio rosa a destra! Segui Miki.',
     miki_catch: 'Chana: Miki si allontana. Usa il boost!',
     miki_drafting: 'Chana: Sei nella scia di Miki. Tieni la corsia.',
     miki_wait: 'Chana: Traffico al centro. Resta in scia.',
