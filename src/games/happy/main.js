@@ -111,6 +111,24 @@ const gestures = installGestureInput(canvas, {
 });
 const reduced = $('gentle-motion');
 reduced.checked = run.reducedMotion;
+const stampNotice = $('stamp-notice');
+const stampImage = stampNotice.querySelector('img');
+let stampTimer;
+function hideStamp() {
+  clearTimeout(stampTimer);
+  stampNotice.hidden = true;
+  // Detach the finished GIF so the next city starts with the press again.
+  stampImage.src = '/game/art/city-stamp.png';
+}
+function showStamp(city) {
+  clearTimeout(stampTimer);
+  $('stamp-city').textContent = city;
+  stampImage.src = reduced.checked
+    ? '/game/art/city-stamp.png'
+    : '/game/art/city-stamp.gif';
+  stampNotice.hidden = false;
+  stampTimer = setTimeout(hideStamp, 2400);
+}
 let renderer = null,
   needsDraw = true,
   ready = false,
@@ -281,6 +299,7 @@ function start(continueSaved = false) {
   storeCheckpoint();
 }
 function beginDrive() {
+  hideStamp();
   run.rivals = garage.rivals();
   run.reducedMotion = reduced.checked;
   run.status = 'running';
@@ -384,7 +403,7 @@ function updateUI() {
     : '';
   if (checkpoint && checkpointCopyKey !== checkpointKey) {
     $('checkpoint-city').textContent =
-      `${checkpoint.name} / ${t('cityClear')}${checkpoint.tankUnlocked ? ' · ' + t('tankUnlocked') : checkpoint.newStamp ? ' · ' + t('newStamp') : ''}`;
+      `${checkpoint.name} / ${t('cityClear')}${checkpoint.tankUnlocked ? ' · ' + t('tankUnlocked') : ''}`;
     const reward = rewardText(checkpoint);
     $('garage-reward').textContent = reward;
     $('garage-reward').hidden = !reward;
@@ -812,6 +831,8 @@ $('radio-toggle').addEventListener('click', () => {
 });
 reduced.addEventListener('change', () => {
   run.reducedMotion = reduced.checked;
+  if (reduced.checked && !stampNotice.hidden)
+    stampImage.src = '/game/art/city-stamp.png';
   needsDraw = true;
 });
 $('music').addEventListener('click', () => {
@@ -911,6 +932,7 @@ function loop(now) {
       const hadSprint = garage.owns('sprint');
       result.newStamp = !rally.stamped(result.name);
       rally.complete(result, run.tank);
+      if (result.newStamp) showStamp(result.name);
       result.sprintUnlocked = !hadSprint && garage.owns('sprint');
       Object.assign(result, garage.clear(run.build, run.driveId, result.index));
       result.tankUnlocked = result.newStamp && rally.cities.length === 3;

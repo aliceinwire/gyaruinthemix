@@ -327,6 +327,7 @@ canvas {
   margin: 0 0 9px;
 }
 .city-heading {
+  position: relative;
   display: flex;
   align-items: baseline;
   gap: 10px;
@@ -345,6 +346,34 @@ canvas {
     monospace;
   color: var(--muted);
   white-space: nowrap;
+}
+.city-heading:has(.stamp-notice:not([hidden])) #city-count {
+  visibility: hidden;
+}
+.stamp-status {
+  position: absolute;
+  inset: 0 0 auto auto;
+  pointer-events: none;
+}
+.stamp-notice {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--pink);
+  font:
+    bold 10px/1.15 ArcadeMono,
+    monospace;
+  white-space: nowrap;
+}
+.stamp-notice img {
+  display: block;
+  width: 32px;
+  height: auto;
+  image-rendering: pixelated;
+}
+.stamp-notice strong {
+  display: block;
+  color: #fff1cc;
 }
 progress {
   display: block;

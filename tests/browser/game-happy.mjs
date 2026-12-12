@@ -8,6 +8,7 @@ import { checkHappyRoutes } from './happy-routes.mjs';
 import { checkHappyRally } from './happy-rally.mjs';
 import { checkHappyRadio } from './happy-radio.mjs';
 import { checkHappyScenery } from './happy-scenery.mjs';
+import { checkHappyStamps } from './happy-stamps.mjs';
 import { cityNamed } from '../../src/games/happy/itinerary.js';
 import { citySave } from './happy-save.mjs';
 
@@ -20,6 +21,7 @@ export async function checkHappyGame(browser, { root, csp }) {
     '.js': 'application/javascript',
     '.css': 'text/css',
     '.png': 'image/png',
+    '.gif': 'image/gif',
     '.json': 'application/json',
     '.svg': 'image/svg+xml',
   };
@@ -195,6 +197,7 @@ export async function checkHappyGame(browser, { root, csp }) {
         await checkHappyResults(context, page, { output });
         await checkHappyRoutes(page, { output });
       }
+      if (width === 320) await checkHappyStamps(page);
       assert.deepEqual(await page.evaluate(() => window.happyCsp), []);
       if (width === 390 || width === 1440) {
         await page.close();
