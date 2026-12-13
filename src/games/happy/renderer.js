@@ -23,6 +23,11 @@ import {
 } from './road-structures.js';
 import { cometArt } from './comet-art.js';
 import { sprintArt } from './sprint-art.js';
+import { projectBody } from './club-project.js';
+import { drawShow } from './club-show.js';
+import { drawScout } from './club-team.js';
+import { drawPit, drawMechanics } from './club-pit.js';
+import { drawMeet, meetGate } from './club-meet.js';
 import { createCarArt } from './car-evolution.js';
 import { assets } from './assets.js';
 import { crewMotion, drawCockpitCrew } from './crew.js';
@@ -1316,7 +1321,7 @@ async function makeRenderer(canvas) {
     ctx.save();
     ctx.globalAlpha = (1 - m.park) * (1 - m.ship) * (m.recoveryAlpha ?? 1);
     const x = Math.round(position.x),
-      y = Math.round(position.y),
+      y = Math.round(position.y - (activeGame?.jumpLift || 0)),
       left = x - Math.floor(sprite.width / 2),
       top = y - sprite.height,
       cut = Math.round(sprite.height * 0.3),
@@ -1324,7 +1329,7 @@ async function makeRenderer(canvas) {
       waistY = top + cut + 3;
     ctx.fillStyle = PALETTE[0];
     ctx.fillRect(x - 21, PLAYER_Y - 1, 42, 3);
-    if (activeGame)
+    if (activeGame && !activeGame.jumpLift)
       dep8.drawDriveLights(
         ctx,
         activeGame,
@@ -1346,7 +1351,14 @@ async function makeRenderer(canvas) {
       sprite.height - cut,
     );
     if (activeGame)
-      dep8.drawChainBurst(ctx, activeGame, idx, left, top, PLAYER_Y);
+      dep8.drawChainBurst(
+        ctx,
+        activeGame,
+        idx,
+        left,
+        top,
+        activeGame.jumpLift ? y : PLAYER_Y,
+      );
     if (activeGame?.brakingTime > 0) dep8.drawBrakeLights(ctx, idx, left, top);
     if (!m.noIndicators)
       lights.draw(
@@ -1360,6 +1372,7 @@ async function makeRenderer(canvas) {
           h: sprite.height,
         },
       );
+    if (activeGame?.club?.id === 'pit') drawMechanics(ctx, activeGame, x, y);
     ctx.restore();
   }
   function accident(n, m) {
@@ -1681,8 +1694,32 @@ async function makeRenderer(canvas) {
       ctx.restore();
     }
   }
+  function currentBody() {
+    return projectBody(
+      carArt(activeGame?.build),
+      activeGame?.club?.state.project,
+    );
+  }
+  function drawActivity(m) {
+    const mode = activeGame?.club?.id;
+    if (
+      !mode ||
+      activeGame.crash ||
+      controlAt(activeGame.progress).phase !== 'road'
+    )
+      return;
+    const point = (z) => project(z, m);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 32, 320, 250);
+    ctx.clip();
+    if (mode === 'pit') drawPit(ctx, activeGame, point);
+    if (mode === 'show') drawShow(ctx, activeGame, point);
+    if (mode === 'team') drawScout(ctx, activeGame, m, project, carArt);
+    ctx.restore();
+  }
   function sea(m) {
-    const body = carArt(activeGame?.build);
+    const body = currentBody();
     if (marineBody !== body) {
       marine = dep9.createMarine(ctx, PALETTE, { ...a, ...body }, text, lights);
       marineBody = body;
@@ -1693,7 +1730,7 @@ async function makeRenderer(canvas) {
     n,
     { noSmoke = false, noIndicators = false, noOpenDoor = false } = {},
   ) {
-    a.cars = carArt(activeGame?.build).cars;
+    a.cars = currentBody().cars;
     const t = Math.min(SECONDS - 0.02, Math.max(0, n / FPS)),
       m = motion(t, activeGame?.routeChoices);
     if (activeGame) {
@@ -1746,6 +1783,7 @@ async function makeRenderer(canvas) {
       ground(m);
       const roadOcclusion = createRoadOcclusion(m);
       const tunnelOcclusion = drawTunnels(m);
+      drawActivity(m);
       const objects = WORLD.objects(m.travel, m.routeChoices);
       objects.push(
         ...trafficAt(activeGame?.progress ?? t, activeGame?.traffic).map(
@@ -1756,6 +1794,10 @@ async function makeRenderer(canvas) {
         ),
         ...NAV.objects(m.travel, m.routeChoices, activeGame?.routePreview),
       );
+      if (activeGame?.club?.id === 'meet' && !activeGame.crash) {
+        const gate = meetGate(activeGame);
+        if (gate) objects.push(gate);
+      }
       const rival = rivalSprite(activeGame);
       if (rival) objects.push(rival);
       if (!activeGame?.crash) objects.push({ type: 'player', z: R.PLAYER_Z });
@@ -1842,6 +1884,8 @@ async function makeRenderer(canvas) {
               ['pier', 'retaining'].includes(o.type),
             );
           if (o.type === 'player') player(n, m);
+          else if (o.type === 'meet')
+            drawMeet(ctx, activeGame, (z) => project(z, m), text);
           else if (o.type === 'landmark') landmark(o, m);
           else if (o.type === 'traffic') traffic(o, m);
           else if (o.type === 'rail' || o.type === 'forkRail') rail(o, m);
@@ -1857,6 +1901,7 @@ async function makeRenderer(canvas) {
       if (activeGame?.crash) accident(n, m);
       else if (
         !noSmoke &&
+        !activeGame?.jumpLift &&
         !activeGame?.boosting &&
         !activeGame?.duel?.burst &&
         !activeGame?.chain?.active
@@ -1914,8 +1959,11 @@ async function makeRenderer(canvas) {
       drawEndingResults(ctx, game, text);
       return ctx.getImageData(0, 0, SIZE, SIZE).data;
     },
-    drawGarageCar(target, id, generation = 0, livery) {
-      const sprite = carArt({ id, generation, livery }).sideCar;
+    drawGarageCar(target, id, generation = 0, livery, project) {
+      const sprite = projectBody(
+        carArt({ id, generation, livery }),
+        project,
+      ).sideCar;
       const g = target.getContext('2d');
       g.clearRect(0, 0, target.width, target.height);
       g.imageSmoothingEnabled = false;

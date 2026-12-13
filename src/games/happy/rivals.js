@@ -32,6 +32,37 @@ const DEPTH_PER_SECOND = 64;
 const BUMPER = CONTACT_DEPTH / DEPTH_PER_SECOND;
 const APPROACH = 1.55;
 const APPROACH_DEPTH = 2.65;
+const AYA_MOVE = 5;
+
+function draftRange(duel) {
+  // Leave room for a swipe already cued at the very edge of the draft.
+  const base = duel.rival.id === 'miki' ? 1.65 : 2.2;
+  const range = duel.notes ? base * 1.2 : base;
+  return duel.phase === 'ready' ? range + 0.06 : range;
+}
+
+function movingToMiddle(run, duel, ahead = 0) {
+  return (
+    duel.rival.id === 'aya' && run.progress + ahead - duel.start > AYA_MOVE
+  );
+}
+
+function recoveringFromTraffic(run, duel) {
+  return duel.trafficHit && run.elapsed - duel.trafficHit.at < 0.5;
+}
+
+export function rivalLine(run) {
+  const { duel } = run;
+  if (
+    !duel.notes ||
+    recoveringFromTraffic(run, duel) ||
+    movingToMiddle(run, duel)
+  )
+    return null;
+  const { id, lane } = duel.rival;
+  if (Math.abs(duel.lane - lane) > 0.2) return null;
+  return id + 'Line';
+}
 
 function approachOffset(age) {
   const u = clamp(age / APPROACH);
@@ -93,18 +124,30 @@ function passOpen(run, duel, lane, width, lookahead) {
   );
 }
 
-function passingDirection(run, duel, width, lookahead) {
+function passingDirection(run, duel, width, lookahead, preferred, pace) {
   // Keep a clear route stable while the player responds to the arrow.
-  const first = duel.passDirection === 'left' ? -1 : 1;
-  for (const side of [first, -first]) {
-    if (passOpen(run, duel, duel.draftLane + side, width, lookahead))
-      return side < 0 ? 'left' : 'right';
+  const first = preferred === 'left' ? -1 : 1;
+  // From the middle, prefer a gap that stays open through the whole swipe.
+  const margins = !preferred && duel.draftLane === 0 ? [0.45 * pace, 0] : [0];
+  for (const margin of margins) {
+    for (const side of [first, -first]) {
+      if (passOpen(run, duel, duel.draftLane + side, width, lookahead + margin))
+        return side < 0 ? 'left' : 'right';
+    }
   }
   return null;
 }
 
 function race(run, duel, gap, pace, dt, roadWidth) {
+  const preferred = duel.passDirection || duel.preview;
+  duel.passDirection = duel.preview = null;
   const width = contactWidth(duel.rival.width, roadWidth);
+  if (run.airborne) {
+    duel.charge = duel.burst = 0;
+    duel.phase = 'chase';
+    if (gap <= -BUMPER && Math.abs(run.lane) <= 1.32) winPass(run, duel);
+    return;
+  }
   if (rivalContact(run, duel, gap, width)) return;
   if (duel.impactAt != null && run.elapsed - duel.impactAt < 0.7) return;
   const offset = duel.lane - run.lane;
@@ -125,7 +168,7 @@ function race(run, duel, gap, pace, dt, roadWidth) {
   }
   if (
     gap < BUMPER ||
-    gap > (miki ? 1.65 : 2.2) ||
+    gap > draftRange(duel) ||
     run.speed < 230 ||
     (miki && offset < -0.53)
   ) {
@@ -151,22 +194,40 @@ function race(run, duel, gap, pace, dt, roadWidth) {
     duel.phase = 'wait';
     return;
   }
+  const chargeTime = run.build.draftKit ? 0.45 : 1.1;
   if (aligned) {
-    duel.charge = Math.min(
-      1,
-      duel.charge + dt / (run.build.draftKit ? 0.45 : 1.1),
-    );
+    duel.charge = Math.min(1, duel.charge + dt / chargeTime);
     duel.phase = 'drafting';
   }
-  if (duel.charge === 1) {
+  if (duel.charge === 1 || (aligned && duel.notes >= 2)) {
     // Allow time for one lane change and the player's rear bumper to clear the rival.
     const passTime = 0.55 + (gap + BUMPER) / (0.55 * pace);
     // Leave half a second to react before showing the arrow.
-    const lookahead = pace * (1.58 * passTime + (ready ? 0 : 0.5));
+    const remaining = (1 - duel.charge) * chargeTime;
+    // Aya can take the middle before the draft finishes charging.
+    if (
+      remaining > 0 &&
+      duel.draftLane === -1 &&
+      movingToMiddle(run, duel, remaining * pace)
+    )
+      return;
+    const lookahead = pace * (1.58 * passTime + (ready ? 0 : 0.5) + remaining);
     const target = Math.round(run.lane);
     if (Math.abs(offset) < Math.max(0.53, width)) {
-      duel.passDirection = passingDirection(run, duel, width, lookahead);
-      duel.phase = duel.passDirection ? 'ready' : 'wait';
+      const direction = passingDirection(
+        run,
+        duel,
+        width,
+        lookahead,
+        preferred,
+        pace,
+      );
+      if (duel.charge < 1) {
+        duel.preview = direction;
+        return;
+      }
+      duel.passDirection = direction;
+      duel.phase = direction ? 'ready' : 'wait';
       return;
     }
     // Check the actual exit again. Traffic can move after the cue.
@@ -213,6 +274,7 @@ export function stepRival(run, road, control, pace, dt) {
     if (fork?.alternate && !run.routeChoices[fork.id]) return;
     duel = run.duel = {
       rival,
+      notes: run.rivalNotes?.[rival.id] || 0,
       city: road.name,
       position:
         run.progress + APPROACH_DEPTH + (rival.id === 'miki' ? 0.45 : 0.62),
@@ -232,11 +294,10 @@ export function stepRival(run, road, control, pace, dt) {
     return;
   }
   duel.burst = Math.max(0, duel.burst - dt);
-  const changesLane = duel.rival.id === 'aya' && run.progress - duel.start > 5;
-  const recovering = duel.trafficHit && run.elapsed - duel.trafficHit.at < 0.5;
+  const recovering = recoveringFromTraffic(run, duel);
   let targetLane = recovering
     ? duel.trafficHit.lane
-    : changesLane
+    : movingToMiddle(run, duel)
       ? 0
       : duel.rival.lane;
   // Once the driver takes the cue, keep the rival's recovery or lane change
@@ -278,7 +339,10 @@ export function stepRival(run, road, control, pace, dt) {
 }
 
 export function rivalPullingAway(run) {
-  return run.duel.age >= APPROACH && run.duel.position - run.progress > 1.65;
+  return (
+    run.duel.age >= APPROACH &&
+    run.duel.position - run.progress > draftRange(run.duel)
+  );
 }
 
 export function rivalSprite(run) {

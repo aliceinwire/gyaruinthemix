@@ -13,13 +13,16 @@ import {
 } from './simulation.js';
 import { SCENES, NAV } from './route.js';
 import { cityIndexAt, sceneForStage } from './itinerary.js';
-import { TITLE_WINS, rivalPullingAway } from './rivals.js';
+import { TITLE_WINS } from './rivals.js';
+import { rivalCue } from './rival-ui.js';
 import { shinjuku } from './tokyo-roads.js';
 import { cityPlaceAt } from './world.js';
 import { createTour } from './tour.js';
 import { forkEvents } from './chain-events.js';
 import { chainDisplay } from './chain-ui.js';
 import { createGarage } from './garage.js';
+import { createClub } from './club.js';
+import { clubControls } from './club-ui.js';
 import { garageControls, tuningGoal } from './garage-ui.js';
 import { createRally, makeTank } from './rally.js';
 import { COPY } from './i18n.js';
@@ -72,6 +75,8 @@ let saved = loadSave(storage);
 const rally = createRally(storage);
 const tour = createTour(storage);
 const garage = createGarage(storage, rally, tour);
+const club = createClub(storage, { garage, tour });
+const refreshClub = clubControls(club, t, updateGarage);
 const updateChain = chainDisplay($('chain-strip'), t);
 function equippedBuild(car) {
   const { build, chainPerk } = garage.state(car);
@@ -79,7 +84,8 @@ function equippedBuild(car) {
 }
 function updateLineup() {
   const city = cityAt(run);
-  run.rivals = tour.lineup(garage.rivals(), city);
+  run.rivalNotes = tour.state().wins;
+  run.rivals = tour.lineup(garage.rivals(), city, run.rivalNotes);
 }
 if (saved) rally.importJourney(createRun(saved));
 const garageDialog = $('garage-dialog');
@@ -336,6 +342,7 @@ function start(continueSaved = false) {
 function beginDrive() {
   hideStamp();
   updateLineup();
+  club.begin(run);
   run.reducedMotion = reduced.checked;
   run.status = 'running';
   effects.unlock();
@@ -411,15 +418,15 @@ function rewardText(result) {
 function updateRivalCall(playable, fork) {
   const duel = run.duel;
   const call = $('rival-call');
-  const miki = duel?.rival.id === 'miki';
   call.hidden =
     !playable ||
     !duel ||
     duel.closed ||
-    (miki &&
-      duel.ended === null &&
-      fork?.alternate &&
-      !run.routeChoices[fork.id]);
+    (run.club?.id === 'show' &&
+      run.club.state.ramp?.started &&
+      duel.ended === null) ||
+    run.club?.servicing ||
+    (duel.ended === null && fork?.alternate && !run.routeChoices[fork.id]);
   if (call.hidden) return;
   const phase = duel.phase;
   const portrait = $('rival-portrait');
@@ -431,33 +438,9 @@ function updateRivalCall(playable, fork) {
   const meter = $('rival-draft');
   meter.hidden = !['drafting', 'ready', 'wait'].includes(phase);
   if (!meter.hidden) meter.dataset.level = Math.floor(duel.charge * 3);
-  let cue;
-  if (phase === 'ready') {
-    const action = controlMode === 'gestures' ? 'swipe' : 'steer';
-    cue = t(action + '_' + duel.passDirection);
-  } else if (miki) {
-    if (phase === 'chase' && rivalPullingAway(run)) cue = t('miki_catch');
-    else if (phase === 'passing' || phase === 'missed')
-      cue = t('rival_' + phase);
-    else cue = t('miki_' + phase);
-    if (phase === 'won') {
-      if (duel.cityWins)
-        cue += ' · ' + t('rivalCityWins').replace('{n}', duel.cityWins);
-      if (duel.invitation)
-        cue += ' · ' + t('rivalNext').replace('{name}', duel.invitation);
-      if (duel.title) cue += ' · ' + t('rivalTitleWon');
-    }
-  } else {
-    const lane =
-      duel.lane < -0.5 ? 'left' : duel.lane > 0.5 ? 'right' : 'middleLane';
-    cue = duel.invitation
-      ? t('rivalInvite').replace('{name}', duel.invitation)
-      : duel.title
-        ? t('rivalTitleWon')
-        : duel.rival.name +
-          ' · ' +
-          t('rival_' + phase).replace('{lane}', t(lane));
-  }
+  const cue =
+    run.club?.activity.teammateCue?.(run, t) || rivalCue(run, controlMode, t);
+  if (call.dataset.phase !== phase) call.dataset.phase = phase;
   if ($('rival-cue').textContent !== cue) $('rival-cue').textContent = cue;
 }
 function updateUI() {
@@ -490,7 +473,14 @@ function updateUI() {
   if (checkpoint && checkpointCopyKey !== checkpointKey) {
     $('checkpoint-city').textContent =
       `${checkpoint.name} / ${t('cityClear')}${checkpoint.tankUnlocked ? ' · ' + t('tankUnlocked') : ''}`;
-    const reward = rewardText(checkpoint);
+    // Keep the route call visible while the previous city's prizes are shown.
+    const bonus = checkpoint.clubReward;
+    const reward = [
+      rewardText(checkpoint),
+      bonus && t(bonus.key) + ' · ' + bonus.value,
+    ]
+      .filter(Boolean)
+      .join(' / ');
     $('garage-reward').textContent = reward;
     $('garage-reward').hidden = !reward;
     $('checkpoint-score').textContent = checkpoint.score.toLocaleString();
@@ -719,6 +709,7 @@ function updateGarage() {
   const trialDriving =
     run.trial && !['crashed', 'trialComplete'].includes(run.status);
   refreshCars(renderer, trialDriving);
+  refreshClub(run, renderer, garage.state().build, tour.state().livery);
   const driveKey = run.trial
     ? 'backToTour'
     : overlay === 'paused'
@@ -804,7 +795,7 @@ function applyEquipment(car = run.build.id) {
     if (run.duel.ended === null) run.duel.phase = 'chase';
   }
   run.build = next;
-  updateLineup();
+  if (run.club?.index !== run.checkpoint) updateLineup();
   if (isTunedCar(run.build)) run.tuned = true;
   needsDraw = true;
   const spec = rally.equipment();
@@ -1068,7 +1059,9 @@ function loop(now) {
         result.rebuildReady = !state.target && state.choices.length > 0;
       }
       result.tankUnlocked = result.newStamp && rally.cities.length === 3;
+      club.finish(run, result);
       applyEquipment();
+      club.begin(run);
       if (!run.trial && run.status !== 'finished') storeCheckpoint();
     }
     if (run.trial && ['trialComplete', 'crashed'].includes(run.status)) {

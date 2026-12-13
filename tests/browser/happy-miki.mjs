@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
+import { createGarage } from '../../src/games/happy/garage.js';
 import { cityNamed } from '../../src/games/happy/itinerary.js';
 import { SAVE_KEY } from '../../src/games/happy/simulation.js';
+import { createTour } from '../../src/games/happy/tour.js';
 import { citySave } from './happy-save.mjs';
 
 export async function checkHappyMiki(page) {
   const cue = page.locator('#rival-cue');
+  const meter = page.locator('#rival-draft');
   const road = page.locator('#happy-road');
   const touch = await page.context().newCDPSession(page);
   const send = (type, touchPoints = []) =>
@@ -30,32 +33,55 @@ export async function checkHappyMiki(page) {
   await page.clock.install();
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
   try {
-    for (const bump of [false, true]) {
+    const rewards = [/Line learned/, /Gap preview unlocked/, /Paint unlocked/];
+    for (const [wins, bump] of [
+      [0, false],
+      [0, true],
+      [1, false],
+      [2, false],
+    ]) {
+      const entries = new Map([
+        [SAVE_KEY, JSON.stringify(citySave(cityNamed('SHINJUKU').index))],
+      ]);
+      if (wins) {
+        const storage = {
+          getItem: (key) => entries.get(key),
+          setItem: (key, value) => entries.set(key, value),
+        };
+        const tour = createTour(storage);
+        const garage = createGarage(storage);
+        for (const city of ['SHIBUYA', 'KAWASAKI'].slice(0, wins)) {
+          tour.win(city, 'miki');
+          garage.winRival('roadster', city, 'miki');
+        }
+        garage.preferRival('miki');
+      }
       await page.evaluate(
-        ([key, save]) => {
+        (pairs) => {
           localStorage.clear();
-          localStorage.setItem(key, JSON.stringify(save));
+          for (const [key, value] of pairs) localStorage.setItem(key, value);
         },
-        [SAVE_KEY, citySave(cityNamed('SHINJUKU').index)],
+        [...entries],
       );
       await page.reload();
       await page.locator('#resume:not([disabled])').waitFor();
       await page.locator('#language').selectOption('en');
       await page.locator('#control-mode').selectOption('gestures');
       await page.locator('#resume').click();
-      await untilCue(/Follow Miki/);
+      await untilCue(wins ? /Miki holds right/ : /Follow Miki/);
       assert.ok(
         await page
           .locator('#rival-portrait')
           .evaluate((img) => img.naturalWidth > 0),
       );
       await swipe(1);
-      await untilCue(/In Miki’s draft/);
+      if (wins === 2) {
+        await untilCue(/Hold.*Left gap/i);
+        assert.doesNotMatch(await cue.innerText(), /Swipe|←|→/);
+        assert.match(await meter.getAttribute('data-level'), /^[0-2]$/);
+      } else await untilCue(/In Miki’s draft/);
       await untilCue(/Swipe left to pass/);
-      assert.equal(
-        await page.locator('#rival-draft').getAttribute('data-level'),
-        '3',
-      );
+      assert.equal(await meter.getAttribute('data-level'), '3');
       if (bump) {
         const health = await page.locator('#health').evaluate((el) => el.value);
         const box = await road.boundingBox();
@@ -70,7 +96,13 @@ export async function checkHappyMiki(page) {
       } else {
         await swipe(-1);
         await untilCue(/Slingshot/);
-        await untilCue(/You passed Miki.*City wins 1\/3/);
+        await untilCue(
+          new RegExp('You passed Miki.*City wins ' + (wins + 1) + '/3'),
+        );
+        assert.match(
+          await page.locator('#chain-cue').innerText(),
+          rewards[wins],
+        );
       }
     }
   } finally {

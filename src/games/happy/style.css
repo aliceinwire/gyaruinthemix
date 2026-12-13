@@ -230,6 +230,9 @@ canvas {
   color: var(--cyan);
 }
 .rival-call {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   width: min(100%, var(--play-space));
   margin: 8px auto 0;
   padding: 4px 8px;
@@ -240,6 +243,18 @@ canvas {
     bold clamp(12px, 2vw, 14px) ArcadeMono,
     monospace;
   text-align: center;
+}
+#rival-cue {
+  flex: 1;
+  line-height: 1.3;
+}
+.rival-call[data-phase='ready'] {
+  border-color: var(--pink);
+  background: #49203e;
+  color: #fff3a9;
+}
+.rival-call[data-phase='drafting'] {
+  color: var(--cyan);
 }
 #rival-portrait {
   vertical-align: middle;
@@ -1433,16 +1448,6 @@ body[data-screen='crashed'] .start-actions {
   background: var(--pink);
   font-weight: bold;
 }
-.challengers {
-  display: inline-flex;
-  vertical-align: middle;
-  gap: 0.35rem;
-  margin-inline-start: 0.6rem;
-}
-#rivals-title {
-  display: inline;
-}
-
 #chain-strip {
   display: flex;
   flex-wrap: wrap;
@@ -1513,15 +1518,26 @@ body[data-screen='crashed'] .start-actions {
 #paint-label {
   color: #b8f1ef;
 }
+.rival-rewards {
+  padding-inline-start: 1.4rem;
+  line-height: 1.45;
+  margin-block: 0.6rem;
+}
+.rival-rewards li::marker {
+  color: var(--pink);
+  font-weight: bold;
+}
 .challengers {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 0.35rem;
   margin: 0.6rem 0;
 }
 .rival-badge {
   display: grid;
-  justify-items: center;
-  gap: 4px;
+  grid-template-columns: 40px 1fr;
+  align-content: center;
+  gap: 2px 8px;
   border: 1px solid #714366;
   padding: 0.4rem;
   font-size: 0.78rem;
@@ -1529,7 +1545,16 @@ body[data-screen='crashed'] .start-actions {
   border-radius: 4px;
 }
 .rival-badge img {
+  grid-row: 1 / 3;
+  align-self: center;
   image-rendering: pixelated;
+}
+.rival-badge:has([data-copy][hidden]) b {
+  grid-row: 1 / 3;
+  align-self: center;
+}
+.rival-badge [data-copy] {
+  color: var(--cyan);
 }
 .region-list {
   display: grid;

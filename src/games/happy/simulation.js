@@ -270,6 +270,8 @@ function notify(run, event) {
   run.eventTime = 2.5;
 }
 function rollover(run, cause) {
+  run.airborne = false;
+  run.jumpLift = 0;
   if (run.duel) {
     run.duel.burst = run.duel.charge = 0;
     if (run.duel.ended === null) {
@@ -372,6 +374,8 @@ function tick(run, input, dt) {
       run.speed = boatState(previous).speed;
     } else if (control.kind === 'car') run.speed = 175;
   }
+  // Hold the brake through service, including after entry clears held gestures.
+  if (run.club?.servicing) input = { brake: true };
   const steer = guided ? 0 : clamp(Number(input.steer) || 0, -1, 1);
   const driving = control.kind === 'car';
   advanceChain(run, input.brake, dt);
@@ -472,7 +476,25 @@ function tick(run, input, dt) {
   );
   if (!guided && !sailing) NAV.updateRouteChoice(run, previous, steer);
   run.score += dt * (guided ? 2 : sailing ? run.speed / 14.5 : run.speed / 34);
+  // A fixed step may straddle a checkpoint. Never run the old city's
+  // activity on the new road while the checkpoint is being settled.
+  const club =
+    run.club?.index === road.index && control.phase === 'road'
+      ? run.club
+      : null;
+  const frame = club && {
+    previous,
+    road,
+    control,
+    dt,
+    pace,
+    input,
+    heart: false,
+    pass: false,
+    won: null,
+  };
   if (driving) {
+    club?.activity.beforeTraffic?.(run, frame);
     if (!run.trial && steer && Math.round(oldLane) !== Math.round(run.lane))
       run.chain.movedAt = run.elapsed;
     if (Math.abs(run.lane) > 1.32) {
@@ -482,7 +504,10 @@ function tick(run, input, dt) {
         run.health = Math.max(0, run.health - dt * 6);
       run.combo = 0;
     }
-    const contact = previous < 630 ? resolveTraffic(run, previous) : '';
+    const passed = club?.passes;
+    const contact =
+      previous < 630 && !run.airborne ? resolveTraffic(run, previous) : '';
+    if (club) frame.pass = club.passes > passed;
     if (contact) notify(run, contact);
     if (run.health <= 0) {
       rollover(run, 'impact');
@@ -493,7 +518,7 @@ function tick(run, input, dt) {
       return;
     }
   }
-  if (!guided) {
+  if (!guided && !run.airborne) {
     for (const o of pickupsFor(run)) {
       if (run.collected.has(o.id) || o.time < previous || o.time > run.progress)
         continue;
@@ -501,6 +526,7 @@ function tick(run, input, dt) {
       const reach = driving ? 0.48 + 0.08 * run.build.steering : 0.48;
       if (Math.abs(oldLane + (run.lane - oldLane) * u - o.lane) < reach) {
         run.collected.add(o.id);
+        if (frame) frame.heart = true;
         run.hearts++;
         if (driving) {
           chargeTank(run.tank);
@@ -515,9 +541,15 @@ function tick(run, input, dt) {
     }
   }
   const victory = run.rivalVictory;
-  stepRival(run, road, control, pace, dt);
-  if (run.duel?.impactAt === run.elapsed) breakChain(run);
-  else if (run.rivalVictory !== victory) chargeChain(run, 'rival');
+  if (!club?.activity.beforeRival?.(run, frame))
+    stepRival(run, road, control, pace, dt);
+  if (run.duel?.impactAt === run.elapsed) {
+    breakChain(run);
+  } else if (run.rivalVictory !== victory) {
+    chargeChain(run, 'rival');
+    if (club) frame.won = club.win = run.rivalVictory;
+  }
+  if (club) club.activity.tick?.(run, frame);
   const checkpoint = cityIndexAt(run.progress);
   if (checkpoint > run.checkpoint) {
     run.health = Math.min(100, run.health + 12);
