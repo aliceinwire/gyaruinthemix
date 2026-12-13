@@ -2,7 +2,7 @@ import { cityNamed } from './itinerary.js';
 import { RIVALS, TITLE_WINS, tourRivals } from './rivals.js';
 import { profileStorage } from './profile-storage.js';
 
-export const CARS = ['roadster', 'sprint'];
+export const CARS = ['roadster', 'sprint', 'comet'];
 export const PARTS = ['steering', 'acceleration'];
 export const SPECIALTIES = ['slalom', 'launch'];
 export const CHAIN_PERKS = {
@@ -24,11 +24,12 @@ export const starterBuild = Object.freeze({
 const rankAt = (progress) =>
   THRESHOLDS.filter((cost) => cost <= progress).length - 1;
 
-export function createGarage(storage, rally) {
+export function createGarage(storage, rally, tour) {
   const db = profileStorage(storage, 'gyaruinthemix.happy.garage.v1.');
   function owns(car) {
     return (
       car === 'roadster' ||
+      (car === 'comet' && tour?.champion() === true) ||
       (car === 'sprint' && rally.stamped('SHIBUYA') && rally.stamped('CHOFU'))
     );
   }
@@ -95,8 +96,28 @@ export function createGarage(storage, rally) {
       chainPerk,
     };
   }
+  // Train the least developed parked car first. A full build waits for its
+  // owner to choose a rebuild and never blocks another car from earning points.
+  function trainingBay(car) {
+    let next;
+    let lowest = Infinity;
+    for (const id of CARS) {
+      if (id === car || !owns(id)) continue;
+      const candidate = state(id);
+      if (!candidate.target) continue;
+      const points =
+        candidate.build.generation * THRESHOLDS.at(-1) * PARTS.length +
+        PARTS.reduce((n, part) => n + candidate.progress[part], 0);
+      if (points < lowest) {
+        lowest = points;
+        next = candidate;
+      }
+    }
+    return next;
+  }
   return {
     owns,
+    trainingBay,
     active,
     state,
     rivals() {
@@ -140,13 +161,13 @@ export function createGarage(storage, rally) {
     // A city can train one other car once, even after swapping cars or rebuilding.
     trainParked(car, city) {
       if (!owns(car) || !cityNamed(city)) return null;
-      const parked = CARS.find((id) => id !== car && owns(id));
       const receipt = 'clear.crew.' + city;
-      if (!parked || db.read(receipt)) return null;
-      const { target, build } = state(parked);
-      if (!target) return null;
-      db.write(receipt, [parked, build.generation, target].join('.'));
-      return parked;
+      if (db.read(receipt)) return null;
+      const next = trainingBay(car);
+      if (!next) return null;
+      const { target, build } = next;
+      db.write(receipt, [build.id, build.generation, target].join('.'));
+      return build.id;
     },
     specialize(car, perk) {
       if (owns(car) && state(car).unlocks.includes(perk))

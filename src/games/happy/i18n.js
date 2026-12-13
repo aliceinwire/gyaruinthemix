@@ -10,7 +10,11 @@ export const COPY = {
     chainHeading: 'バウンスチェインの遊び方',
     chainGuide:
       'ハートと追い抜きで各＋1、ライバルに勝つと＋3。車線を変えて2秒以内か、ブースト中に隣の車を抜いてな。ハートと追い抜きが1秒以内ならさらに＋2。5つで自動加速、ぶつかったり道を外れたりするとリセットやで',
-    trainingGuide: '街ごとに最初のチェイン加速で、ガレージにいるもう1台も＋1',
+    comet: '関西コメット',
+    cometFeel: 'ライバルの後ろについて合図で抜くとチェイン満タン！',
+    cometGoal: 'チェイン加速したエリア　{n}/{goal}',
+    cometUnlocked: '関西コメット解放！',
+    trainingGuide: '次の街で初めてチェイン加速を決めると、ガレージの{car}に＋1',
     autoTune: 'ちゃなにおまかせ。ポイントの少ない方を優先',
     chainSlot: 'チェイン特性',
     reservePerk: 'チャージ',
@@ -282,8 +286,12 @@ export const COPY = {
     chainHeading: 'How Bounce Chain works',
     chainGuide:
       'Hearts +1. Pass close by while boosting or within 2 seconds of a lane change for +1. Pair a heart and a pass within 1 second for +2 extra. Beat a rival for +3. At 5, get a free burst. Contact or leaving the road breaks the chain.',
+    comet: 'Kansai Comet',
+    cometFeel: 'Draft and pass on cue to fill the chain.',
+    cometGoal: 'Burst in {goal} regions ({n}/{goal})',
+    cometUnlocked: 'Kansai Comet unlocked!',
     trainingGuide:
-      'Your first burst in each city adds 1 tuning point to the parked car if it has room.',
+      'Your first burst in a new city adds 1 tuning point to the least developed parked car. Next up · {car}',
     autoTune: 'Let Chana tune the part with fewer points',
     chainSlot: 'Burst perk',
     reservePerk: 'Recharge',
@@ -294,7 +302,7 @@ export const COPY = {
       'Clean passes extend a chain burst by 0.4s, up to 2.5s left.',
     recoveryBurst: 'Each chain burst repairs 5 HP.',
     liveryGoal:
-      'Beat the same rival in three different cities to unlock her paint for both cars.',
+      'Beat the same rival in three different cities to unlock her paint for all cars.',
     paint: 'Paint',
     factoryPaint: 'Original',
     championship: 'Regional championship',
@@ -560,8 +568,12 @@ export const COPY = {
     chainHeading: 'Come funziona Bounce Chain',
     chainGuide:
       'Cuore +1. Supera da vicino col boost o entro 2 secondi dal cambio di corsia per +1. Cuore e sorpasso entro 1 secondo danno altri 2 punti. Batti una rivale per +3. A 5 scatta il turbo gratis. Urti e uscite di strada azzerano la catena.',
+    comet: 'Kansai Comet',
+    cometFeel: 'Supera dalla scia al segnale per riempire la catena.',
+    cometGoal: 'Turbo in {goal} regioni ({n}/{goal})',
+    cometUnlocked: 'Kansai Comet sbloccata!',
     trainingGuide:
-      'Il primo turbo della catena in ogni città dà 1 punto all’altra auto se può ancora crescere.',
+      'Il primo turbo della catena in una nuova città dà 1 punto all’auto meno potenziata in garage. Prossima · {car}',
     autoTune: 'Chana potenzia la parte con meno punti',
     chainSlot: 'Bonus del turbo',
     reservePerk: 'Ricarica',
@@ -572,7 +584,7 @@ export const COPY = {
       'Ogni sorpasso pulito allunga il turbo della catena di 0,4 s, fino a 2,5 s residui.',
     recoveryBurst: 'Ogni turbo della catena ripristina 5 punti di integrità.',
     liveryGoal:
-      'Batti la stessa rivale in tre città diverse per sbloccare la sua livrea su entrambe le auto.',
+      'Batti la stessa rivale in tre città diverse per sbloccare la sua livrea su tutte le auto.',
     paint: 'Livrea',
     factoryPaint: 'Originale',
     championship: 'Campionato regionale',

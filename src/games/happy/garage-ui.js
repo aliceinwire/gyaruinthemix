@@ -76,7 +76,17 @@ export function garageControls({ garage, tour, rally, t, changed, locks }) {
       ).textContent = t('partRank').replace('{rank}', shown[part]);
     }
     $('garage-next').textContent = tuningGoal(state, t);
-    $('training-guide').hidden = !garage.owns('sprint');
+    const parked = garage.trainingBay(car);
+    $('training-guide').hidden = !parked;
+    if (parked)
+      $('training-guide').textContent = t('trainingGuide').replace(
+        '{car}',
+        t(parked.build.id),
+      );
+    $('comet-goal').hidden = garage.owns('comet');
+    $('comet-goal').textContent = t('cometGoal')
+      .replace('{n}', record.regions.length)
+      .replaceAll('{goal}', REGION_GOAL);
     $('auto-label').hidden = !shown.generation;
     $('garage-auto').checked = state.auto;
     $('garage-auto').disabled = locked;

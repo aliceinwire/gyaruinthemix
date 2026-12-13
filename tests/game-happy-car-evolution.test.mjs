@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createCarArt } from '../src/games/happy/car-evolution.js';
+import { cometArt } from '../src/games/happy/comet-art.js';
 import { CARS } from '../src/games/happy/garage.js';
 import atlas from '../src/games/happy/sprites.json' with { type: 'json' };
 import { RIVALS } from '../src/games/happy/rivals.js';
@@ -17,12 +18,59 @@ function canvas() {
     getContext() {
       return this;
     },
-    drawImage() {},
+    copies: [],
+    drawImage(...args) {
+      this.copies.push(args);
+    },
     fillRect(x, y, w, h) {
       this.pixels.push({ x, y, w, h, color: this.fillStyle });
     },
   };
 }
+
+test('Comet bodywork fits the chassis, both lamp masks and the parked crew', (t) => {
+  const previous = globalThis.document;
+  globalThis.document = { createElement: canvas };
+  t.after(() => {
+    if (previous === undefined) delete globalThis.document;
+    else globalThis.document = previous;
+  });
+  const { cars, sideCar } = cometArt(atlas);
+  for (const sprite of [...cars, sideCar]) {
+    for (const { x, y } of sprite.pixels) {
+      assert.ok(x >= 0 && x < sprite.width && y >= 0 && y < sprite.height);
+    }
+  }
+  for (const [pose, lamps] of REAR_LAMPS.entries()) {
+    const frame = new Map(
+      cars[pose].pixels.map(({ x, y, color }) => [x + 100 * y, color]),
+    );
+    for (const lamp of lamps) {
+      const bulbs = Array.from({ length: lamp.w }, (_, x) =>
+        frame.get(lamp.x + x + 100 * (lamp.y + 1)),
+      );
+      assert.equal(
+        bulbs.filter((color) => color === '#ffad25').length,
+        2,
+        'two amber bulbs per light in pose ' + pose,
+      );
+    }
+    const pipes = EXHAUSTS[pose];
+    for (const x of [pipes.left, pipes.right])
+      assert.ok(frame.has(x + 100 * pipes.y));
+  }
+  const crew = cars[3].copies.filter(([source]) => source === atlas.cars[3]);
+  for (const x of [29, 43]) {
+    for (const y of [5, 20, 29, 37]) {
+      assert.ok(
+        crew.some(
+          ([, left, top, w, h]) =>
+            x >= left && x < left + w && y >= top && y < top + h,
+        ),
+      );
+    }
+  }
+});
 
 test('every rebuild and rival wrap is distinct in the garage and on every turn', (t) => {
   const previous = globalThis.document;
@@ -31,7 +79,7 @@ test('every rebuild and rival wrap is distinct in the garage and on every turn',
     if (previous === undefined) delete globalThis.document;
     else globalThis.document = previous;
   });
-  const art = createCarArt({ roadster: atlas, sprint: atlas });
+  const art = createCarArt(Object.fromEntries(CARS.map((id) => [id, atlas])));
   for (const id of CARS) {
     assert.equal(art({ id, livery: 'unknown' }), atlas);
     const variants = Array.from({ length: 5 }, () => new Set());

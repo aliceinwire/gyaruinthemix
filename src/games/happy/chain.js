@@ -48,12 +48,15 @@ export function chargeChain(run, kind) {
   const { chain, build, elapsed } = run;
   if (run.trial || run.control !== 'car' || Math.abs(run.lane) > 1.32) return;
   if (kind === 'pass') {
-    if (!run.boosting && elapsed - chain.movedAt > 2) return;
+    // Overdrive follows a clean pass even if the driver lets go during the free burst.
     if (chain.active && build.chainPerk === 'overdrive')
       chain.burst = Math.min(2.5, chain.burst + 0.4);
+    else if (!run.boosting && elapsed - chain.movedAt > 2) return;
   }
   if (chain.points === CHAIN_GOAL) return;
   let gain = kind === 'rival' ? 3 : 1;
+  if (kind === 'rival' && build.id === 'comet' && run.rivalVictory?.slingshot)
+    gain = CHAIN_GOAL;
   if (kind === 'heart' && chain.event === 'coast') gain++;
   if (kind === 'pass') {
     if (build.id === 'sprint') gain++;

@@ -5,6 +5,7 @@ import { LIVERY_WINS } from './tour.js';
 function chainCue(run, fork, t) {
   const { chain, duel, elapsed } = run;
   if (fork?.alternate && !run.routeChoices[fork.id]) return forkEvents(fork, t);
+  if (elapsed - chain.cometAt < 5) return t('cometUnlocked');
   if (duel?.paintWins && elapsed - duel.ended < 3.5) {
     const progress =
       duel.paintWins === LIVERY_WINS

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createGarage, starterBuild } from '../src/games/happy/garage.js';
+import { createTour } from '../src/games/happy/tour.js';
 import { createRally, stock } from '../src/games/happy/rally.js';
 import {
   createRun,
@@ -341,4 +342,57 @@ test('rebuilds unlock individual burst choices and optional tuning by Chana', ()
   assert.equal(other.state().chainPerk, 'reserve');
   assert.equal(other.state().build.specialty, 'launch');
   assert.equal(other.state('sprint').chainPerk, undefined);
+});
+
+test('four different regions unlock the Comet on the first tour, independent of Shinjuku exits', () => {
+  const db = storage();
+  const rally = createRally(db);
+  const tour = createTour(db);
+  const g = createGarage(db, rally, tour);
+  rally.stamp('CHOFU');
+  for (const city of ['SHINJUKU', 'CHOFU', 'YOKOHAMA', 'MISHIMA', 'NAGOYA'])
+    tour.burst(city);
+  assert.equal(g.owns('comet'), false);
+  assert.equal(finish(g, 'comet', 'locked'), null);
+  g.select('comet');
+  assert.equal(g.active(), 'roadster');
+  tour.burst('OTSU');
+  assert.equal(g.owns('comet'), true);
+  assert.equal(g.owns('sprint'), false);
+  assert.equal(g.active(), 'roadster');
+  g.select('comet');
+  for (let i = 0; i < 6; i++) g.clear(g.state().build, 'drive', i, true);
+  const restored = createGarage(db, createRally(db), createTour(db));
+  assert.equal(restored.active(), 'comet');
+  assert.ok(restored.rebuild('comet', 0, 'launch'));
+  assert.equal(restored.state().chainPerk, 'overdrive');
+  assert.equal(restored.state('roadster').build.generation, 0);
+  assert.equal(restored.state('sprint').build.generation, 0);
+  assert.equal(restored.owns('sprint'), false);
+  assert.equal(restored.trainParked('comet', 'OSAKA'), 'roadster');
+  assert.equal(restored.trainParked('roadster', 'OSAKA'), null);
+});
+
+test('parked training shares progress and skips a full or locked car', () => {
+  const db = storage();
+  const rally = createRally(db);
+  const tour = createTour(db);
+  const g = createGarage(db, rally, tour);
+  for (const city of ['NAKANO', 'HAKONE', 'NAGOYA', 'UJI']) tour.burst(city);
+  assert.equal(g.trainParked('roadster', 'UJI'), 'comet');
+  rally.stamp('SHIBUYA');
+  rally.stamp('CHOFU');
+  assert.equal(g.trainParked('roadster', 'KOBE'), 'sprint');
+  assert.equal(g.trainParked('sprint', 'KOBE'), null);
+  assert.equal(g.trainParked('roadster', 'AKASHI'), 'sprint');
+  assert.equal(g.trainParked('roadster', 'OKAYAMA'), 'comet');
+  for (let i = 0; i < 10; i++) finish(g, 'sprint', 'full' + i);
+  assert.equal(g.trainParked('roadster', 'HIROSHIMA'), 'comet');
+  assert.equal(g.trainParked('roadster', 'IWAKUNI'), 'comet');
+  assert.ok(g.rebuild('sprint', 0, 'launch'));
+  assert.equal(g.trainParked('roadster', 'FUKUOKA'), 'comet');
+  assert.deepEqual(g.state('roadster').progress, {
+    steering: 0,
+    acceleration: 0,
+  });
 });

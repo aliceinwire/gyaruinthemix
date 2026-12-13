@@ -21,6 +21,7 @@ import {
   suspensionCableHeight,
   structureSpan,
 } from './road-structures.js';
+import { cometArt } from './comet-art.js';
 import { sprintArt } from './sprint-art.js';
 import { createCarArt } from './car-evolution.js';
 import { assets } from './assets.js';
@@ -361,6 +362,7 @@ async function makeRenderer(canvas) {
   const carArt = createCarArt({
     roadster: { cars: a.cars, sideCar: a.sideCar },
     sprint: sprintArt(a),
+    comet: cometArt(a),
   });
   let marine, marineBody;
 

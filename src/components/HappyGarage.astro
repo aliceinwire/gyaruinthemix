@@ -19,7 +19,7 @@ const stamps = ALL_CITIES.map(({ name }) => {
     <legend data-copy="yourCars">愛車</legend>
     {
       CARS.map((id) => (
-        <label class="garage-bay">
+        <label class="garage-bay" data-bay={id}>
           <input name="garage-car" type="radio" value={id} />
           <span class="bay-scene">
             <canvas
@@ -30,10 +30,11 @@ const stamps = ALL_CITIES.map(({ name }) => {
             />
             <b data-generation={id} hidden />
           </span>
-          <>
+          <span class="bay-details">
             <strong data-copy={id} />
             <small data-copy={id + 'Feel'} />
-          </>
+            {id === 'comet' && <small id="comet-goal" />}
+          </span>
         </label>
       ))
     }
@@ -48,7 +49,7 @@ const stamps = ALL_CITIES.map(({ name }) => {
   <details class="garage-accessory">
     <summary data-copy="chainHeading">バウンスチェイン</summary>
     <p data-copy="chainGuide"></p>
-    <p id="training-guide" data-copy="trainingGuide" hidden></p>
+    <p id="training-guide" hidden></p>
   </details>
   <section aria-labelledby="workshop-title">
     <h3 id="workshop-title" data-copy="workshop">チューニング</h3>

@@ -377,3 +377,24 @@ for (const rival of RIVALS) {
     },
   );
 }
+
+test('a Comet slingshot queues one free burst until Miki is clear', () => {
+  const run = enter('SHINJUKU', { ...starterBuild, id: 'comet' });
+  const gestures = createGestureInput();
+  const input = () =>
+    gestures.sample(run.elapsed * 1000, run.lane, run.velocity);
+  until(run, () => run.duel?.phase === 'chase');
+  swipe(gestures, run, 1);
+  until(run, () => run.duel?.phase === 'ready', input);
+  swipe(gestures, run, -1);
+  until(run, () => run.duel?.phase === 'passing', input);
+  const before = run.chain.count;
+  until(run, () => run.duel?.phase === 'won', input);
+  assert.ok(run.rivalVictory.slingshot);
+  assert.equal(run.chain.points, 5);
+  assert.equal(run.chain.count, before);
+  until(run, () => run.chain.count > before, input, 300);
+  assert.ok(!run.duel?.burst);
+  assert.equal(run.chain.count, before + 1);
+  assert.ok(run.chain.active);
+});
