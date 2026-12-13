@@ -4,7 +4,7 @@ const { Path2D } = canvasApi;
 const N = dep0;
 function createRoadOcclusion(m) {
   const cache = new Map(),
-    forks = N.around(m.travel, m.routeChoices),
+    forks = m.japan ? [] : N.around(m.travel, m.routeChoices),
     rows = m.geometry.rows;
   function mask(depth, precise = false) {
     const key = precise

@@ -212,6 +212,7 @@ export function createProject(storage) {
       }
       save(s);
       const p = s.bays.find((b) => b.id === entry.project.id);
+      entry.retained = Boolean(p);
       if (!p || p.stage === entry.project.stage) return;
       return p.stage === 1
         ? { key: 'projectFitted', value: models[p.model] }

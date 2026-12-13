@@ -19,6 +19,7 @@ import {
   cityNamed,
   sceneForStage,
   OLD_CITY_NAMES,
+  JAPAN_SCENES,
 } from './itinerary.js';
 
 import {
@@ -70,7 +71,34 @@ const chofuPickups = PICKUPS.map((heart) => {
   }
   return heart;
 });
+// Follow the same line on a checkpoint retry, with a different rhythm per road.
+const drives = new Map();
+function regionalHearts(region) {
+  if (drives.has(region)) return drives.get(region);
+  const roads = JAPAN_SCENES[region];
+  const hearts = [];
+  const slalom = [-1, 0, 1, 0],
+    sweeping = [-1, -1, 0, 1, 1, 0];
+  for (const road of roads) {
+    const line =
+      road.type === 'city' || road.type === 'mountain' ? slalom : sweeping;
+    let beat = Math.round(road.points[0][0] * 100);
+    for (const heart of PICKUPS) {
+      if (heart.time < road.start || heart.time >= road.end) continue;
+      const lane = line[beat++ % line.length];
+      const blocked = TRAFFIC.some(
+        (car) =>
+          car.lane === lane && Math.abs(car.passTime - heart.time) < 0.65,
+      );
+      hearts.push(blocked ? heart : { ...heart, lane });
+    }
+  }
+  drives.set(region, hearts);
+  return hearts;
+}
+
 function pickupsFor(run) {
+  if (run.japan) return regionalHearts(run.japan.region);
   return run.routeChoices?.[shinjukuFork.id] === 1 ? chofuPickups : PICKUPS;
 }
 
@@ -311,7 +339,10 @@ export function step(run, input, dt) {
   let left = Math.min(dt, 0.25);
   while (left > 1e-8 && run.status === 'running') {
     const h = Math.min(left, 1 / 120);
+    const stage = run.checkpoint;
     tick(run, run.controlEpoch === initialEpoch ? frameInput : {}, h);
+    // Settle the regional objective before starting the next timed leg.
+    if (run.japan && run.checkpoint !== stage) break;
     left -= h;
   }
 }
@@ -469,7 +500,7 @@ function tick(run, input, dt) {
   }
   const pace = driving ? NAV.routePace(previous, run.routeChoices) : 1;
   run.progress = Math.min(
-    END,
+    run.japan?.end ?? END,
     sailing
       ? advanceBoat(previous, run.speed, dt)
       : previous + dt * (guided ? 1 : (run.speed / 340) * pace),
@@ -482,7 +513,7 @@ function tick(run, input, dt) {
     run.club?.index === road.index && control.phase === 'road'
       ? run.club
       : null;
-  const frame = club && {
+  const frame = (club || run.japan) && {
     previous,
     road,
     control,
@@ -547,9 +578,11 @@ function tick(run, input, dt) {
     breakChain(run);
   } else if (run.rivalVictory !== victory) {
     chargeChain(run, 'rival');
-    if (club) frame.won = club.win = run.rivalVictory;
+    if (frame) frame.won = run.rivalVictory;
+    if (club) club.win = run.rivalVictory;
   }
   if (club) club.activity.tick?.(run, frame);
+  if (run.japan) run.japan.controls.tick(run, frame);
   const checkpoint = cityIndexAt(run.progress);
   if (checkpoint > run.checkpoint) {
     run.health = Math.min(100, run.health + 12);
@@ -568,7 +601,7 @@ function tick(run, input, dt) {
       chargeTank(run.tank);
   }
   if (run.health <= 0 && !guided && !sailing) rollover(run, 'impact');
-  else if (run.progress >= END) {
+  else if (run.progress >= (run.japan?.end ?? END)) {
     run.status = 'finished';
     run.speed = 0;
     run.score += 2000;

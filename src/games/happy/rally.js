@@ -1,11 +1,11 @@
 import { profileStorage } from './profile-storage.js';
-import { ALL_CITIES, cityNamed, sceneForStage } from './itinerary.js';
+import { DRIVE_CITIES, cityNamed, sceneForStage } from './itinerary.js';
 
 const prefix = 'gyaruinthemix.happy.rally.v1.';
 export const stock = { tune: 'stock', capacity: 0 };
 export const trialStart = cityNamed('SHINJUKU').index;
 export const trialFinish = cityNamed('KAWASAKI').index;
-const names = ALL_CITIES.map(({ name }) => name);
+const names = DRIVE_CITIES.map(({ name }) => name);
 
 export function createRally(storage) {
   const { read, write, keys } = profileStorage(storage, prefix);

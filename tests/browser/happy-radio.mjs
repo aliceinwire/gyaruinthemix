@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { readFile, mkdir } from 'node:fs/promises';
 import { extname, resolve } from 'node:path';
 import { TRACK_ID } from '../../src/games/happy/sound.js';
+import { stations } from '../../src/games/happy/japan-radio.js';
 import { releaseVersion } from '../../src/data/release.mjs';
 
-function tone() {
-  const samples = 8000 * 90,
+function tone(seconds = 90) {
+  const samples = 8000 * seconds,
     wav = Buffer.alloc(44 + samples * 2);
   wav.write('RIFF');
   wav.writeUInt32LE(wav.length - 8, 4);
@@ -82,8 +83,9 @@ export async function checkHappyRadio(browser, { root, csp }) {
     reducedMotion: 'reduce',
   });
   const errors = [],
-    sessions = [],
-    wav = tone();
+    sessions = [];
+  let wav = tone();
+  const extraTracks = [];
   const spectrum = Buffer.alloc(8 + 1800 * 5);
   spectrum.write('GEQ1');
   spectrum.writeUInt32LE(1800, 4);
@@ -111,6 +113,7 @@ export async function checkHappyRadio(browser, { root, csp }) {
           tracks: [
             { id: other, title: 'Second radio track', duration: 90 },
             { id: TRACK_ID, title: 'Happy Retro Bounce Reactor', duration: 90 },
+            ...extraTracks,
           ],
         },
       });
@@ -441,6 +444,60 @@ export async function checkHappyRadio(browser, { root, csp }) {
     assert.equal(await toggle.getAttribute('aria-label'), 'ラジオを表示');
     await toggle.press('Enter');
     assert.equal(await radio.isVisible(), true);
+    assert.deepEqual(await page.evaluate(() => window.happyRadioCsp), []);
+
+    const stops = ['kansai', 'kyushu', 'shikoku'];
+    // Let the browser reach the end naturally, including on non-seekable streams.
+    wav = tone(2);
+    for (const region of stops.slice(0, 2)) {
+      const [id, title] = stations[region];
+      extraTracks.push({ id, title, duration: 90 });
+    }
+    await page.evaluate((stops) => {
+      for (const id of stops)
+        localStorage.setItem('gyaruinthemix.happy.japan.v1.garage.' + id, '1');
+    }, stops);
+    const before = sessions.length;
+    await page.reload();
+    await page.locator('#start:enabled').waitFor();
+    await page.locator('#language').selectOption('en');
+    await page.locator('#jp-open').click();
+    await page.locator('#jp-records').click();
+    await page.locator('#jp-mix').selectOption('arinee');
+    const playSet = page.locator('#jp-play-set');
+    assert.match(await page.locator('#jp-records').innerText(), /3\/9/);
+    assert.equal(sessions.length, before);
+    await playSet.click();
+    const onAir = (title) =>
+      page.waitForFunction(
+        (name) =>
+          document.querySelector('[data-stereo=title]').textContent === name &&
+          !document.querySelector('#soundtrack').paused &&
+          document.querySelector('#soundtrack').currentTime > 0.05,
+        title,
+      );
+    await onAir(stations.kansai[1]);
+    await playSet.click();
+    assert.ok(await media.evaluate((el) => el.paused));
+    await playSet.click();
+    await onAir(stations.kansai[1]);
+    await page.locator('#jp-dialog form button').click();
+    await page.locator('#start').click();
+    assert.equal(await page.locator('audio').count(), 1);
+    for (const region of stops.slice(1)) {
+      await onAir(stations[region][1]);
+    }
+    await page.waitForFunction(
+      () =>
+        document.querySelector('#soundtrack').ended &&
+        document
+          .querySelector('[data-action=play]')
+          .getAttribute('aria-label') === 'Play music',
+    );
+    assert.deepEqual(
+      sessions.slice(before),
+      stops.map((region) => stations[region][0]),
+    );
     assert.deepEqual(await page.evaluate(() => window.happyRadioCsp), []);
     assert.deepEqual(errors, []);
   } finally {

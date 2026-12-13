@@ -1,4 +1,4 @@
-import { ALL_CITIES, sceneForStage } from './itinerary.js';
+import { DRIVE_CITIES, sceneForStage } from './itinerary.js';
 import { profileStorage } from './profile-storage.js';
 import { NAV, PLAYER_Z } from './route.js';
 import { passingLaneClear, TRAFFIC } from './traffic.js';
@@ -78,7 +78,7 @@ export const pitCopy = {
 // Keep the service lane clear of route decisions and scheduled traffic.
 // A displaced vehicle can still close it during the approach.
 function serviceBay(road) {
-  const fork = NAV.FORKS.find((f) => f.city === road.name);
+  const fork = !road.region && NAV.FORKS.find((f) => f.city === road.name);
   const start = fork ? fork.time + 3.75 : road.start + 4;
   for (let time = start; time < road.end - 1.5; time += 0.5) {
     for (const lane of [-1, 1]) {
@@ -113,7 +113,7 @@ export function createPit(storage) {
   const db = profileStorage(storage, 'gyaruinthemix.happy.club.v1.pit.');
   function state() {
     const count = (key) =>
-      ALL_CITIES.filter((c) => db.read(key + '.' + c.name) === '1').length;
+      DRIVE_CITIES.filter((c) => db.read(key + '.' + c.name) === '1').length;
     const stops = count('stop');
     const promoted = Number(db.read('chief'));
     const chief =

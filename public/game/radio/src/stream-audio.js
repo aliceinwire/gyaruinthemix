@@ -7,6 +7,7 @@ export function createStreamAudio({
   media,
   trackId,
   onState = () => {},
+  nextInSet,
   canPlay = () => true,
   loadAvailability = async () => true,
   fetchImpl = globalThis.fetch,
@@ -390,6 +391,14 @@ export function createStreamAudio({
   listen(media, 'ended', async () => {
     endedTrackId = track?.id || null; endRevision++; emit();
     if (!allowed()) return;
+    // A finite set stops after its last track. With no set, keep normal radio rotation.
+    const next = nextInSet?.(endedTrackId);
+    if (next !== undefined) {
+      if (catalog.some((song) => song.id === next)) {
+        await selectTrack(next, { autoplay: true });
+      } else pause();
+      return;
+    }
     if (catalog.length > 1) {
       await step(1);
     } else if (repeat) {

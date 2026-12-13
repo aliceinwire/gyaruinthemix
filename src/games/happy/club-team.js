@@ -217,9 +217,9 @@ export function createTeam(storage) {
 
   function begin(run, ctx) {
     const { lead, captain, drivers, mission } = lineup(ctx);
-    const fork = CITY_JUNCTIONS.find(
-      (f) => f.alternate.index === run.checkpoint,
-    );
+    const fork =
+      !run.japan &&
+      CITY_JUNCTIONS.find((f) => f.alternate.index === run.checkpoint);
     const side = fork && run.routeChoices[fork.id];
     const ticket = side && db.read('scout.' + fork.id);
     const invite =
@@ -233,9 +233,9 @@ export function createTeam(storage) {
       lead,
       crew: captain ? drivers : [lead],
       mission,
-      fork: CITY_JUNCTIONS.find(
-        (f) => f.alternate.index === run.checkpoint + 1,
-      ),
+      fork:
+        !run.japan &&
+        CITY_JUNCTIONS.find((f) => f.alternate.index === run.checkpoint + 1),
       invite,
       from: invite && otherExit(fork, side),
       start: run.elapsed,

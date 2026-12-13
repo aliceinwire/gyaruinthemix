@@ -31,7 +31,7 @@ function choiceWindow(time, end) {
 function ramp(run, road, from, state) {
   const end = Math.min(road.end, 630);
   for (let time = from; time < end - flight - 0.6; time += 0.4) {
-    if (choiceWindow(time, time + flight)) continue;
+    if (!run.japan && choiceWindow(time, time + flight)) continue;
     const open = lanes.filter((lane) => clear(run, lane, time + flight));
     const lane = [run.rivals.preferred?.lane ?? 1, -1, 1, 0].find(
       (side) =>
@@ -74,7 +74,10 @@ function launch(run, state, rig) {
 
 function echo(run, state, road, source, depth) {
   const time = run.progress + 1.55;
-  if (time > Math.min(road.end, 630) - 0.25 || choiceWindow(run.progress, time))
+  if (
+    time > Math.min(road.end, 630) - 0.25 ||
+    (!run.japan && choiceWindow(run.progress, time))
+  )
     return;
   const options = lanes.filter(
     (lane) =>

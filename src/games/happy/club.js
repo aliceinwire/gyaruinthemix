@@ -36,7 +36,7 @@ export function createClub(storage, { garage, tour }) {
     run.jumpLift = 0;
     // Time trials suspend the tour. A fresh departure discards provisional league results.
     if (!run.trial) activities.series.reset();
-    const id = selected();
+    const id = run.japan?.activity ?? selected();
     if (
       run.trial ||
       id === 'tour' ||
@@ -64,7 +64,8 @@ export function createClub(storage, { garage, tour }) {
       run.trial ||
       !club ||
       result?.index !== club.index ||
-      result.index >= run.checkpoint
+      (result.index >= run.checkpoint &&
+        !(run.japan && run.status === 'finished'))
     )
       return;
     // A recovered checkpoint or a second tab must not pay out the same leg again.
@@ -90,11 +91,11 @@ export function createClub(storage, { garage, tour }) {
       if (id === 'tour' || Object.hasOwn(activities, id))
         db.write('selected', id);
     },
-    menu(t) {
-      return activities[selected()]?.menu(t, context());
+    menu(t, mode = selected()) {
+      return activities[mode]?.menu(t, context());
     },
-    act(mode, action) {
-      if (mode === selected()) activities[mode]?.act(action, context());
+    act(mode, action, active = selected()) {
+      if (mode === active) activities[mode]?.act(action, context());
     },
   };
 }

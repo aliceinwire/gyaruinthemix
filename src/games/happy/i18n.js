@@ -1,3 +1,4 @@
+import { japanCopy } from './japan-copy.js';
 import { clubCopy } from './club-copy.js';
 import { eventCopy } from './chain-events.js';
 
@@ -5,6 +6,7 @@ export const COPY = {
   ja: {
     ...eventCopy.ja,
     ...clubCopy.ja,
+    ...japanCopy.ja,
     perfectGoal:
       'エリア優勝、全カラー、3人それぞれの後ろについて追い抜き成功でパーフェクトツアーやで',
     perfectPasses: 'あと{names}の後ろについて、合図で車線を変えてな',
@@ -227,7 +229,7 @@ export const COPY = {
     results: 'スコア',
     home: '公式サイト',
     language: '言語',
-    journey: '中野から、石垣の夕暮れへ。',
+    journey: '石垣へ走る？ 全国ツアー行く？',
     intro:
       'ありねぇが運転、ちゃながナビ。ハートと追い抜きで5つためたら自動で加速やで！',
     start: '中野から走る',
@@ -290,6 +292,7 @@ export const COPY = {
   en: {
     ...eventCopy.en,
     ...clubCopy.en,
+    ...japanCopy.en,
     perfectGoal:
       'For a Perfect Tour, win the championship, collect all three colors and slingshot past each rival.',
     perfectPasses: 'Draft and pass on cue against {names}.',
@@ -517,7 +520,7 @@ export const COPY = {
     results: 'Results',
     home: 'Official site',
     language: 'Language',
-    journey: 'Nakano to an Ishigaki sunset.',
+    journey: 'Ishigaki sunset or Japan Tour?',
     intro:
       'Arinee drives. Chana navigates. Fill five bars with hearts and clean passes for a free burst.',
     start: 'Start in Nakano',
@@ -581,6 +584,7 @@ export const COPY = {
   it: {
     ...eventCopy.it,
     ...clubCopy.it,
+    ...japanCopy.it,
     perfectGoal:
       'Per il Tour perfetto vinci il campionato, sblocca le tre livree e supera ogni rivale sfruttando la scia.',
     perfectPasses: 'Segui e supera al segnale le rivali rimaste ({names}).',
@@ -812,7 +816,7 @@ export const COPY = {
     results: 'Risultati',
     home: 'Sito ufficiale',
     language: 'Lingua',
-    journey: 'Da Nakano al tramonto di Ishigaki.',
+    journey: 'Ishigaki o tour del Giappone?',
     intro:
       'Arinee guida, Chana naviga. Riempi cinque tacche con cuori e sorpassi puliti per un turbo gratis.',
     start: 'Parti da Nakano',

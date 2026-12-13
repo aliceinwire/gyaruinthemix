@@ -1,3 +1,5 @@
+import { JAPAN_ROUTES } from './japan-routes.js';
+
 export const END = 718;
 
 const itinerary = [
@@ -162,6 +164,27 @@ export const CITY_JUNCTIONS = [
     rise: -55,
   }),
 ];
+// Regional chapters share stage timing with the original tour. The route's
+// own geometry and scenery replace the corresponding mainland stages.
+export const JAPAN_SCENES = Object.fromEntries(
+  Object.entries(JAPAN_ROUTES).map(([region, stops]) => [
+    region,
+    stops.map((stop, index) => {
+      const { start, end, duration } = SCENES[index];
+      return Object.freeze({
+        ...stop,
+        region,
+        index,
+        start,
+        end,
+        duration,
+        width:
+          stop.type === 'mountain' ? 132 : stop.type === 'city' ? 150 : 140,
+      });
+    }),
+  ]),
+);
+
 const junctionByStop = new Map(
   CITY_JUNCTIONS.map((j) => [j.alternate.index, j]),
 );
@@ -169,7 +192,16 @@ export const ALL_CITIES = [
   ...SCENES,
   ...CITY_JUNCTIONS.map((j) => j.alternate),
 ];
+export const DRIVE_CITIES = [
+  ...new Map(
+    [...Object.values(JAPAN_SCENES).flat(), ...ALL_CITIES].map((city) => [
+      city.name,
+      city,
+    ]),
+  ).values(),
+];
 export function sceneForStage(index, choices) {
+  if (choices?.japan) return JAPAN_SCENES[choices.japan]?.[index];
   const junction = choices && junctionByStop.get(index);
   return junction && choices[junction.id] === 1
     ? junction.alternate
@@ -186,9 +218,13 @@ export function cityIndexAt(t) {
   }
   return low;
 }
-export const sceneAt = (t, choices) => sceneForStage(cityIndexAt(t), choices);
+export function sceneAt(t, choices) {
+  const city = sceneForStage(cityIndexAt(t), choices);
+  // The camera may look beyond the last timed stage.
+  return city ?? JAPAN_SCENES[choices?.japan]?.at(-1);
+}
 export const cityNamed = (name) =>
-  ALL_CITIES.find((city) => city.name === name);
+  DRIVE_CITIES.find((city) => city.name === name);
 export const OLD_CITY_NAMES = [
   'NAKANO',
   'SHINJUKU',

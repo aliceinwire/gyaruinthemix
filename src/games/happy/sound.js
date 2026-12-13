@@ -33,7 +33,15 @@ export function createSound(
     manual = false,
     started = false,
     suspended = false,
-    destroyed = false;
+    destroyed = false,
+    radioState = { status: 'idle' },
+    mix;
+  const listeners = new Set();
+  const publish = (state) => {
+    radioState = { ...state, mix: mix?.name, position: mix?.index };
+    onState(state);
+    for (const listener of listeners) listener(radioState);
+  };
   const chooseTransport = () => {
     manual = true;
     suspended = false;
@@ -60,6 +68,21 @@ export function createSound(
               client = createStreamAudio({
                 ...options,
                 trackId: TRACK_ID,
+                nextInSet(id) {
+                  if (!mix) return;
+                  if (id === mix.ids[mix.index]) {
+                    const next = mix.ids[mix.index + 1];
+                    if (
+                      next &&
+                      client.state.catalog.some((track) => track.id === next)
+                    ) {
+                      mix.index++;
+                      return next;
+                    }
+                  }
+                  mix = undefined;
+                  return null;
+                },
                 async fetchImpl(url, options) {
                   const response = await fetchImpl(url, options);
                   if (!String(url).endsWith('/catalog') || !response.ok)
@@ -96,13 +119,15 @@ export function createSound(
               ])
                 controls[action] = (...args) => {
                   chooseTransport();
+                  if (['next', 'previous', 'selectTrack'].includes(action))
+                    mix = undefined;
                   return client[action](...args);
                 };
               return controls;
             },
             onState(state) {
               if (!settingUp) muted = state.muted;
-              onState({
+              publish({
                 ...state,
                 muted: settingUp ? initialMuted : state.muted,
               });
@@ -121,7 +146,7 @@ export function createSound(
       .catch((error) => {
         loading = null;
         console.warn('Car stereo unavailable', error);
-        if (!destroyed) onState({ status: 'unavailable', muted });
+        if (!destroyed) publish({ status: 'unavailable', muted });
         return null;
       });
     return loading;
@@ -129,6 +154,46 @@ export function createSound(
   const ready = getClient();
   return {
     ready,
+    onRadio(listener) {
+      listeners.add(listener);
+      listener(radioState);
+      return () => listeners.delete(listener);
+    },
+    playSet(name, ids) {
+      if (!stereo || destroyed || !canPlay() || !name || !ids?.length)
+        return false;
+      const state = client.state;
+      if (mix?.name === name && state.enabled)
+        return stereo.controller.toggle();
+      if (
+        state.muted ||
+        !state.volume ||
+        !ids.every((id) => state.catalog.some((song) => song.id === id))
+      )
+        return false;
+      void stereo.equalizer.unlock();
+      if (mix?.name === name) return stereo.controller.toggle();
+      chooseTransport();
+      mix = { name, ids: [...ids], index: 0 };
+      return client.selectTrack(ids[0], { userGesture: true, autoplay: true });
+    },
+    // The garage shares the stereo's transport and manual selection. Never
+    // queue playback for later if the recording isn't available on this tap.
+    tune(id) {
+      if (destroyed || !stereo || !canPlay()) return false;
+      const state = client.state;
+      if (!state.catalog.some((track) => track.id === id)) return false;
+      const selected = state.track?.id === id;
+      if (selected && state.enabled) return stereo.controller.toggle();
+      if (state.muted || !state.volume) return false;
+      void stereo.equalizer.unlock();
+      return selected
+        ? stereo.controller.toggle()
+        : stereo.controller.selectTrack(id, {
+            userGesture: true,
+            autoplay: true,
+          });
+    },
     async play(elapsed, { explicit = false } = {}) {
       if (destroyed) return false;
       if (explicit) chooseTransport();
@@ -186,6 +251,8 @@ export function createSound(
     },
     destroy() {
       destroyed = true;
+      listeners.clear();
+      mix = undefined;
       generation++;
       stereo?.destroy();
     },

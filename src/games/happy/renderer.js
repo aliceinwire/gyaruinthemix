@@ -30,6 +30,14 @@ import { drawPit, drawMechanics } from './club-pit.js';
 import { drawMeet, meetGate } from './club-meet.js';
 import { createCarArt } from './car-evolution.js';
 import { assets } from './assets.js';
+import { drawJapanEnding } from './japan-art.js';
+import {
+  japanRoad,
+  drawJapanHorizon,
+  drawJapanFlurries,
+  japanTrees,
+  crowdSprites,
+} from './japan-road.js';
 import { crewMotion, drawCockpitCrew } from './crew.js';
 import { shinjuku } from './tokyo-roads.js';
 import { rivalSprite } from './rivals.js';
@@ -40,7 +48,7 @@ import { CRASH_ART } from './crash-characters.js';
 import { drawEndingResults, drawScoreCard } from './ending-results.js';
 import { controlAt } from './controls.js';
 import * as dep0 from './route.js';
-import { sceneForStage } from './itinerary.js';
+import { JAPAN_SCENES, sceneForStage } from './itinerary.js';
 import { cityProfile } from './city-profiles.js';
 import * as dep1 from './markings.js';
 import * as dep2 from './panels.js';
@@ -291,12 +299,12 @@ function motion(t, routeChoices) {
     ship = R.shipAt(t),
     brake = smooth(708, 712, t),
     park = 0;
-  const curveScale =
-    scene.type === 'mountain' ? 1.6 : scene.type === 'country' ? 1.2 : 1;
-  const bend = R.lateralAt(travel, 2600, routeChoices) * (1 - ship),
+  const japan = routeChoices?.japan && japanRoad(scene);
+  const lateral = japan?.lateral ?? R.lateralAt;
+  const bend = lateral(travel, 2600, routeChoices) * (1 - ship),
     curve =
-      (R.lateralAt(distanceAt(Math.min(718, t + 0.02)), 750, routeChoices) -
-        R.lateralAt(travel, 750, routeChoices)) /
+      (lateral(distanceAt(Math.min(718, t + 0.02)), 750, routeChoices) -
+        lateral(travel, 750, routeChoices)) /
       0.02;
   const originalKmh = Math.round(
       680 + 25 * Math.sin((TAU * b) / 32) + 18 * sync.bass,
@@ -323,12 +331,13 @@ function motion(t, routeChoices) {
     ship,
     port,
     boat: BOAT.state(t),
-    turn: NAV.upcoming(t, routeChoices),
+    japan,
+    turn: japan ? null : NAV.upcoming(t, routeChoices),
     routeChoices,
     brake,
     park,
     city: profile.urban,
-    weather: weatherAt(t),
+    weather: japan?.weather ?? weatherAt(t),
     ...camera,
   };
 }
@@ -362,6 +371,8 @@ async function makeRenderer(canvas) {
   a.cityLandmarks = createLandmarkSprites(a.landmarkSheets);
   a.cityBuildings = createCityBuildings(a.citySheets);
   a.cityScenery = createCityScenery(PALETTE, a.vegetationSheet);
+  a.japanTrees = japanTrees();
+  a.japanCrowd = crowdSprites();
   a.cityBackdrops = createCityBackdrops(a.cityBuildings, PALETTE);
   const lights = dep8.createVehicleLights(ctx, PALETTE, a.cars);
   const carArt = createCarArt({
@@ -533,20 +544,24 @@ async function makeRenderer(canvas) {
     return map.get(key);
   }
   function distant(m) {
+    const horizon = m.japan
+      ? Math.max(m.horizon, Math.ceil(m.geometry.minY))
+      : m.horizon;
     ctx.save();
     ctx.beginPath();
-    ctx.rect(0, 32, 320, Math.max(0, Math.floor(m.horizon) - 32));
+    ctx.rect(0, 32, 320, Math.max(0, Math.floor(horizon) - 32));
     ctx.clip();
     const paint = (scene, alpha) => {
       if (alpha < 0.01) return;
-      const sprite = a.cityBackdrops[cityProfile(scene.name).index],
+      const sprite =
+          a.cityBackdrops[(m.japan?.skin ?? cityProfile(scene.name)).index],
         height =
           scene.type === 'mountain' ? 72 : scene.type === 'city' ? 48 : 57;
       ctx.globalAlpha = alpha * 0.75;
       ctx.drawImage(
         fogged(sprite, 3, m.city > 0.5 ? 1 : 0),
         Math.round(-20 - m.bend * 0.15),
-        Math.round(m.horizon - height),
+        Math.round(horizon - height),
         360,
         height,
       );
@@ -557,6 +572,7 @@ async function makeRenderer(canvas) {
     ctx.restore();
   }
   function outsideBranch(o, m, side) {
+    if (m.japan) return 0;
     const fork = NAV.forkAt(o.world);
     return fork && side === -NAV.selectedSide(fork, m.routeChoices)
       ? Math.abs(NAV.branchOffset(fork, o.world, 1, m.routeChoices))
@@ -616,14 +632,17 @@ async function makeRenderer(canvas) {
   function ground(m) {
     const rows = m.geometry.rows,
       wave = m.player?.reducedMotion ? 0 : Math.floor(m.t * 4),
-      forks = NAV.around(m.travel, m.routeChoices);
+      forks = m.japan ? [] : NAV.around(m.travel, m.routeChoices),
+      signals = m.japan ? [] : NAV.SIGNALS;
     for (let y = 32; y <= FLOOR; y++) {
       const r = rows[y];
       if (!r) continue;
       const p = r.scale,
         world = r.world,
-        mat = streetMaterial(r.profile),
-        bridge = R.bridgeAt(world, m.routeChoices),
+        mat = m.japan?.mat ?? streetMaterial(r.profile),
+        bridge = m.japan
+          ? m.japan.bridgeAt(world)
+          : R.bridgeAt(world, m.routeChoices),
         shore = r.profile.shore,
         fork = NAV.forkAt(world, forks),
         cross = MARK.section(
@@ -636,13 +655,15 @@ async function makeRenderer(canvas) {
       ctx.fillStyle = mat.land;
       ctx.fillRect(0, y, 320, 1);
       const overWater = bridge && bridge.kind !== 'flyover';
-      if (overWater || shore > 0.5) {
+      const shoreSide = m.japan ? m.scene.shoreSide : shore > 0.5 ? -1 : 0;
+      if (overWater || shoreSide) {
         const edge = Math.min(
           320,
           Math.max(0, Math.round(cross.union[0].left) - walk - curb),
         );
-        drawWaterRow(ctx, r, mat.water, 0, edge, wave);
-        if (overWater) {
+        if (overWater || shoreSide === -1)
+          drawWaterRow(ctx, r, mat.water, 0, edge, wave);
+        if (overWater || shoreSide === 1) {
           const right = Math.max(
             0,
             Math.round(cross.union.at(-1).right) + walk + curb,
@@ -653,8 +674,14 @@ async function makeRenderer(canvas) {
       if (!overWater && y % 2 === 0 && p > 0.012) {
         ctx.fillStyle = mat.tile;
         const start =
-          shore > 0.5 ? Math.max(0, Math.ceil(cross.union.at(-1).right)) : 0;
-        for (let x = start; x < 320; x += 3) {
+          shoreSide === -1
+            ? Math.max(0, Math.ceil(cross.union.at(-1).right))
+            : 0;
+        const end =
+          shoreSide === 1
+            ? Math.min(320, Math.floor(cross.union[0].left))
+            : 320;
+        for (let x = start; x < end; x += 3) {
           const cell = Math.floor((x - r.center) / p / 18);
           let seed =
             Math.imul(Math.floor(world / 18), 73856093) ^
@@ -680,7 +707,7 @@ async function makeRenderer(canvas) {
         ctx.fillRect(x - curb, y, curb, 1);
         ctx.fillRect(right, y, curb, 1);
       }
-      const shelter = tunnelAtWorld(world, m.routeChoices);
+      const shelter = !m.japan && tunnelAtWorld(world, m.routeChoices);
       ctx.fillStyle =
         shelter && shelter.kind === 'closed'
           ? PALETTE[Math.floor(world / 96) % 2 ? 1 : 11]
@@ -740,7 +767,7 @@ async function makeRenderer(canvas) {
           }
         }
       }
-      const crossing = NAV.SIGNALS.find((s) => Math.abs(world - s.world) < 22);
+      const crossing = signals.find((s) => Math.abs(world - s.world) < 22);
       if (crossing && p > 0.02 && !bridge && !cross.overlap) {
         ctx.fillStyle = mat.stripe;
         const stripe = r.half / 9;
@@ -753,7 +780,7 @@ async function makeRenderer(canvas) {
           );
       }
       if (
-        NAV.SIGNALS.some((s) => world > s.world - 39 && world < s.world - 34) &&
+        signals.some((s) => world > s.world - 39 && world < s.world - 34) &&
         !bridge &&
         !cross.overlap
       ) {
@@ -914,7 +941,7 @@ async function makeRenderer(canvas) {
       susp = !branch && o.kind === 'suspension';
     function edge(z, side) {
       const raw = project(Math.max(8, z), m),
-        fork = NAV.forkAt(raw.world),
+        fork = !m.japan && NAV.forkAt(raw.world),
         cross = MARK.section(
           raw,
           fork,
@@ -1025,7 +1052,9 @@ async function makeRenderer(canvas) {
       if (susp) {
         const cable = (w) => {
             const u = (w - o.start) / (o.stop - o.start);
-            return suspensionCableHeight(u);
+            return suspensionCableHeight(
+              o.cable ? o.cable[0] + (o.cable[1] - o.cable[0]) * R.clamp(u) : u,
+            );
           },
           ny = n.y - cable(m.travel + n.z) * n.scale,
           fy = f.y - cable(m.travel + f.z) * f.scale;
@@ -1532,7 +1561,7 @@ async function makeRenderer(canvas) {
           0,
           Math.min(PLAYER.length - 1, Math.round(born * FPS)),
         ),
-        old = motion(born),
+        old = motion(born, m.japan ? m.routeChoices : undefined),
         pos = playerPosition(at, old),
         q = age / life;
       const now = playerPosition(n, m),
@@ -1581,13 +1610,17 @@ async function makeRenderer(canvas) {
       controlAt(t).kind === 'car';
     text(
       ctx,
-      driving ? WORLD.cityPlaceAt(m.scene, t) : 'HAPPY RETRO BOUNCE REACTOR',
+      driving
+        ? m.japan
+          ? m.scene.road + ' / ' + m.scene.place
+          : WORLD.cityPlaceAt(m.scene, t)
+        : 'HAPPY RETRO BOUNCE REACTOR',
       8,
       17,
       9,
     );
     const name = activeGame?.crash?.fatal
-        ? sceneForStage(activeGame.checkpoint, m.routeChoices).name
+        ? (sceneForStage(activeGame.checkpoint, m.routeChoices) ?? m.scene).name
         : m.scene.name,
       seconds = Math.floor(activeGame?.elapsed ?? t),
       clock =
@@ -1646,7 +1679,15 @@ async function makeRenderer(canvas) {
     ctx.fillRect(
       40,
       316,
-      Math.max(1, Math.round((239 * t) / JOURNEY.fullDurationSeconds)),
+      Math.max(
+        1,
+        Math.round(
+          (239 * t) /
+            (m.japan
+              ? JAPAN_SCENES[m.scene.region].at(-1).end
+              : JOURNEY.fullDurationSeconds),
+        ),
+      ),
       1,
     );
   }
@@ -1750,9 +1791,9 @@ async function makeRenderer(canvas) {
         Math.sign(follow) * Math.max(0, Math.abs(follow) - 1) * 72;
       PLAYER[n] = { lane: activeGame.lane, velocity: activeGame.velocity };
     }
-    m.tunnel = tunnelAt(t, m.routeChoices);
+    m.tunnel = m.japan ? null : tunnelAt(t, m.routeChoices);
     m.crew = crewMotion(m, activeGame ?? undefined);
-    m.shelter = tunnelCover(t, m.routeChoices);
+    m.shelter = m.japan ? 0 : tunnelCover(t, m.routeChoices);
     if (m.shelter)
       m.weather = { ...m.weather, rain: m.weather.rain * (1 - m.shelter) };
     m.noIndicators = noIndicators;
@@ -1766,6 +1807,7 @@ async function makeRenderer(canvas) {
     ctx.clip();
     skyline(m);
     distant(m);
+    if (m.japan) drawJapanHorizon(ctx, m);
     if (m.port) {
       sea(m);
       if (activeGame?.crash) {
@@ -1782,9 +1824,11 @@ async function makeRenderer(canvas) {
     } else {
       ground(m);
       const roadOcclusion = createRoadOcclusion(m);
-      const tunnelOcclusion = drawTunnels(m);
+      const tunnelOcclusion = m.japan ? () => true : drawTunnels(m);
       drawActivity(m);
-      const objects = WORLD.objects(m.travel, m.routeChoices);
+      const objects = m.japan
+        ? m.japan.objects(m.travel)
+        : WORLD.objects(m.travel, m.routeChoices);
       objects.push(
         ...trafficAt(activeGame?.progress ?? t, activeGame?.traffic).map(
           (o) => ({
@@ -1792,7 +1836,9 @@ async function makeRenderer(canvas) {
             type: 'traffic',
           }),
         ),
-        ...NAV.objects(m.travel, m.routeChoices, activeGame?.routePreview),
+        ...(m.japan
+          ? []
+          : NAV.objects(m.travel, m.routeChoices, activeGame?.routePreview)),
       );
       if (activeGame?.club?.id === 'meet' && !activeGame.crash) {
         const gate = meetGate(activeGame);
@@ -1809,7 +1855,8 @@ async function makeRenderer(canvas) {
             near = spansRoad ? structureSpan(o, m).near : o.z,
             limit = m.geometry.clipAt(near, outside || o.type === 'pier');
           if (limit <= 32) continue;
-          const objectTunnel = tunnelAtWorld(o.world, m.routeChoices);
+          const objectTunnel =
+            !m.japan && tunnelAtWorld(o.world, m.routeChoices);
           if (objectTunnel) {
             const side = o.side || Math.sign(o.lateral || 0);
             if (
@@ -1867,6 +1914,7 @@ async function makeRenderer(canvas) {
               'tower',
               'sign',
               'routeSign',
+              'japanSign',
               'curveSign',
               'signal',
               'pier',
@@ -1893,7 +1941,26 @@ async function makeRenderer(canvas) {
             structures[o.type](o, m);
           else if (['sign', 'routeSign', 'curveSign'].includes(o.type))
             roadSign(o, m);
-          else if (o.type === 'signal') signal(o, m);
+          else if (o.type === 'japanSign') {
+            const p = project(o.z, m),
+              k = p.scale;
+            const x = Math.round(p.center - p.half - 6 * k),
+              y = Math.round(p.y);
+            ctx.fillStyle = PALETTE[7];
+            ctx.fillRect(
+              x,
+              y - Math.round(147 * k),
+              Math.max(1, Math.round(3 * k)),
+              Math.round(147 * k),
+            );
+            ctx.drawImage(
+              routeSprite(o.route),
+              x,
+              y - Math.round(147 * k),
+              Math.round(140 * k),
+              Math.round(42 * k),
+            );
+          } else if (o.type === 'signal') signal(o, m);
           else prop(o, m);
           ctx.restore();
         }
@@ -1914,7 +1981,8 @@ async function makeRenderer(canvas) {
       ctx.fillRect(0, 32, 320, 250);
       ctx.globalAlpha = 1;
     }
-    rain(m);
+    if (!m.japan || !m.player?.reducedMotion) rain(m);
+    if (m.japan) drawJapanFlurries(ctx, m);
     ctx.restore();
     interfaceLayer(t, m);
     const raw = ctx.getImageData(0, 0, SIZE, SIZE).data;
@@ -1949,6 +2017,22 @@ async function makeRenderer(canvas) {
         endingRun = null;
         return frame(n, { noSmoke: game.reducedMotion });
       }
+      if (game.japan?.ending) {
+        const { region, goal } = game.japan.ending;
+        drawJapanEnding(
+          ctx,
+          a,
+          region,
+          goal,
+          game.endingElapsed,
+          game.reducedMotion,
+        );
+        endingBackground = ctx.getImageData(0, 0, SIZE, SIZE);
+        drawEndingResults(ctx, game, text);
+        return game.showEndingResults
+          ? ctx.getImageData(0, 0, SIZE, SIZE).data
+          : endingBackground.data;
+      }
       if (endingRun !== game || endingMotion !== game.reducedMotion) {
         frame(n, { noSmoke: game.reducedMotion });
         endingBackground = ctx.getImageData(0, 0, SIZE, SIZE);
@@ -1958,6 +2042,14 @@ async function makeRenderer(canvas) {
       ctx.putImageData(endingBackground, 0, 0);
       drawEndingResults(ctx, game, text);
       return ctx.getImageData(0, 0, SIZE, SIZE).data;
+    },
+    drawJapanCard(target, region, goal, elapsed = 0, reduced = true) {
+      const g = target.getContext('2d');
+      g.save();
+      g.imageSmoothingEnabled = false;
+      g.scale(target.width / SIZE, target.height / SIZE);
+      drawJapanEnding(g, a, region, goal, elapsed, reduced);
+      g.restore();
     },
     drawGarageCar(target, id, generation = 0, livery, project) {
       const sprite = projectBody(
