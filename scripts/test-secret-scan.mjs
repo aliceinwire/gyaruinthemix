@@ -57,6 +57,12 @@ try {
   const storageDeclaration = storageSource.match(
     /^export const SURVIVAL_RECORD_KEY = .*$/m,
   )[0];
+  const japanPath = 'tests/browser/happy-japan.mjs';
+  const japanPrefix = (
+    await readFile(new URL(`../${japanPath}`, import.meta.url), 'utf8')
+  ).match(/^ +const key = 'gyaruinthemix\.happy\.japan\.v1\.';$/m)[0];
+  await mkdir(join(root, 'tests/browser'), { recursive: true });
+  await writeFile(join(root, japanPath), japanPrefix);
   const happyPath = 'src/games/happy/simulation.js';
   const happyFile = join(root, happyPath);
   const happyDeclaration = (
@@ -148,6 +154,27 @@ try {
   );
   await writeFile(happyFile, happyDeclaration);
   git('add', happyPath);
+  assert.equal(scan('staged').status, 0);
+  await writeFile(join(root, 'other.mjs'), japanPrefix);
+  git('add', 'other.mjs');
+  assert.equal(
+    scan('staged').status,
+    1,
+    'the Japan prefix is only public in its fixture',
+  );
+  git('rm', '-f', 'other.mjs');
+  await writeFile(
+    join(root, japanPath),
+    `const key = '${fakeStorageSecret}';\n`,
+  );
+  git('add', japanPath);
+  assert.equal(
+    scan('staged').status,
+    1,
+    'the Japan fixture still rejects credential-like values',
+  );
+  await writeFile(join(root, japanPath), japanPrefix);
+  git('add', japanPath);
   assert.equal(scan('staged').status, 0);
   const install = () =>
     spawnSync('bash', ['scripts/install-hooks.sh'], {
