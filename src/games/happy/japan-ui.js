@@ -1,7 +1,13 @@
 import { chapters } from './japan.js';
 import { JAPAN_SCENES } from './itinerary.js';
-import { japanRadio } from './japan-radio.js';
-import { musicRewards, recordShelf, sets } from './japan-records.js';
+import { japanRadio, stations } from './japan-radio.js';
+import {
+  collection,
+  mixLabel,
+  musicRewards,
+  recordShelf,
+  sets,
+} from './japan-records.js';
 import { drawTransfer } from './japan-transfer.js';
 
 const $ = (name) => document.getElementById('jp-' + name);
@@ -16,7 +22,7 @@ export function japanPlanner({
   original,
   reduced,
 }) {
-  const radio = japanRadio($('radio'), sound, t);
+  const radio = japanRadio($('radio'), sound, t, showRecords);
   const dialog = $('dialog');
   let region = japan.latest();
   let goal = 0;
@@ -43,7 +49,7 @@ export function japanPlanner({
     $('region').focus({ preventScroll: true });
   });
 
-  function tabs(next, rewards) {
+  function tabs(next, selected) {
     tab = next;
     for (const key of ['plan', 'album', 'records'])
       $(key).setAttribute('aria-pressed', String(tab === key));
@@ -52,16 +58,24 @@ export function japanPlanner({
     $('collection').hidden = tab !== 'records';
     const gallery = japan.gallery();
     $('album').textContent = t('jpArchive') + ' ' + gallery.length + '/28';
-    shelf(gallery, tab === 'records', rewards);
+    shelf(gallery, tab === 'records', selected);
     return gallery;
+  }
+  function showRecords(mix) {
+    tabs('records', mix);
+    dialog.scrollTop = 0;
+    $('mix').focus({ preventScroll: true });
   }
   function picture() {
     const card = $('postcard');
     const earned = photo && japan.available(photo.region, photo.goal);
     $('photo').hidden = !earned;
     $('empty').hidden = !!earned;
-    radio(earned ? photo : null);
-    if (!earned) return;
+    if (!earned) return radio(null);
+    const song = collection(japan.gallery()).find(
+      (item) => item.id === stations[photo.region][0],
+    );
+    radio(photo, song.won ? null : { mix: song.mix, label: mixLabel(song) });
     const option = japan.options(photo.region, t)[photo.goal];
     card.setAttribute('aria-label', option.title);
     $('story').textContent = option.scene;
@@ -261,10 +275,7 @@ export function japanPlanner({
   };
   $('replace').onclick = () => launch();
   $('plan').onclick = plan;
-  $('records').onclick = () => {
-    tabs('records');
-    dialog.scrollTop = 0;
-  };
+  $('records').onclick = () => showRecords();
   $('album').onclick = () => showAlbum(photo);
   $('ending').onchange = () => {
     photo = japan.gallery()[$('ending').selectedIndex];
@@ -297,20 +308,27 @@ export function japanPlanner({
   return {
     reward(trip) {
       const button = $('reward');
-      const rewards = musicRewards(trip.album, japan.gallery());
-      button.hidden = !rewards.songs.length;
-      if (button.hidden) return;
-      const label = rewards.mixes.length
-        ? rewards.mixes.map((id) => sets[id][0]).join(' / ')
-        : rewards.songs[0].title;
-      button.textContent =
-        t('jpRecords') + ' +' + rewards.songs.length + ' · ' + label + ' ›';
+      const { songs, mixes, advance } = musicRewards(
+        trip.album,
+        japan.gallery(),
+      );
+      button.hidden = !advance;
+      if (!advance) return;
+      const label = mixes.length
+        ? mixes.map((id) => sets[id][0]).join(' / ')
+        : mixLabel(advance);
+      const added = songs.length ? ' +' + songs.length : '';
+      button.textContent = t('jpRecords') + added + ' · ' + label + ' ›';
       button.onclick = () => {
         choose(trip.region);
-        tabs('records', rewards);
         dialog.showModal();
-        dialog.scrollTop = 0;
+        showRecords(mixes[0] || advance.mix);
       };
+    },
+    showRadio() {
+      if (!renderer()) return;
+      dialog.showModal();
+      showRecords('all');
     },
     show(id, ending) {
       if (!renderer()) return;

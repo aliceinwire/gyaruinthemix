@@ -194,9 +194,9 @@ export function mixCover(canvas, name, tracks, image) {
     draw(color, 25 + i * 2, 44 - i * 2, 21 - i * 2, 2);
   }
   if (image) ctx.drawImage(image, 4, 4, 40, 40);
-  tracks.forEach(({ won }, i) => {
+  tracks.forEach(({ source }, i) => {
     draw(ink, 1 + i * 16, 46, 14, 6);
-    draw(won ? color : '#57455f', 2 + i * 16, 47, 12, 4);
-    if (won) draw(white, 2 + i * 16, 47, 12);
+    draw(source ? color : '#57455f', 2 + i * 16, 47, 12, 4);
+    if (source) draw(white, 2 + i * 16, 47, 12);
   });
 }

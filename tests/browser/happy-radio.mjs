@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile, mkdir } from 'node:fs/promises';
 import { extname, resolve } from 'node:path';
 import { TRACK_ID } from '../../src/games/happy/sound.js';
-import { stations } from '../../src/games/happy/japan-radio.js';
+import { secretSong, stations } from '../../src/games/happy/japan-radio.js';
 import { releaseVersion } from '../../src/data/release.mjs';
 
 function tone(seconds = 90) {
@@ -75,7 +75,6 @@ function carCenter(canvas) {
 export async function checkHappyRadio(browser, { root, csp }) {
   const output = resolve(root, 'artifacts/browser/game');
   const origin = 'http://happy-radio.local',
-    other = 't-' + 'd'.repeat(24),
     session = 'r'.repeat(32);
   const context = await browser.newContext({
     viewport: { width: 1440, height: 1000 },
@@ -85,7 +84,15 @@ export async function checkHappyRadio(browser, { root, csp }) {
   const errors = [],
     sessions = [];
   let wav = tone();
-  const extraTracks = [];
+  const stops = ['kansai', 'kyushu', 'shikoku'];
+  const setIds = stops.map((region) => stations[region][0]);
+  const [single, singleTitle] = stations.kansai;
+  const recordings = new Map([...Object.values(stations), secretSong]);
+  const tracks = [...recordings].map(([id, title]) => ({
+    id,
+    title,
+    duration: 90,
+  }));
   const spectrum = Buffer.alloc(8 + 1800 * 5);
   spectrum.write('GEQ1');
   spectrum.writeUInt32LE(1800, 4);
@@ -108,15 +115,7 @@ export async function checkHappyRadio(browser, { root, csp }) {
     if (url.pathname === '/game-audio/v1/config')
       return route.fulfill({ json: { enabled: true } });
     if (url.pathname === '/game-audio/v1/catalog')
-      return route.fulfill({
-        json: {
-          tracks: [
-            { id: other, title: 'Second radio track', duration: 90 },
-            { id: TRACK_ID, title: 'Happy Retro Bounce Reactor', duration: 90 },
-            ...extraTracks,
-          ],
-        },
-      });
+      return route.fulfill({ json: { tracks } });
     if (url.pathname === '/game-audio/v1/session') {
       const { trackId } = route.request().postDataJSON();
       sessions.push(trackId);
@@ -166,8 +165,54 @@ export async function checkHappyRadio(browser, { root, csp }) {
   try {
     const page = await context.newPage();
     page.on('pageerror', (e) => errors.push(e.message));
+    const radio = page.locator('#car-stereo'),
+      media = page.locator('#soundtrack');
+    const checkPlaylist = async (ids) => {
+      await page.waitForFunction(
+        () =>
+          document.querySelector('[data-stereo=title]')?.textContent ===
+          'Happy Retro Bounce Reactor',
+      );
+      const listed = await radio
+        .locator('select option')
+        .evaluateAll((items) => items.map((option) => option.value));
+      assert.deepEqual(listed.sort(), [...ids].sort());
+    };
+    const finishRegions = async (...regions) => {
+      await page.evaluate((regions) => {
+        for (const id of regions)
+          localStorage.setItem(
+            'gyaruinthemix.happy.japan.v1.garage.' + id,
+            '1',
+          );
+      }, regions);
+      await page.reload();
+      await page.locator('#start:enabled').waitFor();
+    };
     await page.goto(origin + '/game/');
-    await page.locator('#start:not([disabled])').waitFor();
+    await page.locator('#start:enabled').waitFor();
+    await checkPlaylist([TRACK_ID]);
+    assert.deepEqual(sessions, []);
+    await page.locator('#radio-toggle').click();
+    await radio.locator('[data-action=play]').click();
+    await page.waitForFunction(
+      () => document.querySelector('#soundtrack').currentTime > 0.1,
+    );
+    assert.deepEqual(sessions, [TRACK_ID]);
+    await radio.locator('[data-action=list]').click();
+    await page.locator('#radio-sets').click();
+    assert.match(await page.locator('#jp-records').innerText(), /1\/9/);
+    assert.equal(await page.locator('#jp-mix').inputValue(), 'all');
+    assert.ok(await media.evaluate((el) => !el.paused));
+    await finishRegions('kansai', 'shikoku');
+    await checkPlaylist([TRACK_ID]);
+    await page.locator('#jp-open').click();
+    await page.locator('#jp-records').click();
+    await page.locator('#jp-mix').selectOption('arinee');
+    assert.match(await page.locator('#jp-records').innerText(), /1\/9/);
+    assert.ok(await page.locator('#jp-play-set').isHidden());
+    await finishRegions('kyushu');
+    await checkPlaylist(setIds);
     await page.locator('#control-mode').selectOption('buttons');
     await page.locator('#language').selectOption('en');
     assert.equal(await page.locator('#car-stereo').isVisible(), false);
@@ -176,19 +221,12 @@ export async function checkHappyRadio(browser, { root, csp }) {
       'false',
     );
     await page.locator('#radio-toggle').click();
-    const radio = page.locator('#car-stereo'),
-      media = page.locator('#soundtrack');
-    await page.waitForFunction(
-      () =>
-        document.querySelector('[data-stereo=title]')?.textContent ===
-        'Happy Retro Bounce Reactor',
-    );
     assert.equal(await page.locator('audio').count(), 1);
     assert.equal(
       await media.evaluate((el) => el.paused && !el.getAttribute('src')),
       true,
     );
-    assert.deepEqual(sessions, []);
+    assert.deepEqual(sessions, [TRACK_ID]);
     const originalMedia = await media.elementHandle();
     await radio.locator('[data-action=play]').click();
     await page.waitForFunction(
@@ -227,13 +265,15 @@ export async function checkHappyRadio(browser, { root, csp }) {
       true,
     );
     await radio.locator('[data-action=list]').click();
-    assert.equal(await radio.locator('select option').count(), 2);
-    await radio.locator('select').selectOption(other);
+    await checkPlaylist(setIds);
+    await radio.locator('select').selectOption(single);
     await page.waitForFunction(
-      () =>
-        document.querySelector('[data-stereo=title]').textContent ===
-          'Second radio track' && !document.querySelector('#soundtrack').paused,
+      (name) =>
+        document.querySelector('[data-stereo=title]').textContent === name &&
+        !document.querySelector('#soundtrack').paused,
+      singleTitle,
     );
+    assert.equal(sessions.at(-1), single);
     await radio.locator('.stereo-seek input').evaluate((el) => {
       el.value = '5';
       el.dispatchEvent(new Event('change', { bubbles: true }));
@@ -264,7 +304,7 @@ export async function checkHappyRadio(browser, { root, csp }) {
     await page.locator('#continue').click();
     assert.equal(
       await radio.locator('[data-stereo=title]').innerText(),
-      'Second radio track',
+      singleTitle,
     );
     await radio.locator('[data-action=mute]').click();
     assert.equal(await media.evaluate((el) => el.muted), true);
@@ -308,7 +348,7 @@ export async function checkHappyRadio(browser, { root, csp }) {
     );
     assert.equal(
       await radio.locator('[data-stereo=title]').innerText(),
-      'Second radio track',
+      singleTitle,
     );
     assert.equal(
       await page.locator('#streaming-guidelines').getAttribute('href'),
@@ -446,20 +486,11 @@ export async function checkHappyRadio(browser, { root, csp }) {
     assert.equal(await radio.isVisible(), true);
     assert.deepEqual(await page.evaluate(() => window.happyRadioCsp), []);
 
-    const stops = ['kansai', 'kyushu', 'shikoku'];
+    await checkPlaylist(setIds);
+    await toggle.click();
     // Let the browser reach the end naturally, including on non-seekable streams.
     wav = tone(2);
-    for (const region of stops.slice(0, 2)) {
-      const [id, title] = stations[region];
-      extraTracks.push({ id, title, duration: 90 });
-    }
-    await page.evaluate((stops) => {
-      for (const id of stops)
-        localStorage.setItem('gyaruinthemix.happy.japan.v1.garage.' + id, '1');
-    }, stops);
     const before = sessions.length;
-    await page.reload();
-    await page.locator('#start:enabled').waitFor();
     await page.locator('#language').selectOption('en');
     await page.locator('#jp-open').click();
     await page.locator('#jp-records').click();
@@ -494,10 +525,7 @@ export async function checkHappyRadio(browser, { root, csp }) {
           .querySelector('[data-action=play]')
           .getAttribute('aria-label') === 'Play music',
     );
-    assert.deepEqual(
-      sessions.slice(before),
-      stops.map((region) => stations[region][0]),
-    );
+    assert.deepEqual(sessions.slice(before), setIds);
     assert.deepEqual(await page.evaluate(() => window.happyRadioCsp), []);
     assert.deepEqual(errors, []);
   } finally {

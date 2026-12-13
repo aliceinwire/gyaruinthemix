@@ -38,9 +38,20 @@ export async function checkHappyJapan(page) {
   assert.equal(banners.size, 9);
   assert.equal(stickers.size, 27);
   await q('jp-records').click();
-  assert.match(await q('jp-records').innerText(), /0\/9/);
-  assert.equal(await page.locator('#jp-tracks button.locked').count(), 9);
+  assert.match(await q('jp-records').innerText(), /1\/9/);
+  assert.equal(await page.locator('#jp-tracks button.locked').count(), 8);
+  assert.match(
+    await page.locator('#jp-tracks button:not(.locked)').innerText(),
+    /Happy Retro Bounce Reactor/,
+  );
   assert.doesNotMatch(await q('jp-tracks').innerText(), /Chrome Bounce Ritual/);
+  await page.locator('[data-song=kansai]').click();
+  assert.equal(await q('jp-mix').inputValue(), 'arinee');
+  assert.match(
+    await page.locator('#jp-mix option:checked').innerText(),
+    /1\/3/,
+  );
+  assert.ok(await q('jp-play-set').isHidden());
   await q('jp-mix').selectOption('miki');
   assert.ok(await page.locator('#jp-dj canvas').isVisible());
   assert.ok(await q('jp-play-set').isHidden());
@@ -93,6 +104,12 @@ export async function checkHappyJapan(page) {
   assert.match(await q('jp-radio').innerText(), /ちゃな/);
   await page.locator('#jp-radio button').click();
   assert.match(await q('jp-radio').innerText(), /ありねぇ/);
+  assert.match(await q('jp-radio').innerText(), /Miki · 1\/3/);
+  assert.doesNotMatch(await q('jp-radio').innerText(), /Chrome Floor Magnet/);
+  await page.locator('#jp-radio button').click();
+  assert.equal(await q('jp-mix').inputValue(), 'miki');
+  assert.ok(await page.locator('[data-song=hokkaido]').isDisabled());
+  assert.ok(await page.locator('[data-song=chubu]').isEnabled());
   assert.ok(
     await q('jp-dialog').evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
   );
@@ -165,6 +182,7 @@ export async function checkHappyJapan(page) {
   await q('jp-reward').click();
   assert.equal(await q('jp-mix').inputValue(), 'chana');
   assert.match(await q('jp-tracks').innerText(), /おーりとーりギャル/);
+  assert.match(await q('jp-records').innerText(), /7\/9/);
   await page.locator('#jp-dialog form button').click();
   await q('jp-show').click();
   assert.equal(await q('jp-ending').inputValue(), 'tokyo-0');

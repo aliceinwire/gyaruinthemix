@@ -20,7 +20,11 @@ export function createSound(
   mount,
   canPlay,
   onState,
-  { loadClient = loadSharedClient, fetchImpl = globalThis.fetch } = {},
+  {
+    loadClient = loadSharedClient,
+    fetchImpl = globalThis.fetch,
+    unlockedIds = [],
+  } = {},
 ) {
   let stereo = null,
     client = null,
@@ -36,9 +40,30 @@ export function createSound(
     destroyed = false,
     radioState = { status: 'idle' },
     mix;
+  const unlocked = new Set(unlockedIds);
+  let themeId = TRACK_ID;
+  function filterCatalog(tracks) {
+    const theme =
+      tracks.find((track) => track.id === TRACK_ID) ?? tracks.find(isHappy);
+    themeId = theme?.id ?? TRACK_ID;
+    const available = new Map();
+    if (theme) available.set(theme.id, theme);
+    for (const track of tracks)
+      if (unlocked.has(track.id) && !available.has(track.id))
+        available.set(track.id, track);
+    return [...available.values()];
+  }
+  // The album and DJ sets use the same theme ID even on older catalogues.
+  const streamId = (id) => (id === TRACK_ID ? themeId : id);
+  const shelfTrack = (track) =>
+    track?.id === themeId ? { ...track, id: TRACK_ID } : track;
   const listeners = new Set();
   const publish = (state) => {
     radioState = { ...state, mix: mix?.name, position: mix?.index };
+    if (themeId !== TRACK_ID) {
+      radioState.track = shelfTrack(state.track);
+      radioState.catalog = state.catalog.map(shelfTrack);
+    }
     onState(state);
     for (const listener of listeners) listener(radioState);
   };
@@ -83,25 +108,8 @@ export function createSound(
                   mix = undefined;
                   return null;
                 },
-                async fetchImpl(url, options) {
-                  const response = await fetchImpl(url, options);
-                  if (!String(url).endsWith('/catalog') || !response.ok)
-                    return response;
-                  const data = await response.json();
-                  const tracks = Array.isArray(data.tracks) ? data.tracks : [];
-                  const preferred =
-                    tracks.find((track) => track.id === TRACK_ID) ||
-                    tracks.find(isHappy);
-                  data.tracks = preferred
-                    ? [
-                        preferred,
-                        ...tracks.filter((track) => track !== preferred),
-                      ]
-                    : tracks;
-                  return new Response(JSON.stringify(data), {
-                    headers: { 'Content-Type': 'application/json' },
-                  });
-                },
+                fetchImpl,
+                filterCatalog,
               });
               const controls = Object.create(client);
               controls.loadCatalog = () => {
@@ -118,6 +126,11 @@ export function createSound(
                 'seek',
               ])
                 controls[action] = (...args) => {
+                  if (
+                    action === 'selectTrack' &&
+                    !client.state.catalog.some((track) => track.id === args[0])
+                  )
+                    return false;
                   chooseTransport();
                   if (['next', 'previous', 'selectTrack'].includes(action))
                     mix = undefined;
@@ -154,6 +167,12 @@ export function createSound(
   const ready = getClient();
   return {
     ready,
+    unlockTracks(ids) {
+      if (destroyed) return;
+      const count = unlocked.size;
+      for (const id of ids) unlocked.add(id);
+      if (unlocked.size !== count) client?.refreshCatalog();
+    },
     onRadio(listener) {
       listeners.add(listener);
       listener(radioState);
@@ -163,6 +182,7 @@ export function createSound(
       if (!stereo || destroyed || !canPlay() || !name || !ids?.length)
         return false;
       const state = client.state;
+      ids = ids.map(streamId);
       if (mix?.name === name && state.enabled)
         return stereo.controller.toggle();
       if (
@@ -174,7 +194,7 @@ export function createSound(
       void stereo.equalizer.unlock();
       if (mix?.name === name) return stereo.controller.toggle();
       chooseTransport();
-      mix = { name, ids: [...ids], index: 0 };
+      mix = { name, ids, index: 0 };
       return client.selectTrack(ids[0], { userGesture: true, autoplay: true });
     },
     // The garage shares the stereo's transport and manual selection. Never
@@ -182,6 +202,7 @@ export function createSound(
     tune(id) {
       if (destroyed || !stereo || !canPlay()) return false;
       const state = client.state;
+      id = streamId(id);
       if (!state.catalog.some((track) => track.id === id)) return false;
       const selected = state.track?.id === id;
       if (selected && state.enabled) return stereo.controller.toggle();

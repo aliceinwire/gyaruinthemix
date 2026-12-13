@@ -1,4 +1,5 @@
 import { assets } from './assets.js';
+import { TRACK_ID } from './sound.js';
 import { songTape, mixCover } from './japan-tape-art.js';
 import { stations, secretSong } from './japan-radio.js';
 
@@ -24,10 +25,15 @@ export function collection(gallery) {
     if (!goals.has(region)) goals.set(region, new Set());
     goals.get(region).add(goal);
   }
+  // A destination ticks off a set requirement. Only a complete set puts
+  // its recordings on the stereo. The theme starts with its slot filled.
   const songs = [...releases.values()].map((song, index) => ({
     ...song,
     number: index + 1,
-    won: song.regions.find((id) => goals.get(id)?.has(0)),
+    source:
+      song.id === TRACK_ID
+        ? 'theme'
+        : song.regions.find((id) => goals.get(id)?.has(0)),
   }));
   const best = [...goals]
     .filter(([id]) => id !== 'tokyo')
@@ -38,12 +44,34 @@ export function collection(gallery) {
     key: 'secret',
     id: secretSong[0],
     title: secretSong[1],
-    won: missing === undefined ? region : undefined,
+    source: missing === undefined ? region : undefined,
     region,
     missing,
     progress: earned.size,
   });
+  // Direct a locked song to the closest set that can award it.
+  for (const name of Object.keys(sets)) {
+    const tracks = mixTracks(songs, name);
+    const steps = tracks.filter((s) => s.source).length;
+    for (const song of tracks) {
+      if (!song.mix || steps > song.steps) {
+        song.mix = name;
+        song.steps = steps;
+        song.won = song.id === TRACK_ID || steps === tracks.length;
+      }
+    }
+  }
   return songs;
+}
+
+export function unlockedIds(gallery) {
+  return collection(gallery)
+    .filter((s) => s.won)
+    .map((s) => s.id);
+}
+
+export function mixLabel(song) {
+  return sets[song.mix][0] + ' · ' + song.steps + '/3';
 }
 
 export function mixTracks(songs, name) {
@@ -52,20 +80,22 @@ export function mixTracks(songs, name) {
     : songs;
 }
 
+const complete = (tracks) => tracks.every((song) => song.source);
 export function musicRewards(before, after) {
   const prior = collection(before);
   const current = collection(after);
   const songs = current.filter((s, i) => s.won && !prior[i].won);
   const mixes = Object.keys(sets).filter(
     (key) =>
-      mixTracks(current, key).every((s) => s.won) &&
-      mixTracks(prior, key).some((s) => !s.won),
+      complete(mixTracks(current, key)) && !complete(mixTracks(prior, key)),
   );
-  return { songs, mixes };
+  const advance = current.find((s, i) => s.source && !prior[i].source);
+  return { songs, mixes, advance };
 }
 
 const $ = (id) => document.getElementById('jp-' + id);
-const count = (songs) => songs.filter((s) => s.won).length + '/' + songs.length;
+const count = (songs, field) =>
+  songs.filter((s) => s[field]).length + '/' + songs.length;
 
 export function recordShelf(sound, t, plan) {
   const picker = $('mix');
@@ -74,12 +104,11 @@ export function recordShelf(sound, t, plan) {
   let songs, tracks, rows, radio;
 
   function hint(song) {
+    if (!song.won && picker.value === 'all') return mixLabel(song);
+    if (song.source) return '✓ ' + t('jp_' + song.source);
     if (song.key === 'secret')
-      return song.won
-        ? t('jpSecret') + ' · ' + t('jp_' + song.won)
-        : t('jpComplete') + ' ' + song.progress + '/3';
-    if (song.key === 'tokyo' && !song.won) return t('jpTokyo');
-    if (song.won) return t('jp_' + song.won);
+      return t('jpComplete') + ' ' + song.progress + '/3';
+    if (song.key === 'tokyo') return t('jpTokyo');
     return song.regions.map((id) => t('jp_' + id)).join(t('jpOr'));
   }
   function row(song) {
@@ -102,10 +131,29 @@ export function recordShelf(sound, t, plan) {
     button.classList.toggle('locked', !song.won);
     button.append(tape, label, action);
     li.append(button);
-    button.onclick = () => {
-      if (song.won) void sound.tune(song.id);
-      else plan(song);
-    };
+    if (song.won) {
+      button.onclick = () => void sound.tune(song.id);
+    } else {
+      title.textContent =
+        song.key === 'secret'
+          ? t('jpSecret')
+          : 'TRACK ' + String(song.number).padStart(2, '0');
+      if (picker.value === 'all') {
+        action.textContent = t('jpSeeSet');
+        button.onclick = () => {
+          picker.value = song.mix;
+          render();
+          picker.focus({ preventScroll: true });
+          $('dialog').scrollTop = 0;
+        };
+      } else if (song.source) {
+        action.textContent = t('jpDone');
+        button.disabled = true;
+      } else {
+        action.textContent = t('jpFind');
+        button.onclick = () => plan(song);
+      }
+    }
     return { li, button, title, action, song };
   }
   function transport() {
@@ -114,30 +162,21 @@ export function recordShelf(sound, t, plan) {
     const active = radio.mix === picker.value;
     let message = '';
     for (const { button, title, action, song } of rows) {
+      if (!song.won) continue;
       const track = radio.catalog?.find((item) => item.id === song.id);
-      const current = song.won && radio.track?.id === song.id && radio.enabled;
-      const name = song.won
-        ? track?.title || song.title
-        : song.key === 'secret'
-          ? t('jpSecret')
-          : 'TRACK ' + String(song.number).padStart(2, '0');
-      const key = !song.won
-        ? 'jpFind'
-        : current
-          ? 'omakePause'
-          : !track
-            ? radio.status === 'idle'
-              ? 'jpTuning'
-              : 'jpOffline'
-            : radio.track?.id === song.id && radio.status === 'unavailable'
-              ? 'jpRetry'
-              : 'jpListen';
+      const selected = radio.track?.id === song.id;
+      const current = selected && radio.enabled;
+      const name = track?.title || song.title;
+      let key = 'jpListen';
+      if (current) key = 'omakePause';
+      else if (!track) key = radio.status === 'idle' ? 'jpTuning' : 'jpOffline';
+      else if (selected && radio.status === 'unavailable') key = 'jpRetry';
       if (title.textContent !== name) title.textContent = name;
       if (action.textContent !== t(key)) action.textContent = t(key);
-      button.disabled = Boolean(song.won && !current && (!track || muted));
+      button.disabled = !current && (!track || muted);
       button.classList.toggle('on-air', !!current);
     }
-    const full = picker.value !== 'all' && tracks.every((s) => s.won);
+    const full = picker.value !== 'all' && complete(tracks);
     play.hidden = !full;
     if (full) {
       const missing = tracks.some(
@@ -162,7 +201,9 @@ export function recordShelf(sound, t, plan) {
   function showDJ(name) {
     const dj = $('dj');
     if (name === 'all') {
-      dj.textContent = t('jpRadioHelp');
+      dj.textContent = t(
+        songs.every((s) => s.won) ? 'jpAllSets' : 'jpRadioHelp',
+      );
       return;
     }
     const art = document.createElement('canvas');
@@ -172,7 +213,10 @@ export function recordShelf(sound, t, plan) {
     const description = document.createElement('span');
     const title = document.createElement('strong');
     title.textContent = sets[name][0];
-    description.append(title, t('jpSet_' + name));
+    description.append(
+      title,
+      t(complete(tracks) ? 'jpSet_' + name : 'jpSetHelp'),
+    );
     dj.replaceChildren(art, description);
     const selected = tracks;
     const paint = (image) => mixCover(art, name, selected, image);
@@ -199,7 +243,7 @@ export function recordShelf(sound, t, plan) {
   }
   picker.onchange = render;
   play.onclick = () => {
-    if (picker.value !== 'all' && tracks.every((s) => s.won))
+    if (picker.value !== 'all' && complete(tracks))
       void sound.playSet(
         picker.value,
         tracks.map((s) => s.id),
@@ -209,24 +253,23 @@ export function recordShelf(sound, t, plan) {
     radio = state;
     transport();
   });
-  return (gallery, open, rewards) => {
+  return (gallery, open, selected) => {
     rows = null;
     if (!gallery) return;
     songs = collection(gallery);
-    $('records').textContent = t('jpRecords') + ' ' + count(songs);
+    const total = count(songs, 'won');
+    $('records').textContent = t('jpRecords') + ' ' + total;
     if (!open) return;
-    const chosen = rewards
-      ? rewards.mixes[0] || 'all'
-      : picker.value || radio.mix || 'all';
-    if (rewards) {
-      const fresh = new Set(rewards.songs.map((s) => s.id));
-      songs.sort((a, b) => Number(fresh.has(b.id)) - Number(fresh.has(a.id)));
-    }
+    const chosen = selected || picker.value || radio.mix || 'all';
+    songs.sort((a, b) => Number(b.won) - Number(a.won));
     picker.replaceChildren(
-      new Option(t('jpAll') + ' · ' + count(songs), 'all'),
+      new Option(t('jpAll') + ' · ' + total, 'all'),
       ...Object.entries(sets).map(
         ([key, [name]]) =>
-          new Option(name + ' · ' + count(mixTracks(songs, key)), key),
+          new Option(
+            name + ' · ' + count(mixTracks(songs, key), 'source'),
+            key,
+          ),
       ),
     );
     picker.value = chosen;

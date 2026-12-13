@@ -22,6 +22,7 @@ import { forkEvents } from './chain-events.js';
 import { chainDisplay } from './chain-ui.js';
 import { createGarage } from './garage.js';
 import { createJapan } from './japan.js';
+import { unlockedIds } from './japan-records.js';
 import { drawJapanStamp } from './japan-stamps.js';
 import { japanPlanner, crossingControls } from './japan-ui.js';
 import { createClub } from './club.js';
@@ -220,6 +221,7 @@ const sound = createSound(
     if (muted || !volume) effects.pause();
     updateSound();
   },
+  { unlockedIds: unlockedIds(japan.gallery()) },
 );
 const planner = japanPlanner({
   japan,
@@ -285,6 +287,8 @@ function updateOverlay() {
   updateArrival();
   const menu = $('overlay');
   menu.hidden = !overlay;
+  radioSets.hidden = !!run.trial;
+  radioSets.disabled = !ready;
   if (!overlay) return;
   const trialEnded =
     run.trial && (overlay === 'trialComplete' || overlay === 'crashed');
@@ -931,6 +935,25 @@ function applyEquipment(car = run.build.id) {
     if (spec.capacity) run.tuned = true;
   }
 }
+const radioSets = document.createElement('button');
+radioSets.type = 'button';
+radioSets.id = 'radio-sets';
+radioSets.dataset.copy = 'jpSets';
+radioSets.setAttribute('aria-haspopup', 'dialog');
+radioSets.setAttribute('aria-controls', 'jp-dialog');
+void sound.ready.then((stereo) => {
+  if (!stereo) return;
+  radioSets.textContent = t('jpSets');
+  const playlist = $('car-stereo').querySelector('.stereo-playlist');
+  playlist.querySelector('p')?.remove();
+  playlist.append(radioSets);
+});
+radioSets.onclick = () => {
+  if (!ready || run.trial) return;
+  pause();
+  $('car-stereo').querySelector('[data-action="list"]').click();
+  planner.showRadio();
+};
 $('jp-open').onclick = () => planner.show(run.japan?.region);
 $('jp-garage').onclick = () => {
   garageDialog.close();
@@ -989,7 +1012,14 @@ $('leave-trial').addEventListener('click', () => {
   showOverlay(previous.overlay);
   updateUI();
 });
-window.addEventListener('storage', () => {
+window.addEventListener('storage', (event) => {
+  if (
+    event.key?.startsWith('gyaruinthemix.happy.japan.v1.garage.') ||
+    event.key?.startsWith('gyaruinthemix.happy.japan.goals.')
+  ) {
+    sound.unlockTracks(unlockedIds(japan.gallery()));
+    planner.refresh();
+  }
   if (garageDialog.open) updateGarage();
 });
 $('start').addEventListener('click', () => start());
@@ -1205,7 +1235,10 @@ function loop(now) {
       }
       result.tankUnlocked = result.newStamp && rally.cities.length === 3;
       club.finish(run, result);
-      if (run.japan) japan.settle(run, result);
+      if (run.japan) {
+        japan.settle(run, result);
+        sound.unlockTracks(unlockedIds(japan.gallery()));
+      }
       applyEquipment();
       if (run.status !== 'finished') enterCity();
       if (run.japan?.region === 'okinawa' && result.name === 'NAHA') {
