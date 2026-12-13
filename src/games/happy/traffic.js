@@ -211,6 +211,7 @@ export function resolveTraffic(run, previous) {
       Math.abs(dx) <= 1.1
     ) {
       bodyFor(run, o.id).passed = true;
+      if (run.club && Math.abs(run.lane) <= 1.32) run.club.passes++;
       chargeChain(run, 'pass');
     }
     if (

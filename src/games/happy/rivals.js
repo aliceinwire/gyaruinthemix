@@ -142,6 +142,12 @@ function race(run, duel, gap, pace, dt, roadWidth) {
   const preferred = duel.passDirection || duel.preview;
   duel.passDirection = duel.preview = null;
   const width = contactWidth(duel.rival.width, roadWidth);
+  if (run.airborne) {
+    duel.charge = duel.burst = 0;
+    duel.phase = 'chase';
+    if (gap <= -BUMPER && Math.abs(run.lane) <= 1.32) winPass(run, duel);
+    return;
+  }
   if (rivalContact(run, duel, gap, width)) return;
   if (duel.impactAt != null && run.elapsed - duel.impactAt < 0.7) return;
   const offset = duel.lane - run.lane;

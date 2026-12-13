@@ -21,6 +21,8 @@ import { createTour } from './tour.js';
 import { forkEvents } from './chain-events.js';
 import { chainDisplay } from './chain-ui.js';
 import { createGarage } from './garage.js';
+import { createClub } from './club.js';
+import { clubControls } from './club-ui.js';
 import { garageControls, tuningGoal } from './garage-ui.js';
 import { createRally, makeTank } from './rally.js';
 import { COPY } from './i18n.js';
@@ -73,6 +75,8 @@ let saved = loadSave(storage);
 const rally = createRally(storage);
 const tour = createTour(storage);
 const garage = createGarage(storage, rally, tour);
+const club = createClub(storage, { garage, tour });
+const refreshClub = clubControls(club, t, updateGarage);
 const updateChain = chainDisplay($('chain-strip'), t);
 function equippedBuild(car) {
   const { build, chainPerk } = garage.state(car);
@@ -338,6 +342,7 @@ function start(continueSaved = false) {
 function beginDrive() {
   hideStamp();
   updateLineup();
+  club.begin(run);
   run.reducedMotion = reduced.checked;
   run.status = 'running';
   effects.unlock();
@@ -417,6 +422,10 @@ function updateRivalCall(playable, fork) {
     !playable ||
     !duel ||
     duel.closed ||
+    (run.club?.id === 'show' &&
+      run.club.state.ramp?.started &&
+      duel.ended === null) ||
+    run.club?.servicing ||
     (duel.ended === null && fork?.alternate && !run.routeChoices[fork.id]);
   if (call.hidden) return;
   const phase = duel.phase;
@@ -429,7 +438,8 @@ function updateRivalCall(playable, fork) {
   const meter = $('rival-draft');
   meter.hidden = !['drafting', 'ready', 'wait'].includes(phase);
   if (!meter.hidden) meter.dataset.level = Math.floor(duel.charge * 3);
-  const cue = rivalCue(run, controlMode, t);
+  const cue =
+    run.club?.activity.teammateCue?.(run, t) || rivalCue(run, controlMode, t);
   if (call.dataset.phase !== phase) call.dataset.phase = phase;
   if ($('rival-cue').textContent !== cue) $('rival-cue').textContent = cue;
 }
@@ -463,7 +473,14 @@ function updateUI() {
   if (checkpoint && checkpointCopyKey !== checkpointKey) {
     $('checkpoint-city').textContent =
       `${checkpoint.name} / ${t('cityClear')}${checkpoint.tankUnlocked ? ' · ' + t('tankUnlocked') : ''}`;
-    const reward = rewardText(checkpoint);
+    // Keep the route call visible while the previous city's prizes are shown.
+    const bonus = checkpoint.clubReward;
+    const reward = [
+      rewardText(checkpoint),
+      bonus && t(bonus.key) + ' · ' + bonus.value,
+    ]
+      .filter(Boolean)
+      .join(' / ');
     $('garage-reward').textContent = reward;
     $('garage-reward').hidden = !reward;
     $('checkpoint-score').textContent = checkpoint.score.toLocaleString();
@@ -692,6 +709,7 @@ function updateGarage() {
   const trialDriving =
     run.trial && !['crashed', 'trialComplete'].includes(run.status);
   refreshCars(renderer, trialDriving);
+  refreshClub(run, renderer, garage.state().build, tour.state().livery);
   const driveKey = run.trial
     ? 'backToTour'
     : overlay === 'paused'
@@ -777,7 +795,7 @@ function applyEquipment(car = run.build.id) {
     if (run.duel.ended === null) run.duel.phase = 'chase';
   }
   run.build = next;
-  updateLineup();
+  if (run.club?.index !== run.checkpoint) updateLineup();
   if (isTunedCar(run.build)) run.tuned = true;
   needsDraw = true;
   const spec = rally.equipment();
@@ -1041,7 +1059,9 @@ function loop(now) {
         result.rebuildReady = !state.target && state.choices.length > 0;
       }
       result.tankUnlocked = result.newStamp && rally.cities.length === 3;
+      club.finish(run, result);
       applyEquipment();
+      club.begin(run);
       if (!run.trial && run.status !== 'finished') storeCheckpoint();
     }
     if (run.trial && ['trialComplete', 'crashed'].includes(run.status)) {

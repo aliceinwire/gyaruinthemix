@@ -4,7 +4,10 @@ import { LIVERY_WINS } from './tour.js';
 
 function chainCue(run, fork, t) {
   const { chain, duel, elapsed } = run;
-  if (fork?.alternate && !run.routeChoices[fork.id]) return forkEvents(fork, t);
+  const activity = run.club?.activity.cue?.(run, t);
+  if (fork?.alternate && !run.routeChoices[fork.id])
+    return (run.club?.id === 'series' && activity) || forkEvents(fork, t);
+  if (activity && ['pit', 'show'].includes(run.club.id)) return activity;
   if (elapsed - chain.cometAt < 5) return t('cometUnlocked');
   if (duel?.paintWins && elapsed - duel.ended < 3.5) {
     const progress =
@@ -15,6 +18,7 @@ function chainCue(run, fork, t) {
           : t('lineLearned');
     return duel.rival.name + ' · ' + progress;
   }
+  if (activity) return activity;
   if (chain.active) return t(chain.lastLinked ? 'linkedBurst' : 'freeBurst');
   if (chain.burst > 0 || chain.points === CHAIN_GOAL) return t('burstReady');
   if (elapsed - chain.lastAt < 1.25 && chain.last !== 'burst') {
