@@ -61,3 +61,52 @@ test('reduced motion freezes the crossing and the final frame holds until dismis
     assert.deepEqual(sample(region, 3.5), sample(region, 12));
   }
 });
+
+test('the ship carries the selected car past the right coast on each leg', () => {
+  const art = {
+    coasts: 'atlas',
+    sideCar: 'custom',
+    portraits: ['driver', 'passenger'],
+  };
+  const legs = ['north', 'south', 'hiroshima', 'motobu', 'flight'];
+  for (const [index, leg] of legs.entries()) {
+    const images = [];
+    const scales = [];
+    const ctx = {
+      save() {},
+      restore() {},
+      beginPath() {},
+      rect() {},
+      clip() {},
+      fillRect() {},
+      translate() {},
+      scale(...args) {
+        scales.push(args);
+      },
+      drawImage(...args) {
+        images.push(args);
+      },
+    };
+    drawTransfer(ctx, leg, 1, false, art);
+    assert.deepEqual(images.shift(), [
+      'atlas',
+      0,
+      140 * index,
+      320,
+      140,
+      0,
+      0,
+      320,
+      140,
+    ]);
+    assert.deepEqual(scales, leg === 'south' ? [[-1, 1]] : []);
+    assert.deepEqual(images.map(([id]) => id).sort(), [
+      'custom',
+      'driver',
+      'passenger',
+    ]);
+    const y = (id) => images.find(([name]) => name === id)[2];
+    assert.equal(y('driver'), y('passenger'));
+    assert.equal(y('custom') - y('driver') > 35, leg === 'flight');
+  }
+});

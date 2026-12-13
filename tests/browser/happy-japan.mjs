@@ -177,6 +177,39 @@ export async function checkHappyJapan(page) {
     ['NAKANO', 'CHIBA'],
   );
 
+  // A regional finish shows the earned photo without stopping the drive.
+  const kanto = JAPAN_SCENES.kanto;
+  const yokohama = citySave(kanto.length - 1, {
+    drive: {
+      path: 'kanto',
+      completed: kanto.length,
+      meter: 100,
+      rows: ['NAKANO', ...kanto.slice(0, -1).map((city) => city.name)].map(
+        (name) => ({ name, time: 12, score: 500 }),
+      ),
+    },
+  });
+  await page.evaluate(
+    ({ key, save }) => localStorage.setItem(key, JSON.stringify(save)),
+    { key: SAVE_KEY, save: yokohama },
+  );
+  await reload();
+  await q('resume').click();
+  assert.equal(await q('city').innerText(), 'YOKOHAMA');
+  await advanceUntil(() => q('checkpoint-card').isVisible(), 30000);
+  assert.equal(await q('city').innerText(), 'FUJISAWA');
+  assert.ok(
+    await q('checkpoint-card').evaluate(
+      (canvas) =>
+        canvas.getContext('2d').getImageData(160, 160, 1, 1).data[3] > 0,
+    ),
+  );
+  await q('pause').click();
+  await q('jp-open').click();
+  await q('jp-album').click();
+  assert.equal(await q('jp-ending').inputValue(), 'kanto-0');
+  await page.locator('#jp-dialog form button').click();
+
   // Resume before the last crossing with the other eight regions complete.
   const naha = citySave(2, {
     drive: {
@@ -216,6 +249,28 @@ export async function checkHappyJapan(page) {
   assert.equal(await q('city').innerText(), 'NAHA');
   await advanceUntil(() => q('jp-skip').isVisible(), 30000);
   assert.match(await q('jp-crossing-name').innerText(), /那覇.*石垣/);
+  assert.equal(await q('city').innerText(), '→ ISHIGAKI');
+  const atSea = await progress();
+  assert.equal(await q('drive-controls').evaluate((el) => el.inert), true);
+  await q('pause').click();
+  assert.ok(await q('jp-skip').isHidden());
+  await page.clock.runFor(4000);
+  await q('continue').click();
+  assert.ok(await q('jp-skip').isVisible());
+  await q('language').selectOption('en');
+  assert.match(await q('jp-crossing-name').innerText(), /Naha to Ishigaki/);
+  await q('language').selectOption('ja');
+  const frame = () => q('jp-crossing').evaluate((el) => el.toDataURL());
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.clock.runFor(100);
+  assert.ok(await q('gentle-motion').isChecked());
+  const still = await frame();
+  await page.clock.runFor(400);
+  assert.ok((await frame()) === still);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.clock.runFor(400);
+  assert.ok((await frame()) !== still);
+  assert.equal(await progress(), atSea);
   await q('jp-skip').click();
   await advanceUntil(
     async () =>

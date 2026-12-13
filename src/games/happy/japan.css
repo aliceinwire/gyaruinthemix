@@ -252,6 +252,15 @@
   padding-inline: 10px;
   font-size: 14px;
 }
+@media (max-height: 620px) and (orientation: landscape) {
+  #jp-transfer {
+    gap: 4px;
+  }
+  #jp-transfer strong {
+    font-size: 10px;
+    line-height: 1.2;
+  }
+}
 #jp-open[hidden],
 #jp-dialog [hidden],
 #jp-transfer[hidden] {

@@ -20,52 +20,66 @@ export function assets() {
     load('/game/art/aya-roadster.png'),
     load('/game/art/rin-roadster.png'),
     load('/game/art/japan-souvenirs.png'),
+    // The crossing has a painted fallback if this sheet is unavailable.
+    load('/game/art/japan-crossings.png').catch(() => null),
     ...LANDMARK_SHEETS.map((sheet) => load(sheet.src)),
     ...CITY_ART_SHEETS.map((sheet) => load(sheet.src)),
     load('/game/art/vegetation.png'),
   ])
-    .then(([image, crashSheet, miki, aya, rin, souvenirs, ...sheets]) => {
-      function sprite(entry) {
-        const canvas = createCanvas(entry.width, entry.height);
-        canvas
-          .getContext('2d')
-          .drawImage(
-            image,
-            entry.x,
-            entry.y,
-            entry.width,
-            entry.height,
-            0,
-            0,
-            entry.width,
-            entry.height,
-          );
-        return entry.anchorX === undefined
-          ? canvas
-          : {
-              image: canvas,
-              anchorX: entry.anchorX,
-              anchorY: entry.anchorY,
-            };
-      }
-      return {
-        ...Object.fromEntries(
-          Object.entries(atlas).map(([key, value]) => [
-            key,
-            Array.isArray(value) ? value.map(sprite) : sprite(value),
-          ]),
-        ),
+    .then(
+      ([
+        image,
         crashSheet,
+        miki,
+        aya,
+        rin,
         souvenirs,
-        rivalCars: { miki, aya, rin },
-        landmarkSheets: sheets.slice(0, LANDMARK_SHEETS.length),
-        citySheets: sheets.slice(
-          LANDMARK_SHEETS.length,
-          LANDMARK_SHEETS.length + CITY_ART_SHEETS.length,
-        ),
-        vegetationSheet: sheets.at(-1),
-      };
-    })
+        crossings,
+        ...sheets
+      ]) => {
+        function sprite(entry) {
+          const canvas = createCanvas(entry.width, entry.height);
+          canvas
+            .getContext('2d')
+            .drawImage(
+              image,
+              entry.x,
+              entry.y,
+              entry.width,
+              entry.height,
+              0,
+              0,
+              entry.width,
+              entry.height,
+            );
+          return entry.anchorX === undefined
+            ? canvas
+            : {
+                image: canvas,
+                anchorX: entry.anchorX,
+                anchorY: entry.anchorY,
+              };
+        }
+        return {
+          ...Object.fromEntries(
+            Object.entries(atlas).map(([key, value]) => [
+              key,
+              Array.isArray(value) ? value.map(sprite) : sprite(value),
+            ]),
+          ),
+          crashSheet,
+          souvenirs,
+          crossings,
+          rivalCars: { miki, aya, rin },
+          landmarkSheets: sheets.slice(0, LANDMARK_SHEETS.length),
+          citySheets: sheets.slice(
+            LANDMARK_SHEETS.length,
+            LANDMARK_SHEETS.length + CITY_ART_SHEETS.length,
+          ),
+          vegetationSheet: sheets.at(-1),
+        };
+      },
+    )
     .catch((error) => {
       pending = null;
       throw error;

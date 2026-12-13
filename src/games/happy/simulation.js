@@ -2,6 +2,8 @@ import {
   attachRoad,
   regionOf,
   connection,
+  exitTime,
+  nextRoad,
   journeyProgress,
   updateExit,
   validDrive,
@@ -105,9 +107,27 @@ function regionalHearts(region) {
   return hearts;
 }
 
-function pickupsFor(run) {
-  if (run.japan) return regionalHearts(run.japan.region);
-  return run.routeChoices?.[shinjukuFork.id] === 1 ? chofuPickups : PICKUPS;
+// Keep the final second before the split free of lane-changing incentives.
+// Both collection and drawing use this approach, including on a retry.
+const approaches = new WeakMap();
+function pickupsFor(run, road) {
+  const line = run.japan
+    ? regionalHearts(run.japan.region)
+    : run.routeChoices?.[shinjukuFork.id] === 1
+      ? chofuPickups
+      : PICKUPS;
+  const gate = road && exitTime(run, road);
+  if (gate === undefined) return line;
+  if (!approaches.has(road)) {
+    approaches.set(
+      road,
+      line.map((heart) => {
+        if (Math.abs(heart.time - gate) >= 1) return heart;
+        return { ...heart, time: gate + (heart.time < gate ? -1.5 : 1.1) };
+      }),
+    );
+  }
+  return approaches.get(road);
 }
 
 export function isTunedCar(build) {
@@ -157,10 +177,9 @@ export function createRun(save, spec = stock, build = starterBuild) {
     lane: 0,
     velocity: 0,
     speed: 0,
-    boost:
-      spec.capacity && Number.isFinite(save?.tank?.boost)
-        ? clamp(save.tank.boost, 0, 100)
-        : 100,
+    boost: Number.isFinite(save?.tank?.boost)
+      ? clamp(save.tank.boost, 0, 100)
+      : 100,
     tank,
     tuned: Boolean(spec.capacity || save?.tuned || isTunedCar(build)),
     trial: false,
@@ -173,7 +192,12 @@ export function createRun(save, spec = stock, build = starterBuild) {
     control: controlAt(progress).kind,
     controlEpoch: 0,
     boatYaw: 0,
-    combo: 0,
+    combo:
+      Number.isInteger(save?.combo) &&
+      save.combo > 0 &&
+      save.combo <= save.hearts
+        ? save.combo
+        : 0,
     hearts: save?.hearts || 0,
     routeChoices,
     routePreview: null,
@@ -254,16 +278,13 @@ export function snapshot(run) {
     // Fatal retries also write a save. Keep only the last completed city's chain.
     chain: { ...run.chain.checkpoint },
     ...(run.tuned ? { tuned: true } : {}),
-    ...(run.tank.capacity
-      ? {
-          tank: {
-            tune: run.tank.tune,
-            capacity: run.tank.capacity,
-            charge: run.tank.charge,
-            boost: run.boost,
-          },
-        }
-      : {}),
+    tank: {
+      tune: run.tank.tune,
+      capacity: run.tank.capacity,
+      charge: run.tank.charge,
+      boost: run.boost,
+    },
+    combo: run.combo,
     checkpoint: run.checkpoint,
     crewSeed: run.crewSeed,
     score: Math.floor(run.score),
@@ -298,13 +319,38 @@ export function cityAt(run) {
   return sceneForStage(index, run.routeChoices).name;
 }
 export function visiblePickups(run) {
-  return pickupsFor(run)
-    .filter(
-      (o) =>
-        !run.collected.has(o.id) && o.mode === controlAt(run.progress).kind,
-    )
-    .map((o) => ({ ...o, z: 22 + 170 * (o.time - run.progress) }))
-    .filter((o) => o.z > 12 && o.z < 650);
+  const road = sceneForStage(run.checkpoint, run.routeChoices);
+  const next =
+    road &&
+    road.end - run.progress < 4 &&
+    (run.drive || run.exitSign || run.turn) &&
+    nextRoad(run);
+  const join =
+    next &&
+    (next.crossing ||
+      next.path !== (run.drive?.path ?? 'main') ||
+      next.index !== run.checkpoint + 1);
+  const visible = [];
+  const mode = controlAt(run.progress).kind;
+  function add(heart, offset) {
+    const z = 22 + 170 * (heart.time + offset - run.progress);
+    if (z > 12 && z < 650 && heart.mode === mode) visible.push({ ...heart, z });
+  }
+  for (const heart of pickupsFor(run, road)) {
+    if (join && heart.time >= road.end) break;
+    if (!run.collected.has(heart.id)) add(heart, 0);
+  }
+  // The next city's clock may restart at zero or run through a return road.
+  // Project only its own hearts, and never show them through a sea crossing.
+  if (join && !next.crossing) {
+    const start = SCENES[next.index].start;
+    const line = next.region ? regionalHearts(next.region) : PICKUPS;
+    for (const heart of line) {
+      if (heart.time >= start + 4) break;
+      if (heart.time >= start) add(heart, road.end - start);
+    }
+  }
+  return visible;
 }
 function notify(run, event) {
   run.event = event;
@@ -567,7 +613,7 @@ function tick(run, input, dt) {
     }
   }
   if (!guided && !run.airborne) {
-    for (const o of pickupsFor(run)) {
+    for (const o of pickupsFor(run, road)) {
       if (run.collected.has(o.id) || o.time < previous || o.time > run.progress)
         continue;
       const u = (o.time - previous) / (run.progress - previous || 1);
@@ -600,30 +646,39 @@ function tick(run, input, dt) {
   }
   if (club) club.activity.tick?.(run, frame);
   if (run.japan) run.japan.controls.tick(run, frame);
+  if (run.health <= 0 && !guided && !sailing) {
+    rollover(run, 'impact');
+    return;
+  }
   const checkpoint = cityIndexAt(run.progress);
-  if (checkpoint > run.checkpoint) {
+  const atEnd = run.progress >= (run.japan?.end ?? END);
+  if (!atEnd && checkpoint <= run.checkpoint) return;
+  // Regional finish lines still lead into a new city during a continuous drive.
+  // Only a genuine regional finish earns the bonus, never the return leg.
+  const onward = !atEnd || (run.drive && connection(run, road));
+  if (atEnd) {
+    run.status = 'finished';
+    if (!onward) run.speed = 0;
+  }
+  if (onward) {
     run.health = Math.min(100, run.health + 12);
-    run.score += 300;
-    finishCity(run);
+    notify(run, 'checkpoint');
+  }
+  run.score += atEnd && !run.japan?.connector ? 2000 : 300;
+  finishCity(run);
+  if (!atEnd) {
     while (run.ledger.cities.length < checkpoint) run.ledger.cities.push(null);
     run.checkpoint = checkpoint;
     if (!run.trial) run.chain.event = cityEvent(cityAt(run));
     run.duel = null;
-    notify(run, 'checkpoint');
-    if (run.trial && checkpoint === trialFinish) run.status = 'trialComplete';
-    else if (
-      run.tank.tune === 'touring' &&
-      controlAt(run.progress).kind === 'car'
-    )
-      chargeTank(run.tank);
   }
-  if (run.health <= 0 && !guided && !sailing) rollover(run, 'impact');
-  else if (run.progress >= (run.japan?.end ?? END)) {
-    run.status = 'finished';
-    if (!run.drive || run.drive.path === 'okinawa' || !run.japan) run.speed = 0;
-    run.score += 2000;
-    finishCity(run);
-  }
+  if (run.trial && checkpoint === trialFinish) run.status = 'trialComplete';
+  else if (
+    onward &&
+    run.tank.tune === 'touring' &&
+    controlAt(run.progress).kind === 'car'
+  )
+    chargeTank(run.tank);
 }
 
 // Settle the road we just drove before changing the scenery and stage clock.

@@ -82,7 +82,7 @@ const tour = createTour(storage);
 const garage = createGarage(storage, rally, tour);
 const club = createClub(storage, { garage, tour });
 const japan = createJapan(storage);
-const crossing = crossingControls();
+const crossing = crossingControls(() => renderer);
 const refreshClub = clubControls(club, t, updateGarage);
 const updateChain = chainDisplay($('chain-strip'), t);
 function equippedBuild(car) {
@@ -125,9 +125,8 @@ function tourBest() {
   return highScores[run.tuned ? 'tuned' : 'stock'];
 }
 let run = createRun(null, rally.equipment(), equippedBuild());
-run.reducedMotion = window.matchMedia(
-  '(prefers-reduced-motion: reduce)',
-).matches;
+const motionSetting = window.matchMedia('(prefers-reduced-motion: reduce)');
+run.reducedMotion = motionSetting.matches;
 const canvas = $('happy-road');
 const shareDialog = $('score-share-dialog');
 const scoreShare = createScoreShare(shareDialog);
@@ -138,6 +137,7 @@ const gestures = installGestureInput(canvas, {
     controlMode === 'gestures' &&
     run.status === 'running' &&
     !run.crash &&
+    !crossing.active() &&
     controlAt(run.progress).kind !== 'automatic' &&
     !overlay,
   getLane: () => run.lane,
@@ -191,6 +191,7 @@ function localize() {
   updateControlMode();
   sound.setLanguage(language);
   planner.refresh();
+  crossing.refresh(run, t);
   updateArrival();
   refreshObjective();
   $('streaming-guidelines').href =
@@ -392,7 +393,7 @@ function beginDrive() {
 }
 function pause() {
   if (run.status !== 'running') return;
-  crossing.stop();
+  crossing.pause();
   run.status = 'paused';
   clearInput();
   effects.pause();
@@ -404,6 +405,7 @@ function resume() {
   applyEquipment(garage.active());
   clearInput();
   run.status = 'running';
+  crossing.resume(run, t);
   effects.unlock();
   showOverlay(null);
   canvas.focus({ preventScroll: true });
@@ -454,6 +456,7 @@ function updateRivalCall(playable, fork) {
     !playable ||
     !duel ||
     duel.closed ||
+    (duel.ended === null && run.exitSign && !run.exitSign.committed) ||
     (run.club?.id === 'show' &&
       run.club.state.ramp?.started &&
       duel.ended === null) ||
@@ -480,7 +483,10 @@ function updateUI() {
     index = run.crash?.fatal ? run.checkpoint : cityIndexAt(run.progress),
     control = controlAt(run.progress),
     playable =
-      run.status === 'running' && !run.crash && control.kind !== 'automatic';
+      run.status === 'running' &&
+      !crossing.active() &&
+      !run.crash &&
+      control.kind !== 'automatic';
   const place =
     ['running', 'paused'].includes(run.status) &&
     !run.crash &&
@@ -510,6 +516,19 @@ function updateUI() {
     ? `${language}:${checkpoint.index}:${checkpoint.at}:${checkpoint.score}`
     : '';
   if (checkpoint && checkpointCopyKey !== checkpointKey) {
+    const card = $('checkpoint-card');
+    card.hidden = !checkpoint.photo;
+    if (checkpoint.photo) {
+      const { region, goal } = checkpoint.photo;
+      renderer.drawJapanCard(
+        card,
+        region,
+        goal,
+        0,
+        true,
+        japan.photoCar(checkpoint.photo),
+      );
+    }
     $('checkpoint-city').textContent =
       `${checkpoint.name} / ${t('cityClear')}${checkpoint.tankUnlocked ? ' · ' + t('tankUnlocked') : ''}`;
     // Keep the route call visible while the previous city's prizes are shown.
@@ -535,7 +554,7 @@ function updateUI() {
   $('gesture-guide').hidden =
     controlMode !== 'gestures' || run.status === 'finished';
   $('ending-actions').hidden = run.status !== 'finished';
-  $('city').textContent = city;
+  $('city').textContent = crossing.active() ? '→ ' + city : city;
   $('next-city').textContent =
     nextStop(run, NAV.routeChoicesAt(run)) ||
     (run.japan ? t('jpMovie') : 'TWILIGHT BEACH');
@@ -733,6 +752,7 @@ document.addEventListener('keydown', (event) => {
     blockedKeys.delete(event.code);
   if (
     run.crash ||
+    crossing.active() ||
     controlAt(run.progress).kind === 'automatic' ||
     blockedKeys.has(event.code)
   ) {
@@ -752,6 +772,7 @@ for (const button of document.querySelectorAll('[data-drive]')) {
     if (
       run.status !== 'running' ||
       run.crash ||
+      crossing.active() ||
       controlAt(run.progress).kind === 'automatic'
     )
       return;
@@ -981,11 +1002,17 @@ $('radio-toggle').addEventListener('click', () => {
   radioHidden = !radioHidden;
   updateRadioVisibility();
 });
-reduced.addEventListener('change', () => {
+function updateMotion() {
   run.reducedMotion = reduced.checked;
+  crossing.refresh(run, t);
   if (reduced.checked && !stampNotice.hidden)
     stampImage.src = '/game/art/city-stamp.png';
   needsDraw = true;
+}
+reduced.addEventListener('change', updateMotion);
+motionSetting.addEventListener('change', () => {
+  reduced.checked = motionSetting.matches;
+  updateMotion();
 });
 $('music').addEventListener('click', () => {
   if (audioState === 'tap-to-play' && !muted) {
@@ -1142,6 +1169,13 @@ function loop(now) {
         const photos = japan.gallery();
         const songs = unlockedIds(photos);
         result.photos = photos.length - before.length;
+        if (result.photos > 0) {
+          result.photo = photos.findLast(
+            ({ region, goal }) =>
+              !before.some((p) => p.region === region && p.goal === goal),
+          );
+          planner.remember(result.photo);
+        }
         result.songs = songs.length - unlockedIds(before).length;
         sound.unlockTracks(songs);
       } else if (['CHOFU', 'SHIBUYA'].includes(result.name)) {
@@ -1170,6 +1204,7 @@ function loop(now) {
       if (transfer) {
         clearInput();
         crossing.start(run, t, transfer);
+        updateUI();
       }
     }
     if (run.status === 'finished' || run.status === 'crashed') {

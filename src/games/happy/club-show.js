@@ -1,4 +1,5 @@
 import { chargeChain, CHAIN_GOAL } from './chain.js';
+import { exitTime } from './drive-network.js';
 import { profileStorage } from './profile-storage.js';
 import { chargeTank } from './rally.js';
 import { NAV, PLAYER_Z } from './route.js';
@@ -22,16 +23,21 @@ function clear(run, lane, time) {
   });
 }
 
-function choiceWindow(time, end) {
-  return NAV.FORKS.some(
-    (fork) => time < fork.time + 2.5 && end > fork.time - 6,
+function choiceWindow(run, road, time, end) {
+  // Short stages can fit an early jump. Leave both lanes free for the
+  // final approach, even when a linked ramp or Echo is unlocked.
+  const gate = exitTime(run, road);
+  if (gate !== undefined && end > gate - 2 && time < gate + 1) return true;
+  return (
+    !run.japan &&
+    NAV.FORKS.some((fork) => time < fork.time + 2.5 && end > fork.time - 6)
   );
 }
 
 function ramp(run, road, from, state) {
   const end = Math.min(road.end, 630);
   for (let time = from; time < end - flight - 0.6; time += 0.4) {
-    if (!run.japan && choiceWindow(time, time + flight)) continue;
+    if (choiceWindow(run, road, time, time + flight)) continue;
     const open = lanes.filter((lane) => clear(run, lane, time + flight));
     const lane = [run.rivals.preferred?.lane ?? 1, -1, 1, 0].find(
       (side) =>
@@ -76,7 +82,7 @@ function echo(run, state, road, source, depth) {
   const time = run.progress + 1.55;
   if (
     time > Math.min(road.end, 630) - 0.25 ||
-    (!run.japan && choiceWindow(run.progress, time))
+    choiceWindow(run, road, run.progress, time)
   )
     return;
   const options = lanes.filter(

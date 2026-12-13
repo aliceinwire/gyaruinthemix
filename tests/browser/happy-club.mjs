@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { SCENES } from '../../src/games/happy/itinerary.js';
 
 export async function checkHappyClub(page) {
   await page.clock.install();
@@ -89,4 +90,41 @@ export async function checkHappyClub(page) {
     await garage.locator('#club').getAttribute('data-selected'),
     'series',
   );
+
+  // A matching regional goal must not trap the player in League.
+  await garage.locator('form button').click();
+  await page.locator('#control-mode').selectOption('buttons');
+  await page.locator('#start').click();
+  const progress = () =>
+    page.locator('#journey-progress').evaluate((el) => el.value);
+  for (let i = 0; i < 100 && (await progress()) < SCENES[0].end - 3.8; i++)
+    await page.clock.runFor(200);
+  assert.match(await cue.innerText(), /Rin ↑ SHINJUKU \+1/);
+  await page.keyboard.down('ArrowRight');
+  await page.clock.runFor(350);
+  await page.keyboard.up('ArrowRight');
+  for (const [city, mode, next] of [
+    ['CHIBA', 'League', 'show'],
+    ['MITO', 'Stunts', 'tour'],
+  ]) {
+    for (
+      let i = 0;
+      i < 100 && (await page.locator('#city').innerText()) !== city;
+      i++
+    )
+      await page.clock.runFor(200);
+    assert.equal(await page.locator('#city').innerText(), city);
+    await page.locator('#pause').click();
+    await page.locator('#open-garage').click();
+    await choose(next);
+    assert.equal(
+      await garage.locator('#club').getAttribute('data-selected'),
+      next,
+    );
+    assert.match(
+      await garage.locator('#club-note').innerText(),
+      new RegExp(mode + '.*next city'),
+    );
+    await garage.locator('#garage-drive').click();
+  }
 }

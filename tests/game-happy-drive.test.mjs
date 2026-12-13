@@ -7,6 +7,7 @@ import { createTour } from '../src/games/happy/tour.js';
 import {
   attachRoad,
   journeyProgress,
+  nextRoad,
   nextStop,
   regionGuide,
 } from '../src/games/happy/drive-network.js';
@@ -20,6 +21,7 @@ import {
   snapshot,
   step,
   validSave,
+  visiblePickups,
 } from '../src/games/happy/simulation.js';
 
 function roadTrip() {
@@ -60,7 +62,8 @@ function roadTrip() {
     run.lane = right ? 1 : 0;
     step(run, {}, 0.05);
     if (right) assert.equal(run.exitSign?.side, 1, scene.name);
-    const destination = nextStop(run);
+    const destination = nextRoad(run);
+    assert.equal(nextStop(run), destination?.name);
     // Crossing a gate locks its exit before the player changes lanes again.
     run.lane = right ? 0 : 1;
     run.progress = scene.end - 0.01;
@@ -72,8 +75,15 @@ function roadTrip() {
     const { score, health, elapsed, driveId } = run;
     const crossing = advanceDrive(run, japan);
     if (crossing) crossings.push(crossing);
-    if (run.status === 'finished') return;
-    assert.equal(cityAt(run), destination, scene.name);
+    if (run.status === 'finished') {
+      assert.equal(destination, null);
+      return;
+    }
+    assert.equal(cityAt(run), destination.name, scene.name);
+    assert.equal(run.checkpoint, destination.index);
+    assert.equal(run.drive?.path ?? 'main', destination.path);
+    assert.equal(run.japan?.region ?? null, destination.region);
+    assert.equal(crossing, destination.crossing);
     assert.equal(run.score, score);
     assert.equal(run.health, health);
     assert.equal(run.elapsed, elapsed);
@@ -85,7 +95,7 @@ function roadTrip() {
     assert.ok(validSave(save));
     const resumed = createRun(save);
     attachRoad(resumed, japan);
-    assert.equal(cityAt(resumed), destination);
+    assert.equal(cityAt(resumed), destination.name);
     assert.equal(resumed.driveId, driveId);
     assert.deepEqual(resumed.drive, run.drive);
     if (run.drive)
@@ -226,4 +236,87 @@ test('regional saves reject invalid roads, checkpoint numbers and corrupt city h
   save.drive.rows[0].name = 'UNVISITED';
   assert.equal(validSave(save), false);
   assert.equal(cityAt(createRun(save)), 'NAKANO');
+});
+
+test('every connected city repairs the car and charges Touring without paying for Aomori twice', () => {
+  const { run, drive, stops, japan } = roadTrip();
+  const turns = ['NAKANO', 'UTSUNOMIYA', 'AOMORI'];
+  let visits = 0;
+  while (stops.length < 30 && visits < 2) {
+    const name = cityAt(run);
+    const right = turns[0] === name;
+    if (right) turns.shift();
+    if (name === 'AOMORI') {
+      run.health = 50;
+      run.tank = { tune: 'touring', capacity: 27, charge: 0, used: true };
+    }
+    drive(right);
+    if (name === 'AOMORI') {
+      visits++;
+      assert.equal(run.event, 'checkpoint');
+      assert.equal(run.health, 62);
+      assert.equal(run.tank.charge, 1);
+      assert.equal(run.tank.used, false);
+      assert.equal(run.checkpointResult.reserveUsed, true);
+      const score = run.checkpointResult.score;
+      assert.ok(visits === 1 ? score >= 2000 : score >= 300 && score < 301);
+      assert.equal(japan.visited().filter((id) => id === 'tohoku').length, 1);
+    }
+  }
+  assert.equal(visits, 2);
+});
+
+test('checkpoint reload keeps the heart combo and current stock boost, including on detours', () => {
+  const { run, drive } = roadTrip();
+  for (const region of [false, true]) {
+    if (region) drive(true);
+    run.hearts = 7;
+    run.combo = 5;
+    run.boost = 23.5;
+    const save = JSON.parse(JSON.stringify(snapshot(run)));
+    const restored = createRun(save);
+    assert.equal(restored.combo, 5);
+    assert.equal(restored.boost, 23.5);
+    for (const combo of [undefined, -1, 2.5, 8])
+      assert.equal(createRun({ ...save, combo }).combo, 0);
+    assert.equal(createRun({ ...save, tank: undefined }).boost, 100);
+  }
+});
+
+test('the exit stays clear of pickups and the next heart follows the selected road', () => {
+  const { run, japan } = roadTrip();
+  run.progress = 9.7;
+  run.lane = 1;
+  run.speed = 340;
+  step(run, {}, 0.01);
+  const approach = visiblePickups(run);
+  assert.ok(approach.length);
+  assert.ok(approach.every((h) => Math.abs(h.time - 10) >= 1));
+  run.progress = 11.98;
+  step(run, {}, 1 / 120);
+  const preview = visiblePickups(run);
+  assert.equal(preview.length, 1);
+  step(run, {}, 0.04);
+  advanceDrive(run, japan);
+  assert.equal(cityAt(run), 'CHIBA');
+  const after = visiblePickups(run);
+  assert.equal(after[0].id, preview[0].id);
+  assert.equal(after[0].lane, preview[0].lane);
+  assert.ok(Math.abs(after[0].z - preview[0].z) < 3);
+});
+
+test('the same pickup moves away from a live Osaka exit for drawing and collection', () => {
+  const { run, japan } = roadTrip();
+  const road = JAPAN_SCENES.kansai.at(-1);
+  run.drive = { path: 'kansai', completed: 15, rows: [], meter: 200 };
+  run.checkpoint = road.index;
+  attachRoad(run, japan);
+  run.progress = road.end - 4;
+  const [heart] = visiblePickups(run);
+  assert.ok(heart.time <= road.end - 3);
+  run.progress = heart.time - 0.001;
+  run.speed = 340;
+  run.lane = heart.lane;
+  step(run, {}, 1 / 120);
+  assert.ok(run.collected.has(heart.id));
 });

@@ -31,9 +31,11 @@ import { drawPit, drawMechanics } from './club-pit.js';
 import { drawMeet, meetGate } from './club-meet.js';
 import { createCarArt } from './car-evolution.js';
 import { assets } from './assets.js';
+import { drawTransfer } from './japan-transfer.js';
+import { journeyProgress } from './drive-network.js';
 import { drawJapanEnding, drawSouvenir } from './japan-art.js';
 import {
-  japanRoad,
+  connectedRoad,
   drawJapanHorizon,
   drawJapanFlurries,
   japanTrees,
@@ -290,7 +292,7 @@ function borderColorAt(t) {
 }
 const distanceAt = R.distanceAt;
 const displayKmh = (original) => Math.round(original / 2);
-function motion(t, routeChoices) {
+function motion(t, routeChoices, run) {
   const sync = music(t),
     b = sync.beat,
     travel = distanceAt(t),
@@ -300,7 +302,15 @@ function motion(t, routeChoices) {
     ship = R.shipAt(t),
     brake = smooth(708, 712, t),
     park = 0;
-  const japan = routeChoices?.japan && japanRoad(scene);
+  const japan = routeChoices?.japan && connectedRoad(scene, travel, run);
+  if (japan?.approach) {
+    const gap = japan.end - travel - R.PLAYER_Z;
+    profile.width = R.mix(
+      japan.approach.scene.width,
+      profile.width,
+      smooth(0, 220, gap),
+    );
+  }
   const lateral = japan?.lateral ?? R.lateralAt;
   const bend = lateral(travel, 2600, routeChoices) * (1 - ship),
     curve =
@@ -640,7 +650,8 @@ async function makeRenderer(canvas) {
       if (!r) continue;
       const p = r.scale,
         world = r.world,
-        mat = m.japan?.mat ?? streetMaterial(r.profile),
+        approach = m.japan && world >= m.japan.end && m.japan.approach,
+        mat = approach?.mat ?? m.japan?.mat ?? streetMaterial(r.profile),
         bridge = m.japan
           ? m.japan.bridgeAt(world)
           : R.bridgeAt(world, m.routeChoices),
@@ -656,7 +667,11 @@ async function makeRenderer(canvas) {
       ctx.fillStyle = mat.land;
       ctx.fillRect(0, y, 320, 1);
       const overWater = bridge && bridge.kind !== 'flyover';
-      const shoreSide = m.japan ? m.scene.shoreSide : shore > 0.5 ? -1 : 0;
+      const shoreSide = m.japan
+        ? (approach?.shoreSide ?? m.scene.shoreSide)
+        : shore > 0.5
+          ? -1
+          : 0;
       if (overWater || shoreSide) {
         const edge = Math.min(
           320,
@@ -1680,18 +1695,15 @@ async function makeRenderer(canvas) {
     ctx.fillStyle = PALETTE[3];
     ctx.fillRect(40, 316, 239, 1);
     ctx.fillStyle = PALETTE[19];
+    const progress = activeGame?.drive ? journeyProgress(activeGame) : t;
+    const duration =
+      m.japan && !activeGame?.drive
+        ? JAPAN_SCENES[m.scene.region].at(-1).end
+        : JOURNEY.fullDurationSeconds;
     ctx.fillRect(
       40,
       316,
-      Math.max(
-        1,
-        Math.round(
-          (239 * t) /
-            (m.japan
-              ? JAPAN_SCENES[m.scene.region].at(-1).end
-              : JOURNEY.fullDurationSeconds),
-        ),
-      ),
+      Math.max(1, Math.round((239 * progress) / duration)),
       1,
     );
   }
@@ -1777,7 +1789,7 @@ async function makeRenderer(canvas) {
   ) {
     a.cars = currentBody().cars;
     const t = Math.min(SECONDS - 0.02, Math.max(0, n / FPS)),
-      m = motion(t, activeGame?.routeChoices);
+      m = motion(t, activeGame?.routeChoices, activeGame);
     if (activeGame) {
       Object.assign(m, music(activeGame.musicTime ?? activeGame.elapsed));
       if (m.port) {
@@ -2015,7 +2027,15 @@ async function makeRenderer(canvas) {
   return {
     draw(game) {
       activeGame = game;
-      const n = Math.min(SECONDS * FPS - 1, Math.round(game.progress * FPS));
+      // Rounding up on the last frame would show the next atlas entry
+      // before we know which road the player is actually entering.
+      const frameNumber = game.progress * FPS;
+      const n = Math.min(
+        SECONDS * FPS - 1,
+        game.routeChoices?.japan
+          ? Math.floor(frameNumber)
+          : Math.round(frameNumber),
+      );
       if (game.status !== 'finished') {
         endingBackground = null;
         endingRun = null;
@@ -2047,6 +2067,17 @@ async function makeRenderer(canvas) {
       ctx.putImageData(endingBackground, 0, 0);
       drawEndingResults(ctx, game, text);
       return ctx.getImageData(0, 0, SIZE, SIZE).data;
+    },
+    drawCrossing(target, type, age, game) {
+      const { sideCar } = projectBody(
+        carArt(game.build),
+        game.club?.state.project,
+      );
+      drawTransfer(target.getContext('2d'), type, age, game.reducedMotion, {
+        coasts: a.crossings,
+        portraits: a.portraits,
+        sideCar,
+      });
     },
     drawJapanSticker(target, region, goal) {
       drawSouvenir(

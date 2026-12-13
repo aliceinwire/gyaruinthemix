@@ -3,7 +3,6 @@ import { JAPAN_SCENES } from './itinerary.js';
 import { japanRadio, stations } from './japan-radio.js';
 import { collection, mixLabel, recordShelf } from './japan-records.js';
 import { regionGuide } from './drive-network.js';
-import { drawTransfer } from './japan-transfer.js';
 
 const $ = (name) => document.getElementById('jp-' + name);
 
@@ -220,6 +219,9 @@ export function japanPlanner({ japan, t, sound, rally, renderer, reduced }) {
   });
   $('album').addEventListener('click', play);
   return {
+    remember(ending) {
+      photo = ending;
+    },
     showRadio() {
       if (!renderer()) return;
       dialog.showModal();
@@ -245,33 +247,44 @@ export function japanPlanner({ japan, t, sound, rally, renderer, reduced }) {
   };
 }
 
-export function crossingControls() {
+export function crossingControls(renderer) {
   const canvas = $('crossing');
-  const ctx = canvas.getContext('2d');
+  const overlay = $('transfer');
   let age = 0;
   let scene;
   function stop() {
-    $('transfer').hidden = true;
+    scene = null;
+    overlay.hidden = true;
+  }
+  function refresh(run, t) {
+    if (!scene) return;
+    $('crossing-name').textContent = t('jpCrossing_' + scene);
+    renderer().drawCrossing(canvas, scene, age, run);
   }
   $('skip').onclick = stop;
   return {
-    start(
-      run,
-      t,
-      crossingType = run.japan?.region === 'hokkaido' ? 'north' : 'flight',
-    ) {
+    start(run, t, type) {
       age = 0;
-      scene = crossingType === 'flight' ? 'okinawa' : 'hokkaido';
-      $('crossing-name').textContent = t('jpCrossing_' + crossingType);
-      drawTransfer(ctx, scene, age, run.reducedMotion);
-      $('transfer').hidden = false;
+      scene = type;
+      refresh(run, t);
+      overlay.hidden = false;
     },
     stop,
-    active: () => !$('transfer').hidden,
+    refresh,
+    pause() {
+      overlay.hidden = true;
+    },
+    resume(run, t) {
+      if (!scene) return;
+      refresh(run, t);
+      overlay.hidden = false;
+    },
+    active: () => !overlay.hidden,
     tick(run, dt) {
       age += dt;
       if (age >= 3.5) stop();
-      else if (!run.reducedMotion) drawTransfer(ctx, scene, age, false);
+      else if (!run.reducedMotion)
+        renderer().drawCrossing(canvas, scene, age, run);
     },
   };
 }

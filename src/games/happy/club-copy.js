@@ -18,11 +18,11 @@ export const clubCopy = {
     clubTour:
       'いつもの旅に、仲間やジャンプをプラスできるで。どれを選んでも旅は続くよ',
     clubNext: '変更は次の街から。今は{mode}で走行中',
-    clubRoads: '鹿児島までの陸路で遊べるで',
+    clubRoads: '街を走るたびに遊べるで。海を渡る間はひと休み',
     clubTraffic: '一般車',
   },
   en: {
-    clubHeading: 'Choose a drive',
+    clubHeading: 'Driving activities',
     club_tour: 'Tour',
     club_team: 'Team',
     club_pit: 'Pit crew',
@@ -33,7 +33,7 @@ export const clubCopy = {
     clubTour:
       'Drive the regular tour or pick an activity. Your route and upgrades carry over.',
     clubNext: 'Driving · {mode}. Changes start in the next city.',
-    clubRoads: 'Activities run on the mainland through Kagoshima.',
+    clubRoads: 'Activities are available on city roads and pause at sea.',
     clubTraffic: 'Traffic',
   },
   it: {
@@ -48,7 +48,8 @@ export const clubCopy = {
     clubTour:
       'Continua il tour o scegli un’attività. Mantieni il percorso e le migliorie.',
     clubNext: 'In pista · {mode}. Le modifiche partono dalla prossima città.',
-    clubRoads: 'Le attività sono disponibili su strada fino a Kagoshima.',
+    clubRoads:
+      'Le attività sono disponibili in città e si fermano durante le traversate.',
     clubTraffic: 'Traffico',
   },
 };

@@ -25,7 +25,13 @@ function to(path, city, crossing) {
   const stop = city
     ? scenes(path).find((scene) => scene.name === city)
     : scenes(path)[0];
-  return { path, index: stop.index, name: stop.name, crossing };
+  return {
+    path,
+    region: regionOf(path),
+    index: stop.index,
+    name: stop.name,
+    crossing,
+  };
 }
 const exits = {
   main: {
@@ -114,15 +120,23 @@ function continuation(path, name, index) {
     return to(path, scenes(path)[index - 1].name);
 }
 
+// The HUD and horizon must agree on which road is visible before the split.
+// Only the committed lane is allowed to change the actual drive.
+export function nextRoad(run, choices = run.routeChoices) {
+  const path = run.drive?.path ?? choices?.japan ?? 'main';
+  const current = sceneForStage(run.checkpoint, choices);
+  const side = run.turn ?? run.exitSign?.side;
+  const exit = side === 1 && exits[path]?.[current.name];
+  const target = exit || continuation(path, current.name, current.index);
+  if (target) return target;
+  const next = sceneForStage(current.index + 1, choices);
+  return next
+    ? { path, region: regionOf(path), index: next.index, name: next.name }
+    : null;
+}
+
 export function nextStop(run, choices = run.routeChoices) {
-  const path = run.drive?.path ?? 'main';
-  const name = sceneForStage(run.checkpoint, choices).name;
-  if (run.turn === 1 || run.exitSign?.side === 1)
-    return exits[path]?.[name]?.name;
-  return (
-    continuation(path, name, run.checkpoint)?.name ??
-    sceneForStage(run.checkpoint + 1, choices)?.name
-  );
+  return nextRoad(run, choices)?.name;
 }
 
 export function exitTime(run, scene) {
