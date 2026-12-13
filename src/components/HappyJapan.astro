@@ -14,8 +14,14 @@
       <select id="jp-region" data-copy-label="jpChoose"></select>
     </label>
     <div class="jp-landscape">
-      <canvas id="jp-banner" width="320" height="320" aria-hidden="true"
-      ></canvas>
+      <img
+        id="jp-banner"
+        width="480"
+        height="972"
+        src="/game/art/japan-destinations.png"
+        loading="lazy"
+        alt=""
+      />
       <strong id="jp-destination"></strong>
     </div>
     <ol id="jp-list" data-copy-label="jpChoose"></ol>
@@ -52,7 +58,10 @@
     <ol id="jp-tracks"></ol>
   </section>
   <section id="jp-photos" hidden>
-    <p id="jp-empty" data-copy="jpEmpty"></p>
+    <div id="jp-empty">
+      <span aria-hidden="true"></span>
+      <p data-copy="jpEmpty"></p>
+    </div>
     <div id="jp-photo" hidden>
       <select id="jp-ending" data-copy-label="jpMovie"></select>
       <canvas id="jp-postcard" width="320" height="320" role="img"></canvas>

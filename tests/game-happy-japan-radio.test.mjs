@@ -6,6 +6,11 @@ import {
 } from '../public/game-nightfall/src/track-charts.js';
 import { createStreamAudio } from '../public/game/radio/src/stream-audio.js';
 import { createSound, TRACK_ID } from '../src/games/happy/sound.js';
+import {
+  songTape,
+  mixCover,
+  endingTape,
+} from '../src/games/happy/japan-tape-art.js';
 import { japanRadio, japanRadioCopy } from '../src/games/happy/japan-radio.js';
 import {
   collection,
@@ -376,4 +381,75 @@ test('manual stereo choices and unavailable tracks exit the set without replacin
   assert.equal(state.mix, undefined);
   assert.equal(state.enabled, false);
   assert.equal(requests.length, before);
+});
+
+// Rasterize to the actual display grid so covered strokes and tint changes
+// cannot make duplicate stickers appear distinct.
+function pixels(width, height, paint) {
+  const rows = Array.from({ length: height }, () => Array(width).fill(''));
+  const ctx = {
+    fillRect(x, y, w, h) {
+      assert.ok([x, y, w, h].every(Number.isInteger));
+      assert.ok(x >= 0 && y >= 0 && x + w <= width && y + h <= height);
+      assert.ok(this.fillStyle);
+      for (let i = y; i < y + h; i++) rows[i].fill(this.fillStyle, x, x + w);
+    },
+    drawImage(image, x, y, w, h) {
+      assert.equal(this.imageSmoothingEnabled, false);
+      this.fillStyle = image;
+      this.fillRect(x, y, w, h);
+    },
+  };
+  paint({ getContext: () => ctx });
+  return rows;
+}
+
+test('each ending and recording has its own die-cut design even with identical ink', () => {
+  const designs = new Set();
+  function sticker(paint) {
+    const rows = pixels(60, 38, paint);
+    return rows
+      .slice(3, 17)
+      .flatMap((line) => line.slice(23, 37))
+      .join('');
+  }
+  for (const { region } of arrivals) {
+    for (const goal of region === 'tokyo' ? [0] : [0, 1, 2]) {
+      const draw = (flipped) =>
+        sticker((canvas) =>
+          endingTape(canvas, region, goal, flipped, '#aaaaaa'),
+        );
+      designs.add(draw(false));
+      assert.notEqual(draw(false), draw(true));
+    }
+  }
+  for (const song of fullShelf)
+    designs.add(sticker((canvas) => songTape(canvas, song, '#aaaaaa')));
+  assert.equal(designs.size, 28 + 9);
+  const locked = collection([]).map((song) =>
+    sticker((canvas) => songTape(canvas, song, '#aaaaaa')),
+  );
+  assert.equal(new Set(locked.slice(0, -1)).size, 1);
+  assert.notEqual(locked[0], locked.at(-1));
+  assert.ok(locked.every((shape) => !designs.has(shape)));
+});
+
+test('each DJ sleeve uses its own trim and marks the unlocked songs in play order', () => {
+  const colors = new Set();
+  for (const name of Object.keys(sets)) {
+    const tracks = mixTracks(fullShelf, name);
+    const partial = tracks.map((song, i) =>
+      i === 1 ? { ...song, won: undefined } : song,
+    );
+    const rows = pixels(70, 52, (canvas) =>
+      mixCover(canvas, name, partial, 'portrait'),
+    );
+    assert.equal(rows[24][24], 'portrait');
+    const trim = rows[1][1];
+    colors.add(trim);
+    assert.equal(rows[49][6], trim);
+    assert.notEqual(rows[49][22], trim);
+    assert.equal(rows[49][38], trim);
+  }
+  assert.equal(colors.size, 5);
 });

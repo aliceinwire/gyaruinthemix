@@ -4,10 +4,12 @@ import { profileStorage } from './profile-storage.js';
 import { createRun, snapshot, validSave } from './simulation.js';
 import { restoreResults } from './results.js';
 import { cityEvent } from './chain-events.js';
+import { CARS } from './garage.js';
 
 export const chapters = Object.keys(JAPAN_SCENES);
 const validGoal = (goal) => [0, 1, 2].includes(goal);
 const prefix = 'gyaruinthemix.happy.japan.v1.';
+const photoKey = ({ region, goal }) => 'photo.' + region + '.' + goal;
 const next = {
   kanto: 'tohoku',
   tohoku: 'hokkaido',
@@ -70,6 +72,47 @@ export function createJapan(storage) {
     if (cleared.length === chapters.length)
       endings.push({ region: 'tokyo', goal: 0 });
     return endings;
+  }
+  // Old postcards predate the car snapshot and use the original roadster.
+  function photoCar(ending) {
+    try {
+      const { id, generation, livery, project } = JSON.parse(
+        db.read(photoKey(ending)),
+      );
+      if (
+        CARS.includes(id) &&
+        [0, 1, 2, 3].includes(generation) &&
+        ['stock', 'miki', 'aya', 'rin'].includes(livery) &&
+        (!project ||
+          ([0, 1, 2].includes(project.model) &&
+            [0, 1, 2].includes(project.stage)))
+      )
+        return { id, generation, livery, project };
+    } catch {}
+  }
+  function recordPhotos(run) {
+    const trip = run.japan;
+    const { id, generation, livery = 'stock' } = run.build;
+    const project = run.club?.state.project;
+    const car = {
+      id,
+      generation,
+      livery,
+      project: project && {
+        model: project.model,
+        stage: Math.min(2, project.stage),
+      },
+    };
+    // A side objective can be earned on an earlier checkpoint of another trip.
+    const prior = new Set(trip.album.map(photoKey));
+    const finish = trip.ending && photoKey(trip.ending);
+    const photos = gallery();
+    for (const photo of photos) {
+      const key = photoKey(photo);
+      if (key === finish || (!prior.has(key) && !db.read(key)))
+        db.write(key, JSON.stringify(car));
+    }
+    return photos.length - trip.album.length;
   }
   function latest() {
     const id = db.read('last');
@@ -150,7 +193,10 @@ export function createJapan(storage) {
     const trip = run.japan;
     if (!result || trip.ending || result.index !== run.japanLeg?.index) return;
     controls.settle(run, result);
-    if (run.status !== 'finished') return;
+    if (run.status !== 'finished') {
+      recordPhotos(run);
+      return;
+    }
     const { region, objective, goal } = trip;
     const first = !visited().includes(region);
     db.write('garage.' + region, '1');
@@ -158,11 +204,11 @@ export function createJapan(storage) {
     db.write('last', region);
     trip.homecoming = first && visited().length === chapters.length;
     trip.achieved = available(objective, goal);
-    trip.added = Math.max(0, gallery().length - trip.album.length);
     trip.ending = {
       region,
       goal: objective === region && trip.achieved ? goal : 0,
     };
+    trip.added = Math.max(0, recordPhotos(run));
     trip.best = Math.max(best(region), Math.floor(run.score));
     db.write('best.' + region, String(trip.best));
     run.showEndingResults = false;
@@ -176,6 +222,7 @@ export function createJapan(storage) {
     visited,
     available,
     gallery,
+    photoCar,
     latest,
     onward,
     options,

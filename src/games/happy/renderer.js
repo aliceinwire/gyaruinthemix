@@ -30,7 +30,7 @@ import { drawPit, drawMechanics } from './club-pit.js';
 import { drawMeet, meetGate } from './club-meet.js';
 import { createCarArt } from './car-evolution.js';
 import { assets } from './assets.js';
-import { drawJapanEnding } from './japan-art.js';
+import { drawJapanEnding, drawSouvenir } from './japan-art.js';
 import {
   japanRoad,
   drawJapanHorizon,
@@ -544,17 +544,14 @@ async function makeRenderer(canvas) {
     return map.get(key);
   }
   function distant(m) {
-    const horizon = m.japan
-      ? Math.max(m.horizon, Math.ceil(m.geometry.minY))
-      : m.horizon;
+    const horizon = m.horizon;
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, 32, 320, Math.max(0, Math.floor(horizon) - 32));
     ctx.clip();
     const paint = (scene, alpha) => {
       if (alpha < 0.01) return;
-      const sprite =
-          a.cityBackdrops[(m.japan?.skin ?? cityProfile(scene.name)).index],
+      const sprite = a.cityBackdrops[cityProfile(scene.name).index],
         height =
           scene.type === 'mountain' ? 72 : scene.type === 'city' ? 48 : 57;
       ctx.globalAlpha = alpha * 0.75;
@@ -1806,8 +1803,8 @@ async function makeRenderer(canvas) {
     ctx.rect(0, 32, 320, 250);
     ctx.clip();
     skyline(m);
-    distant(m);
     if (m.japan) drawJapanHorizon(ctx, m);
+    else distant(m);
     if (m.port) {
       sea(m);
       if (activeGame?.crash) {
@@ -2026,6 +2023,7 @@ async function makeRenderer(canvas) {
           goal,
           game.endingElapsed,
           game.reducedMotion,
+          currentBody().sideCar,
         );
         endingBackground = ctx.getImageData(0, 0, SIZE, SIZE);
         drawEndingResults(ctx, game, text);
@@ -2043,12 +2041,24 @@ async function makeRenderer(canvas) {
       drawEndingResults(ctx, game, text);
       return ctx.getImageData(0, 0, SIZE, SIZE).data;
     },
-    drawJapanCard(target, region, goal, elapsed = 0, reduced = true) {
+    drawJapanSticker(target, region, goal) {
+      drawSouvenir(
+        target.getContext('2d'),
+        a.souvenirs,
+        region,
+        goal,
+        0,
+        0,
+        target.width,
+      );
+    },
+    drawJapanCard(target, region, goal, elapsed = 0, reduced = true, car) {
       const g = target.getContext('2d');
       g.save();
       g.imageSmoothingEnabled = false;
       g.scale(target.width / SIZE, target.height / SIZE);
-      drawJapanEnding(g, a, region, goal, elapsed, reduced);
+      const { sideCar } = projectBody(carArt(car), car?.project);
+      drawJapanEnding(g, a, region, goal, elapsed, reduced, sideCar);
       g.restore();
     },
     drawGarageCar(target, id, generation = 0, livery, project) {

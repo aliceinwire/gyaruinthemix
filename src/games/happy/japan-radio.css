@@ -56,6 +56,9 @@
   font-size: clamp(12px, 3.4vw, 14px);
   text-wrap: balance;
 }
+#jp-album:lang(ja) {
+  flex-grow: 1.23;
+}
 #jp-arrival #jp-reward {
   width: 100%;
   margin-top: 6px;
@@ -73,6 +76,21 @@
 #jp-collection #jp-dj {
   color: #ffb5d6;
 }
+#jp-dj:has(canvas) {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+#jp-dj strong {
+  display: block;
+  color: var(--cyan);
+}
+#jp-dj canvas {
+  width: clamp(70px, 19vw, 92px);
+  flex-shrink: 0;
+  height: auto;
+  image-rendering: pixelated;
+}
 #jp-collection #jp-audio-note {
   color: var(--cyan);
 }
@@ -88,13 +106,14 @@
   padding: 7px;
   text-align: start;
   display: grid;
-  grid-template-columns: clamp(36px, 12vw, 60px) minmax(0, 1fr) auto;
+  grid-template-columns: clamp(48px, 16vw, 60px) minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
   background: #2b1830;
 }
 #jp-tracks canvas {
   width: 100%;
+  height: auto;
   image-rendering: pixelated;
 }
 #jp-tracks strong,
@@ -115,9 +134,6 @@
 }
 #jp-tracks .locked {
   background: #1b1122;
-}
-#jp-tracks .locked canvas {
-  filter: grayscale(1) brightness(0.68);
 }
 #jp-tracks .on-air {
   border-color: var(--pink);

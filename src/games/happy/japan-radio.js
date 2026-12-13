@@ -1,3 +1,4 @@
+import { endingTape } from './japan-tape-art.js';
 import { TRACK_ID } from './sound.js';
 
 // The recording stays in the shared catalogue. Each ending has its own
@@ -169,41 +170,14 @@ export const japanRadioCopy = {
   },
 };
 
-// A two-sided cassette. The label has a regional skyline, one to three
-// notches for the ending, and reels that swap sides on the reply.
 export function cassette(canvas, region, goal, flipped) {
-  const ctx = canvas.getContext('2d');
-  const ink = '#150d21',
-    shell = '#42334e',
-    cream = '#fff0bd';
-  const tint = (stations[region] ?? secretSong)[2];
-  const index = [...Object.keys(stations), 'secret'].indexOf(region);
-  const rect = (color, x, y, w, h) => {
-    ctx.fillStyle = color;
-    ctx.fillRect(x, y, w, h);
-  };
-  rect(ink, 0, 0, 60, 38);
-  rect(shell, 1, 1, 58, 36);
-  rect('#80607c', 2, 1, 56, 1);
-  for (const x of [3, 55]) for (const y of [3, 33]) rect(ink, x, y, 2, 2);
-  rect(tint, 6, 4, 48, 24);
-  rect(cream, 11 + index * 4, 5, 5, 5);
-  for (let i = 0; i < 16; i++) {
-    const height = 1 + (((i * 7 + index * 3) % 9) % 6);
-    rect(ink, 6 + i * 3, 12 - height, 3, height);
-  }
-  rect(ink, 10, 14, 40, 10);
-  rect(shell, 23, 17, 14, 4);
-  rect(cream, flipped ? 33 : 26, 17, 1, 4);
-  for (const x of [16, 44]) {
-    rect(cream, x - 3, 16, 6, 6);
-    rect(ink, x - 2, 18, 4, 2);
-    rect(ink, x - 1, 17, 2, 4);
-  }
-  for (let i = 0; i <= goal; i++) rect(ink, 9 + i * 4, 25, 2, 2);
-  rect(ink, 14, 30, 32, 7);
-  rect('#71536c', 16, 31, 28, 5);
-  for (const x of [18, 40]) rect(ink, x, 33, 2, 2);
+  endingTape(
+    canvas,
+    region,
+    goal,
+    flipped,
+    (stations[region] ?? secretSong)[2],
+  );
 }
 
 export function japanRadio(root, sound, t) {

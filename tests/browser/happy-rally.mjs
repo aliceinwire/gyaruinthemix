@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { ALL_CITIES, cityNamed } from '../../src/games/happy/itinerary.js';
+import { DRIVE_CITIES, cityNamed } from '../../src/games/happy/itinerary.js';
+import { JAPAN_STAMPS } from '../../src/games/happy/japan-stamps.js';
 import { createGarage } from '../../src/games/happy/garage.js';
 import { createRally } from '../../src/games/happy/rally.js';
 import { SAVE_KEY } from '../../src/games/happy/simulation.js';
@@ -38,7 +39,7 @@ export async function checkHappyRally(page) {
   await page.locator('summary[data-copy="tankBase"]').click();
   assert.equal(
     await page.locator('#stamp-count').innerText(),
-    `3 / ${ALL_CITIES.length}`,
+    `3 / ${DRIVE_CITIES.length}`,
   );
   assert.equal(
     await page.locator('[data-stamp="SHIBUYA"] canvas').evaluate((el) =>
@@ -50,6 +51,8 @@ export async function checkHappyRally(page) {
     true,
   );
   assert.ok(await page.locator('[data-stamp="CHOFU"] small').isHidden());
+  assert.ok(await page.locator('[data-stamp="SAPPORO"] canvas').isHidden());
+  assert.ok(await page.locator('[data-stamp="SAPPORO"] small').isHidden());
   assert.equal(await page.locator('#tank-setup').inputValue(), 'stock');
   await page.locator('#tank-setup').selectOption('base');
   await page.locator('#garage-drive').click();
@@ -166,4 +169,35 @@ export async function checkHappyRally(page) {
   );
   assert.equal(await checkpoint(), original);
   assert.ok(await page.locator('#tank-rebuild').isHidden());
+
+  // Regional stamps earned in previous sessions appear alongside classic stamps.
+  await page.locator('#garage-dialog form button').click();
+  await page.evaluate((cities) => {
+    for (const name of cities)
+      localStorage.setItem('gyaruinthemix.happy.rally.v1.stamp.' + name, '1');
+  }, Object.keys(JAPAN_STAMPS));
+  await page.reload();
+  await page.locator('#start:enabled').waitFor();
+  await page.locator('#open-garage').click();
+  await page.locator('.garage-album summary').click();
+  const stamps = page.locator('[data-stamp] canvas:not([data-sprite])');
+  assert.equal(await stamps.count(), Object.keys(JAPAN_STAMPS).length);
+  assert.equal(
+    await stamps.evaluateAll(
+      (items) => new Set(items.map((item) => item.toDataURL())).size,
+    ),
+    Object.keys(JAPAN_STAMPS).length,
+  );
+  assert.ok(await page.locator('[data-stamp="SAPPORO"] canvas').isVisible());
+  assert.equal(
+    await page.locator('[data-stamp="SAPPORO"] small').innerText(),
+    JAPAN_STAMPS.SAPPORO,
+  );
+  assert.equal(
+    await page.locator('#stamp-count').innerText(),
+    (await page.locator('[data-stamp].earned').count()) +
+      ' / ' +
+      DRIVE_CITIES.length,
+  );
+  assert.equal(await checkpoint(), original);
 }

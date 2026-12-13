@@ -10,6 +10,7 @@ import { JAPAN_SCENES } from './itinerary.js';
 import { createCanvas } from './canvas.js';
 import { DEFINITIONS } from './weather.js';
 import { japanCourse } from './route.js';
+import { drawPanorama } from './japan-panorama.js';
 import { KANMON_TOWERS } from './road-structures.js';
 
 // Reuse the original street atlases for neighbourhoods of similar character.
@@ -243,16 +244,9 @@ function scenery(scene, { start, end, bridgeAt, skin, seed, deck }) {
 // Distant ridges, waterfront silhouettes and lights sit behind the streets.
 // Movement tracks the panorama, keeping the playable lanes unobstructed.
 export function drawJapanHorizon(ctx, m) {
-  const { scene, japan, bend } = m;
+  const { japan, bend } = m;
   const horizon = Math.max(m.horizon, Math.ceil(m.geometry.minY));
   const night = japan.weather.to === 'twilight';
-  const cols = night
-    ? ['#493974', '#362755', '#251e39']
-    : ['#81799d', '#616485', '#49496b'];
-  const snow = scene.region === 'hokkaido';
-  const alps =
-    scene.region === 'chubu' &&
-    ['KOFU', 'NAGANO', 'TOYAMA', 'GIFU'].includes(scene.name);
   ctx.save();
   ctx.beginPath();
   ctx.rect(0, 32, 320, Math.round(horizon) - 32);
@@ -274,51 +268,7 @@ export function drawJapanHorizon(ctx, m) {
       ctx.fillRect(moon - h, 55 + y, 2 * h + 1, 1);
     }
   }
-  if (snow || alps) {
-    for (let x = 0; x < 320; x += 2) {
-      const p = x + bend * 0.09;
-      const hill = Math.round(
-        (alps ? 16 : 9) *
-          (1.6 + Math.cos(0.063 * p) + 0.46 * Math.sin(0.153 * p)) +
-          sceneryNoise(Math.round(p / 3)) * 4,
-      );
-      const y = Math.round(horizon) - hill;
-      ctx.fillStyle = cols[0];
-      ctx.fillRect(x, y, 2, hill);
-      if (hill >= (alps ? 30 : 17)) {
-        ctx.fillStyle = night ? '#ae96ca' : '#f0e2cf';
-        ctx.fillRect(
-          x,
-          y,
-          2,
-          1 +
-            Math.round(
-              (hill - (alps ? 28 : 16)) * 0.6 * sceneryNoise(Math.floor(p)),
-            ),
-        );
-      }
-    }
-  }
-  if (scene.urban > 0.67) {
-    for (let i = -3; i < 45; i++) {
-      const seed = japan.seed + i * 223;
-      const x = Math.round(i * 8 - bend * 0.14),
-        h = Math.round((6 + sceneryNoise(seed) * 30) * scene.urban);
-      const y = Math.round(horizon) - h;
-      ctx.fillStyle = cols[1];
-      ctx.fillRect(x, y, 8, h);
-      ctx.fillStyle = cols[2];
-      ctx.fillRect(x + 6, y, 2, h);
-      if (i % 4 === 1) {
-        ctx.fillRect(x + 4, y - 7, 1, 7);
-        ctx.fillStyle = '#ff6f92';
-        ctx.fillRect(x + 4, y - 8, 1, 1);
-      }
-      ctx.fillStyle = night ? (i % 2 ? '#ffa875' : '#84d6d8') : '#a09abc';
-      for (let j = 2; j < h; j += 3)
-        if (sceneryNoise(seed + j) > 0.38) ctx.fillRect(x + 1, y + j, 4, 1);
-    }
-  }
+  drawPanorama(ctx, m, horizon);
   ctx.restore();
 }
 

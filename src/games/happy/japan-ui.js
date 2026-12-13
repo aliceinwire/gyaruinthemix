@@ -23,6 +23,7 @@ export function japanPlanner({
   let objective = region;
   let hub = 0;
   let photo;
+  let photoCar;
   let tab = 'plan';
   const shelf = recordShelf(sound, t, (song) => {
     const destination =
@@ -64,7 +65,8 @@ export function japanPlanner({
     const option = japan.options(photo.region, t)[photo.goal];
     card.setAttribute('aria-label', option.title);
     $('story').textContent = option.scene;
-    renderer().drawJapanCard(card, photo.region, photo.goal);
+    photoCar = japan.photoCar(photo);
+    renderer().drawJapanCard(card, photo.region, photo.goal, 0, true, photoCar);
   }
   function showAlbum(selected) {
     const all = tabs('album');
@@ -111,7 +113,11 @@ export function japanPlanner({
         const hint = document.createElement('small');
         hint.textContent = item.objective;
         text.append(title, hint);
-        label.append(radio, text);
+        const sticker = document.createElement('canvas');
+        sticker.width = sticker.height = 64;
+        sticker.setAttribute('aria-hidden', 'true');
+        renderer().drawJapanSticker(sticker, region, i);
+        label.append(radio, text, sticker);
         return label;
       }),
     );
@@ -173,7 +179,9 @@ export function japanPlanner({
     );
     $('progress').textContent = t('jpProgress') + ' ' + pref.size + '/47';
     $('destination').textContent = roads[hub].name + ' → ' + roads.at(-1).name;
-    renderer().drawJapanCard($('banner'), region, 0);
+    const row = chapters.indexOf(region);
+    $('banner').style.objectPosition =
+      'center ' + (100 * row) / (chapters.length - 1) + '%';
     $('list').replaceChildren(
       ...roads.map(({ name, road }, index) => {
         const li = document.createElement('li');
@@ -272,6 +280,7 @@ export function japanPlanner({
       photo.goal,
       ms / 1000,
       false,
+      photoCar,
     );
     frame = requestAnimationFrame(animate);
   }

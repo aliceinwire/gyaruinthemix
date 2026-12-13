@@ -1,4 +1,6 @@
-import { cassette, stations, secretSong } from './japan-radio.js';
+import { assets } from './assets.js';
+import { songTape, mixCover } from './japan-tape-art.js';
+import { stations, secretSong } from './japan-radio.js';
 
 // Use one slot per recording even when two destinations share a song.
 const releases = new Map();
@@ -87,12 +89,7 @@ export function recordShelf(sound, t, plan) {
     tape.width = 60;
     tape.height = 38;
     tape.setAttribute('aria-hidden', 'true');
-    cassette(
-      tape,
-      song.key === 'secret' ? song.key : song.won || song.key,
-      0,
-      false,
-    );
+    songTape(tape, song, (stations[song.key] ?? secretSong)[2]);
     const label = document.createElement('span');
     const title = document.createElement('strong');
     if (song.won) title.translate = false;
@@ -162,13 +159,40 @@ export function recordShelf(sound, t, plan) {
     if (note.textContent !== message) note.textContent = message;
     note.hidden = !message;
   }
+  function showDJ(name) {
+    const dj = $('dj');
+    if (name === 'all') {
+      dj.textContent = t('jpRadioHelp');
+      return;
+    }
+    const art = document.createElement('canvas');
+    art.width = 70;
+    art.height = 52;
+    art.setAttribute('aria-hidden', 'true');
+    const description = document.createElement('span');
+    const title = document.createElement('strong');
+    title.textContent = sets[name][0];
+    description.append(title, t('jpSet_' + name));
+    dj.replaceChildren(art, description);
+    const selected = tracks;
+    const paint = (image) => mixCover(art, name, selected, image);
+    paint();
+    if (name === 'arinee' || name === 'chana') {
+      void assets().then(({ portraits }) =>
+        paint(portraits[name === 'arinee' ? 0 : 1]),
+      );
+    } else {
+      const image = new Image();
+      image.onload = () => paint(image);
+      image.onerror = () =>
+        void assets().then(({ rivalCars }) => paint(rivalCars[name]));
+      image.src = '/game/art/' + name + '-portrait.png';
+    }
+  }
   function render() {
     const name = picker.value;
     tracks = mixTracks(songs, name);
-    $('dj').textContent =
-      name === 'all'
-        ? t('jpRadioHelp')
-        : sets[name][0] + '　' + t('jpSet_' + name);
+    showDJ(name);
     rows = tracks.map(row);
     $('tracks').replaceChildren(...rows.map((r) => r.li));
     transport();

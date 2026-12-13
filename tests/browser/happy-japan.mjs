@@ -19,11 +19,30 @@ export async function checkHappyJapan(page) {
 
   await q('jp-open').click();
   assert.equal(await page.locator('#jp-region option').count(), 9);
+  await q('jp-banner').evaluate((img) => img.decode());
+  const banners = new Set();
+  const stickers = new Set();
+  for (const region of chapters) {
+    await q('jp-region').selectOption(region);
+    banners.add(
+      await q('jp-banner').evaluate(
+        (img) => getComputedStyle(img).objectPosition,
+      ),
+    );
+    const icons = await page
+      .locator('#jp-goals canvas')
+      .evaluateAll((nodes) => nodes.map((c) => c.toDataURL()));
+    assert.equal(icons.length, 3);
+    icons.forEach((icon) => stickers.add(icon));
+  }
+  assert.equal(banners.size, 9);
+  assert.equal(stickers.size, 27);
   await q('jp-records').click();
   assert.match(await q('jp-records').innerText(), /0\/9/);
   assert.equal(await page.locator('#jp-tracks button.locked').count(), 9);
   assert.doesNotMatch(await q('jp-tracks').innerText(), /Chrome Bounce Ritual/);
   await q('jp-mix').selectOption('miki');
+  assert.ok(await page.locator('#jp-dj canvas').isVisible());
   assert.ok(await q('jp-play-set').isHidden());
   await page.locator('[data-song=chubu]').click();
   assert.equal(await q('jp-region').inputValue(), 'chubu');
@@ -65,6 +84,12 @@ export async function checkHappyJapan(page) {
   assert.equal(await q('jp-achievement').innerText(), 'First light');
   await q('jp-show').click();
   assert.ok(await q('jp-postcard').isVisible());
+  const savedCar = await page.evaluate(() =>
+    JSON.parse(
+      localStorage.getItem('gyaruinthemix.happy.japan.v1.photo.hokkaido.0'),
+    ),
+  );
+  assert.equal(savedCar.id, 'roadster');
   assert.match(await q('jp-radio').innerText(), /ちゃな/);
   await page.locator('#jp-radio button').click();
   assert.match(await q('jp-radio').innerText(), /ありねぇ/);

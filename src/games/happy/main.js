@@ -22,6 +22,7 @@ import { forkEvents } from './chain-events.js';
 import { chainDisplay } from './chain-ui.js';
 import { createGarage } from './garage.js';
 import { createJapan } from './japan.js';
+import { drawJapanStamp } from './japan-stamps.js';
 import { japanPlanner, crossingControls } from './japan-ui.js';
 import { createClub } from './club.js';
 import { clubControls } from './club-ui.js';
@@ -839,19 +840,17 @@ function updateGarage() {
   const rebuilt = rally.rebuilt(),
     marks = rally.marks();
   const unlocked = cities.size >= 3;
-  $('stamp-count').textContent =
-    [...garageDialog.querySelectorAll('[data-stamp]')].filter((item) =>
-      cities.has(item.dataset.stamp),
-    ).length +
-    ' / ' +
-    garageDialog.querySelectorAll('[data-stamp]').length;
-  for (const item of garageDialog.querySelectorAll('[data-stamp]')) {
+  const stamps = garageDialog.querySelectorAll('[data-stamp]');
+  $('stamp-count').textContent = cities.size + ' / ' + stamps.length;
+  for (const item of stamps) {
     const earned = cities.has(item.dataset.stamp);
     item.classList.toggle('earned', earned);
     item.querySelector('small').hidden = !earned;
     const art = item.querySelector('canvas');
     if (renderer && earned && !art.dataset.painted) {
-      renderer.drawStamp(art, Number(art.dataset.sprite));
+      if (art.dataset.sprite === undefined)
+        drawJapanStamp(art, item.dataset.stamp);
+      else renderer.drawStamp(art, Number(art.dataset.sprite));
       art.dataset.painted = 'true';
     }
   }

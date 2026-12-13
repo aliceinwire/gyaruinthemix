@@ -30,6 +30,23 @@ const ink = '#1c1029',
   cream = '#fff1bf',
   mint = '#70ecde';
 
+// The atlas runs in chapter order, three stickers per chapter, then Tokyo.
+const regions = Object.keys(skies);
+export function drawSouvenir(ctx, sheet, region, goal, x, y, size) {
+  const cell = regions.indexOf(region) * 3 + goal;
+  ctx.drawImage(
+    sheet,
+    (cell % 4) * 64,
+    Math.floor(cell / 4) * 64,
+    64,
+    64,
+    x,
+    y,
+    size,
+    size,
+  );
+}
+
 export function drawJapanEnding(
   ctx,
   assets,
@@ -37,6 +54,7 @@ export function drawJapanEnding(
   goal,
   elapsed = 0,
   reduced = false,
+  sideCar = assets.sideCar,
 ) {
   const t = reduced ? 3 : elapsed;
   const moment = region === 'tokyo' ? 'home' : moments[region][goal - 1];
@@ -191,7 +209,7 @@ export function drawJapanEnding(
       box(gold, 26, 182, 33);
       box(gold, 81, 182, 23);
       const u = (t * 0.6) % 1;
-      sprite(assets.sideCar, 26 + u * 47, 171 - 17 * sin(PI * u), 32, 10);
+      sprite(sideCar, 26 + u * 47, 171 - 17 * sin(PI * u), 32, 10);
       return;
     }
     box(cream, 58, 152, 14, 30);
@@ -289,7 +307,7 @@ export function drawJapanEnding(
           45,
           25,
         );
-        sprite(assets.sideCar, x + 9, y + 26, 36, 12);
+        sprite(sideCar, x + 9, y + 26, 36, 12);
       }
       box('#ea9858', x + 25, 13, 5, 13);
     }
@@ -311,7 +329,7 @@ export function drawJapanEnding(
       for (let x = 20; x < 69; x += 10) box(cream, x, 254, 6, 4);
       for (const i of [0, 3])
         sprite(assets.deckWalkFront[i], 47 + i * 4, 262, 11, 32);
-      sprite(assets.sideCar, 17, 277, 61, 20);
+      sprite(sideCar, 17, 277, 61, 20);
     }
     box(ink, 19, 301, 20, 2);
     box(pink, 42, 301, 12, 2);
@@ -537,7 +555,12 @@ export function drawJapanEnding(
     box('#885176', 22, 145, 170, 55);
     for (let i = 0; i < 8; i++) box('#442a49', 22, 149 + 5 * i, 170);
     box(mint, 23, 146, 168, 2);
-    sprite(assets.sideCar, 48, 162, 121, 38);
+    for (const x of [28, 110]) {
+      box(cream, x, 152, 76, 42);
+      box(x === 28 ? mid : water, x + 3, 155, 70, 31);
+      sprite(x === 28 ? assets.sideCar : sideCar, x + 5, 162, 66, 21);
+      box(pink, x + 32, 149, 12, 6);
+    }
   }
   let cars = [];
   if (moment === 'team') cars = ['miki', 'aya'];
@@ -552,7 +575,7 @@ export function drawJapanEnding(
   });
   box(ink, 15, 259, 229, 13);
   box('#f069a75e', 29, 268, 185, 3);
-  sprite(assets.sideCar, 12, 196, 228, 72);
+  sprite(sideCar, 12, 196, 228, 72);
   for (const [index, x] of [
     [0, 215],
     [3, 257],
@@ -594,5 +617,8 @@ export function drawJapanEnding(
         (i % 2) + 1,
       );
   }
+  // Leave the door, guests and the two paper keepsakes clear.
+  const left = moment === 'cover' || moment === 'invitation' ? 88 : 8;
+  drawSouvenir(ctx, assets.souvenirs, region, goal, left, 267, 50);
   ctx.restore();
 }

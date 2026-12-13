@@ -59,6 +59,35 @@ function pass(run, id = run.rivals.preferred.id, slingshot = true) {
 }
 const en = (key) => japanGoalCopy.en[key];
 
+test('postcards keep the finish car and its fitted panels across reloads and later trips', () => {
+  const { japan, enter, finish, storage } = setup();
+  const trip = enter('chubu', 1, JAPAN_SCENES.chubu.length - 1);
+  trip.build = { ...trip.build, id: 'sprint', generation: 2, livery: 'aya' };
+  trip.club.state.project = { id: 9, model: 1, stage: 4 };
+  finish(trip);
+  const card = { region: 'chubu', goal: 0 };
+  const appearance = {
+    id: 'sprint',
+    generation: 2,
+    livery: 'aya',
+    project: { model: 1, stage: 2 },
+  };
+  assert.deepEqual(japan.photoCar(card), appearance);
+  finish(enter('okinawa', 0, JAPAN_SCENES.okinawa.length - 1));
+  assert.deepEqual(createJapan(storage).photoCar(card), appearance);
+  assert.equal(japan.photoCar({ region: 'kanto', goal: 0 }), undefined);
+  const key = 'gyaruinthemix.happy.japan.v1.photo.chubu.0';
+  for (const item of [
+    'broken',
+    JSON.stringify({ ...appearance, id: 'unknown' }),
+    JSON.stringify({ ...appearance, project: { model: 99, stage: 1 } }),
+  ]) {
+    storage.setItem(key, item);
+    assert.equal(japan.photoCar(card), undefined);
+    assert.ok(japan.available('chubu', 0));
+  }
+});
+
 test('nine regions each have three localized endings, plus the Tokyo finale', () => {
   const goals = createJapanGoals();
   for (const lang of ['ja', 'en', 'it']) {
