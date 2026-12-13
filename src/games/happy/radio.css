@@ -134,6 +134,15 @@
   min-width: 0;
   width: 100%;
 }
+#radio-sets {
+  margin-top: 8px;
+  width: 100%;
+  min-height: 44px;
+  color: var(--cyan);
+  border-color: #49baac;
+  background: #15242d;
+  font-size: 14px;
+}
 .game-copyright {
   max-width: 1160px;
   margin: 8px auto 0;

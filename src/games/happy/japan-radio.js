@@ -180,7 +180,7 @@ export function cassette(canvas, region, goal, flipped) {
   );
 }
 
-export function japanRadio(root, sound, t) {
+export function japanRadio(root, sound, t, showSet) {
   const document = root.ownerDocument;
   root.classList.add('japan-omake');
   const tape = document.createElement('canvas');
@@ -201,6 +201,7 @@ export function japanRadio(root, sound, t) {
 
   function command(song, current) {
     if (!flipped) return 'omakeFlip';
+    if (ending.locked) return 'jpSeeSet';
     if (!song) return radio.status === 'idle' ? 'omakeWait' : 'omakeOffline';
     if (current && radio.enabled) return 'omakePause';
     if (radio.muted || !radio.volume) return 'omakeMuted';
@@ -212,7 +213,7 @@ export function japanRadio(root, sound, t) {
     if (!ending) return;
     const [id, name] = stations[ending.region];
     const song = radio.catalog?.find((track) => track.id === id);
-    const track = song?.title || name;
+    const track = ending.locked?.label || song?.title || name;
     if (title.textContent !== track) title.textContent = track;
     const current = radio.track?.id === id;
     const playing =
@@ -252,6 +253,7 @@ export function japanRadio(root, sound, t) {
   action.addEventListener('click', () => {
     if (!ending || action.disabled) return;
     if (flipped) {
+      if (ending.locked) return showSet(ending.locked.mix);
       void sound.tune(stations[ending.region][0]);
       return;
     }
@@ -259,7 +261,7 @@ export function japanRadio(root, sound, t) {
     display();
   });
 
-  return (next) => {
+  return (next, locked) => {
     const { region, goal } = next || {};
     if (
       !Object.hasOwn(stations, region) ||
@@ -273,7 +275,7 @@ export function japanRadio(root, sound, t) {
     }
     if (ending?.region !== region || ending?.goal !== goal) flipped = false;
     if (!ending) root.replaceChildren(tape, label, intro, reply, action);
-    ending = { region, goal };
+    ending = { region, goal, locked };
     root.hidden = false;
     display();
   };

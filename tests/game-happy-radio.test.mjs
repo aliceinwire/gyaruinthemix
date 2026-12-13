@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createStreamAudio } from '../public/game/radio/src/stream-audio.js';
 import { createSound, TRACK_ID } from '../src/games/happy/sound.js';
 
 const happy = {
@@ -15,35 +16,43 @@ const other = {
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 function fixture({
   tracks = [other, happy],
+  unlockedIds,
   loadClient,
   loadCatalog,
   play,
 } = {}) {
   const log = {
     plays: 0,
-    seeks: [],
+    requests: [],
+    catalogs: 0,
     languages: [],
     views: 0,
     states: [],
-    unlocks: 0,
     destroyed: false,
   };
-  const state = {
-    catalog: [],
-    track: null,
-    status: 'idle',
-    enabled: false,
-    playing: false,
-    currentTime: 0,
-    muted: false,
-    volume: 0.7,
-  };
-  let view, options;
+  let view;
   const modules = [
     {
       createCarStereo(props) {
         log.views++;
-        const media = {};
+        const media = Object.assign(new EventTarget(), {
+          paused: true,
+          currentTime: 0,
+          canPlayType: () => 'probably',
+          async play() {
+            log.plays++;
+            this.paused = false;
+            this.dispatchEvent(new Event('playing'));
+            if (play) await play();
+          },
+          pause() {
+            this.paused = true;
+          },
+          removeAttribute() {
+            this.currentTime = 0;
+          },
+          load() {},
+        });
         const controller = props.controllerFactory({
           media,
           canPlay: props.canPlay,
@@ -52,12 +61,9 @@ function fixture({
         view = {
           controller,
           media,
-          equalizer: {
-            unlock() {
-              log.unlocks++;
-            },
-          },
+          equalizer: { unlock() {} },
           destroy() {
+            log.destroyed = true;
             controller.destroy();
           },
         };
@@ -65,81 +71,7 @@ function fixture({
         return view;
       },
     },
-    {
-      createStreamAudio(value) {
-        options = value;
-        const emit = () => value.onState({ ...state });
-        const client = {
-          get state() {
-            return { ...state };
-          },
-          async loadCatalog() {
-            if (loadCatalog) await loadCatalog();
-            const data = await (
-              await value.fetchImpl('/game-audio/v1/catalog')
-            ).json();
-            state.catalog = data.tracks;
-            state.track =
-              state.catalog.find((t) => t.id === value.trackId) ||
-              state.catalog[0] ||
-              null;
-            state.status = state.track ? 'ready' : 'empty';
-            emit();
-            return state.catalog;
-          },
-          async play() {
-            log.plays++;
-            state.playing = state.enabled = true;
-            state.status = 'playing';
-            emit();
-            return play ? play() : true;
-          },
-          pause() {
-            state.playing = state.enabled = false;
-            state.status = 'paused';
-            emit();
-          },
-          toggle() {
-            return state.enabled ? client.pause() : client.play();
-          },
-          selectTrack(id) {
-            state.track = state.catalog.find((t) => t.id === id);
-            state.currentTime = 0;
-            emit();
-          },
-          next() {
-            client.selectTrack(
-              state.catalog[
-                (state.catalog.findIndex((t) => t.id === state.track.id) + 1) %
-                  state.catalog.length
-              ].id,
-            );
-          },
-          previous() {
-            client.seek(0);
-          },
-          seek(time) {
-            log.seeks.push(time);
-            state.currentTime = time;
-            emit();
-          },
-          setVolume(value) {
-            state.volume = value;
-            emit();
-          },
-          setMuted(value) {
-            state.muted = value;
-            emit();
-          },
-          destroy() {
-            log.destroyed = true;
-            client.pause();
-          },
-        };
-        emit();
-        return client;
-      },
-    },
+    { createStreamAudio },
     { loadGameAudioConfig: async () => true },
     {
       i18n: {
@@ -155,19 +87,29 @@ function fixture({
     (s) => log.states.push(s),
     {
       loadClient: loadClient || (() => Promise.resolve(modules)),
-      fetchImpl: async () => new Response(JSON.stringify({ tracks })),
+      unlockedIds,
+      async fetchImpl(url, opts) {
+        if (url.endsWith('/catalog')) {
+          log.catalogs++;
+          if (loadCatalog) await loadCatalog();
+          return Response.json({ tracks });
+        }
+        assert.equal(url, '/game-audio/v1/session');
+        const { trackId } = JSON.parse(opts.body);
+        log.requests.push(trackId);
+        return Response.json({ trackId, expiresAt: Date.now() + 60000 });
+      },
     },
   );
   return {
     sound,
     log,
-    state,
+    get state() {
+      return view.controller.state;
+    },
     modules,
     get view() {
       return view;
-    },
-    get options() {
-      return options;
     },
   };
 }
@@ -176,21 +118,39 @@ async function ready(f) {
   await f.log.catalog;
 }
 
-test('radio exposes the whole catalogue, selects Happy first and stays silent until interaction', async () => {
+test('the starter radio offers only Happy and stays silent until interaction', async () => {
   const f = fixture();
   await ready(f);
-  assert.deepEqual(f.state.catalog, [happy, other]);
+  assert.deepEqual(f.state.catalog, [happy]);
+  assert.equal(f.sound.tune(other.id), false);
+  assert.equal(f.sound.playSet('locked', [happy.id, other.id]), false);
+  assert.equal(
+    await f.view.controller.selectTrack(other.id, {
+      autoplay: true,
+      userGesture: true,
+    }),
+    false,
+  );
+  assert.deepEqual(f.log.requests, []);
   assert.equal(f.log.plays, 0);
   assert.equal(f.view.media.id, 'soundtrack');
   assert.equal(await f.sound.play(30), true);
-  assert.deepEqual(f.log.seeks, [30]);
+  assert.equal(f.state.currentTime, 30);
   assert.equal(await f.sound.play(40), false);
-  assert.deepEqual(
-    f.log.seeks,
-    [30],
+  assert.equal(
+    f.state.currentTime,
+    30,
     'Resuming the game does not rewind a running radio',
   );
-  f.view.controller.next();
+  f.view.media.dispatchEvent(new Event('ended'));
+  await tick();
+  await f.view.controller.next();
+  await f.view.controller.previous();
+  assert.deepEqual(f.state.catalog, [happy]);
+  assert.equal(f.state.track.id, happy.id);
+  assert.deepEqual(new Set(f.log.requests), new Set([happy.id]));
+  f.sound.unlockTracks([other.id]);
+  await f.view.controller.next();
   assert.equal(f.state.track.id, other.id);
   assert.equal(await f.sound.play(100), false);
   assert.equal(
@@ -200,9 +160,70 @@ test('radio exposes the whole catalogue, selects Happy first and stays silent un
   );
   f.sound.destroy();
 });
+
+test('completed sets expand the running list once, without changing playback or requesting data', async (t) => {
+  const third = { ...other, id: 't-' + 'b'.repeat(24), title: 'Third' };
+  const locked = { ...other, id: 't-' + 'c'.repeat(24), title: 'Locked' };
+  const f = fixture({
+    tracks: [other, locked, happy, third, other, happy],
+  });
+  t.after(() => f.sound.destroy());
+  await ready(f);
+  await f.sound.play(25);
+  const before = f.state;
+  f.sound.unlockTracks([happy.id, other.id, other.id]);
+  assert.deepEqual(f.state, { ...before, catalog: [happy, other] });
+  assert.deepEqual(f.log.requests, [happy.id]);
+  f.view.media.dispatchEvent(new Event('ended'));
+  await tick();
+  assert.equal(f.state.track.id, other.id);
+  f.view.controller.toggle();
+  const paused = f.state;
+  f.sound.unlockTracks(new Set([third.id, other.id]));
+  assert.deepEqual(f.state, { ...paused, catalog: [happy, other, third] });
+  assert.equal(f.state.status, 'paused');
+  assert.deepEqual(f.log.requests, [happy.id, other.id]);
+  assert.equal(f.log.catalogs, 1);
+  await f.view.controller.loadCatalog();
+  assert.deepEqual(f.state.catalog, [happy, other, third]);
+  assert.equal(f.state.track.id, other.id);
+  assert.equal(f.state.playing, false);
+  await f.view.controller.previous();
+  assert.equal(f.state.track.id, happy.id);
+});
+
+test('saved and newly earned songs are applied together if the catalogue is still loading', async (t) => {
+  const pending = Promise.withResolvers();
+  const earned = { ...other, id: 't-' + 'd'.repeat(24), title: 'Earned' };
+  const duplicateTheme = { ...happy, id: 't-' + 'e'.repeat(24) };
+  const f = fixture({
+    tracks: [other, duplicateTheme, happy, earned],
+    unlockedIds: new Set([other.id, happy.id]),
+    loadCatalog: () => pending.promise,
+  });
+  t.after(() => f.sound.destroy());
+  await f.sound.ready;
+  await tick();
+  assert.equal(f.log.catalogs, 1);
+  f.sound.unlockTracks([earned.id]);
+  assert.deepEqual(f.state.catalog, []);
+  pending.resolve();
+  await ready(f);
+  assert.deepEqual(f.state.catalog, [happy, other, earned]);
+  assert.equal(f.log.catalogs, 1);
+  assert.deepEqual(f.log.requests, []);
+});
+
 test('missing Happy never automatically substitutes another song, while the radio can play it explicitly', async () => {
   const f = fixture({ tracks: [other] });
   await ready(f);
+  assert.deepEqual(f.state.catalog, []);
+  assert.equal(f.state.status, 'empty');
+  assert.equal(f.state.track, null);
+  assert.equal(await f.sound.play(0), false);
+  assert.deepEqual(f.log.requests, []);
+  f.sound.unlockTracks([other.id]);
+  assert.equal(f.state.status, 'ready');
   assert.equal(await f.sound.play(0), false);
   assert.equal(f.log.plays, 0);
   await f.view.controller.toggle();
@@ -211,11 +232,11 @@ test('missing Happy never automatically substitutes another song, while the radi
   f.sound.destroy();
 });
 test('crew follows the active media clock, selected recording and audible transport', async () => {
-  const f = fixture();
+  const f = fixture({ unlockedIds: [other.id] });
   await ready(f);
   assert.equal(f.sound.playback, null);
   await f.sound.play(0);
-  f.state.currentTime = 12.345;
+  f.view.media.currentTime = 12.345;
   assert.deepEqual(f.sound.playback, {
     time: 12.345,
     audible: true,
@@ -225,35 +246,54 @@ test('crew follows the active media clock, selected recording and audible transp
   });
   f.view.equalizer.onsets = [0.7, 1.2, 1.65];
   f.view.equalizer.reactivity = { active: true, bass: 0.8, treble: 0.3 };
-  f.view.controller.next();
+  await f.view.controller.next();
   f.view.controller.seek(1.2);
   assert.equal(f.sound.playback.theme, false);
   assert.equal(f.sound.playback.time, 1.2);
   assert.equal(f.sound.playback.onsets, f.view.equalizer.onsets);
   assert.equal(f.sound.playback.levels, f.view.equalizer.reactivity);
-  for (const interrupted of [
-    { status: 'buffering' },
-    { seeking: true },
-    { muted: true },
-    { volume: 0 },
-    { ended: true },
+  for (const [start, finish] of [
+    ['waiting', 'playing'],
+    ['seeking', 'seeked'],
   ]) {
-    const previous = { ...f.state };
-    Object.assign(f.state, interrupted);
+    f.view.media.dispatchEvent(new Event(start));
     assert.equal(f.sound.playback.audible, false);
     assert.equal(f.sound.playback.onsets, null);
-    Object.assign(f.state, { seeking: false, ended: false }, previous);
+    f.view.media.dispatchEvent(new Event(finish));
   }
+  f.sound.mute(true);
+  assert.equal(f.sound.playback.audible, false);
+  assert.equal(f.sound.playback.onsets, null);
+  f.sound.mute(false);
+  f.view.controller.setVolume(0);
+  assert.equal(f.sound.playback.audible, false);
+  assert.equal(f.sound.playback.onsets, null);
+  f.view.controller.setVolume(1);
+  f.view.media.ended = true;
+  assert.equal(f.sound.playback.audible, false);
+  assert.equal(f.sound.playback.onsets, null);
   f.view.controller.toggle();
   assert.equal(f.sound.playback, null);
   f.sound.destroy();
 });
-test('a renamed Happy track is preferred without hiding the rest of the library', async () => {
+test('a single theme fallback works with the album and DJ set when the service changes IDs', async () => {
   const renamed = { ...happy, id: 't-' + 'b'.repeat(24) };
-  const f = fixture({ tracks: [other, renamed] });
+  const alternative = { ...happy, id: 't-' + 'c'.repeat(24) };
+  const f = fixture({ tracks: [other, renamed, alternative] });
   await ready(f);
-  assert.deepEqual(f.state.catalog, [renamed, other]);
+  assert.deepEqual(f.state.catalog, [renamed]);
+  let radio;
+  f.sound.onRadio((s) => {
+    radio = s;
+  });
+  assert.deepEqual(radio.catalog, [happy]);
   assert.equal(await f.sound.play(0), true);
+  assert.deepEqual(f.log.requests, [renamed.id]);
+  f.sound.tune(TRACK_ID);
+  assert.equal(f.state.enabled, false);
+  assert.equal(await f.sound.playSet('alias', [TRACK_ID]), true);
+  assert.deepEqual(f.log.requests, [renamed.id, renamed.id]);
+  assert.equal(radio.track.id, TRACK_ID);
   f.sound.destroy();
 });
 test('leaving or pausing before module or catalogue loading finishes prevents late playback', async () => {
@@ -302,7 +342,7 @@ test('manual transport controls cancel a pending automatic start and are never u
   assert.equal(await pending, false);
   assert.equal(f.state.playing, false);
   assert.equal(await f.sound.play(20), false);
-  assert.deepEqual(f.log.seeks, []);
+  assert.equal(f.state.currentTime, 0);
   f.sound.destroy();
 });
 test('mute before loading, radio mute changes and language changes share one persistent player', async () => {

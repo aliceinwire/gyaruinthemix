@@ -8,6 +8,7 @@ export function createStreamAudio({
   trackId,
   onState = () => {},
   nextInSet,
+  filterCatalog = (tracks) => tracks,
   canPlay = () => true,
   loadAvailability = async () => true,
   fetchImpl = globalThis.fetch,
@@ -16,7 +17,8 @@ export function createStreamAudio({
   timers = globalThis,
 } = {}) {
   if (!media) throw new Error('A persistent audio element is required.');
-  let catalog = [],
+  let library = [],
+    catalog = [],
     track = null,
     status = 'idle',
     desired = false,
@@ -84,6 +86,21 @@ export function createStreamAudio({
     if (!response.ok) throw new Error(`Audio service ${response.status}`);
     return response.json();
   };
+  function applyCatalog() {
+    catalog = filterCatalog(library);
+    track =
+      catalog.find((t) => t.id === track?.id) ||
+      catalog.find((t) => t.id === trackId) ||
+      catalog[0] ||
+      null;
+  }
+  // Reapply expanded access without reloading the stream or changing playback.
+  function refreshCatalog() {
+    if (destroyed || !library.length) return;
+    applyCatalog();
+    if (track && status === 'empty') status = 'ready';
+    emit();
+  }
   async function loadCatalog() {
     try {
       const available = await loadAvailability();
@@ -91,19 +108,15 @@ export function createStreamAudio({
       if (!available) { desired = false; message('unavailable'); return []; }
       const data = await request('catalog');
       if (destroyed) return [];
-      catalog = Array.isArray(data.tracks)
+      library = Array.isArray(data.tracks)
         ? data.tracks.filter(
             (t) =>
-              /^t-[a-f0-9]{24}$/.test(t.id) &&
+              /^t-[a-f0-9]{24}$/.test(t?.id) &&
               typeof t.title === 'string' &&
               t.duration > 0,
           )
         : [];
-      track =
-        catalog.find((t) => t.id === track?.id) ||
-        catalog.find((t) => t.id === trackId) ||
-        catalog[0] ||
-        null;
+      applyCatalog();
       if (!track) desired = false;
       message(track ? 'ready' : 'empty');
       return catalog;
@@ -420,6 +433,7 @@ export function createStreamAudio({
   emit();
   return {
     loadCatalog,
+    refreshCatalog,
     selectTrack,
     play,
     pause,

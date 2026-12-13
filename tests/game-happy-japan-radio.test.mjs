@@ -17,6 +17,7 @@ import {
   mixTracks,
   musicRewards,
   sets,
+  unlockedIds,
 } from '../src/games/happy/japan-records.js';
 import { chapters } from '../src/games/happy/japan.js';
 
@@ -54,7 +55,7 @@ function element() {
   });
 }
 
-async function player(t, tracks = catalog) {
+async function player(t, tracks = catalog, gallery = allGoals) {
   const requests = [];
   const media = Object.assign(new EventTarget(), {
     currentTime: 0,
@@ -108,7 +109,7 @@ async function player(t, tracks = catalog) {
     {},
     () => true,
     () => {},
-    { loadClient, fetchImpl },
+    { loadClient, fetchImpl, unlockedIds: unlockedIds(gallery) },
   );
   t.after(() => sound.destroy());
   const { controller } = await sound.ready;
@@ -242,24 +243,96 @@ test('a missing or muted recording still lets both characters finish the event w
 });
 
 const arrivals = [...chapters, 'tokyo'].map((region) => ({ region, goal: 0 }));
-const fullShelf = collection([
+const allGoals = [
   ...arrivals,
   { region: 'kansai', goal: 1 },
   { region: 'kansai', goal: 2 },
-]);
+];
+const fullShelf = collection(allGoals);
+const completed = (...ids) => ids.map((region) => ({ region, goal: 0 }));
+
+test('only the theme plays until a complete set awards its recordings, including on an existing stereo', async (t) => {
+  const partial = completed('kansai');
+  const cleared = completed('kansai', 'kyushu');
+  const { sound, controller, media, requests } = await player(t, catalog, []);
+  const songs = mixTracks(fullShelf, 'arinee').map((s) => s.id);
+  const ids = () => controller.state.catalog.map((s) => s.id);
+  assert.deepEqual(ids(), [TRACK_ID]);
+  assert.deepEqual(unlockedIds(partial), [TRACK_ID]);
+  const progress = musicRewards([], partial);
+  assert.equal(progress.advance.mix, 'arinee');
+  assert.equal(progress.advance.steps, 2);
+  assert.deepEqual(progress.songs, []);
+  assert.deepEqual(progress.mixes, []);
+  sound.unlockTracks(unlockedIds(partial));
+  assert.equal(sound.tune(songs[0]), false);
+  assert.equal(sound.playSet('arinee', songs), false);
+  assert.deepEqual(requests, []);
+  await sound.tune(TRACK_ID);
+  media.currentTime = 17;
+  const rewards = musicRewards(partial, cleared);
+  assert.deepEqual(rewards.mixes, ['arinee']);
+  assert.deepEqual(
+    rewards.songs.map((s) => s.id),
+    songs.slice(0, 2),
+  );
+  sound.unlockTracks(unlockedIds(cleared));
+  assert.deepEqual(new Set(ids()), new Set(songs));
+  assert.deepEqual(requests, [TRACK_ID]);
+  assert.equal(media.currentTime, 17);
+  assert.equal(media.paused, false);
+  assert.equal(controller.state.track.id, TRACK_ID);
+  await sound.tune(songs[0]);
+  assert.deepEqual(requests, [TRACK_ID, songs[0]]);
+  assert.deepEqual(musicRewards(cleared, cleared).songs, []);
+});
+
+test('overlapping sets award shared songs only once and cannot unlock each other early', () => {
+  const first = completed('chugoku', 'okinawa', 'kyushu');
+  const plus = [...first, ...completed('chubu')];
+  const shared = musicRewards(first, plus);
+  assert.deepEqual(shared.mixes, ['aya']);
+  assert.deepEqual(
+    shared.songs.map((s) => s.key),
+    ['chubu'],
+  );
+  const second = musicRewards(plus, [...plus, ...completed('kansai')]);
+  assert.deepEqual(second.mixes, ['arinee']);
+  assert.deepEqual(
+    second.songs.map((s) => s.key),
+    ['kansai'],
+  );
+  assert.equal(
+    unlockedIds([...plus, ...completed('kansai', 'kanto')]).length,
+    7,
+  );
+});
+
+test('three endings alone mark the secret goal but only Rin’s completed set pays out', () => {
+  const region = allGoals.filter((g) => g.region === 'kansai');
+  const secret = collection(region).at(-1);
+  assert.equal(secret.source, 'kansai');
+  assert.equal(secret.won, false);
+  assert.deepEqual(unlockedIds(region), [TRACK_ID]);
+  assert.equal(unlockedIds(arrivals).includes(secret.id), false);
+  assert.equal(unlockedIds(allGoals).includes(secret.id), true);
+});
 
 test('arrival announces only newly earned recordings and complete sets', () => {
-  const completed = (...ids) => ids.map((region) => ({ region, goal: 0 }));
   const north = completed('hokkaido', 'tohoku');
   const duplicate = [...north, ...completed('kanto', 'chugoku')];
-  assert.deepEqual(musicRewards(north, duplicate), { songs: [], mixes: [] });
+  assert.deepEqual(musicRewards(north, duplicate), {
+    songs: [],
+    mixes: [],
+    advance: undefined,
+  });
   const mainland = arrivals.filter(
     ({ region }) => !['tokyo', 'okinawa'].includes(region),
   );
   const final = musicRewards(mainland, arrivals);
   assert.deepEqual(
     final.songs.map((song) => song.key),
-    ['okinawa', 'tokyo'],
+    ['tohoku', 'okinawa'],
   );
   assert.deepEqual(final.mixes, ['chana', 'aya']);
   const secret = musicRewards(arrivals, [
@@ -267,19 +340,21 @@ test('arrival announces only newly earned recordings and complete sets', () => {
     { region: 'shikoku', goal: 1 },
     { region: 'shikoku', goal: 2 },
   ]);
-  assert.equal(secret.songs.length, 1);
-  assert.equal(secret.songs[0].key, 'secret');
+  assert.deepEqual(
+    secret.songs.map((s) => s.key),
+    ['tokyo', 'secret'],
+  );
   assert.deepEqual(secret.mixes, ['rin']);
 });
 
 test('radio rewards count shared songs once and the secret requires three different endings in one region', () => {
   const earned = (shelf) => shelf.filter((s) => s.won);
-  assert.equal(earned(collection([])).length, 0);
+  assert.deepEqual(unlockedIds([]), [TRACK_ID]);
   const north = { region: 'hokkaido', goal: 0 };
   const east = { region: 'kanto', goal: 0 };
   const one = collection([east]);
   assert.equal(earned(one).length, 1);
-  assert.equal(earned(one)[0].won, 'kanto');
+  assert.equal(one.find((song) => song.key === 'hokkaido').source, 'kanto');
   assert.equal(earned(collection([east, north])).length, 1);
   const partial = collection([
     ...arrivals,
@@ -287,10 +362,10 @@ test('radio rewards count shared songs once and the secret requires three differ
     { ...north, goal: 1 },
     { ...east, goal: 2 },
   ]);
-  assert.equal(earned(partial).length, 8);
+  assert.equal(earned(partial).length, 7);
   assert.equal(partial.at(-1).missing, 2);
   assert.equal(partial.at(-1).progress, 2);
-  assert.equal(fullShelf.at(-1).won, 'kansai');
+  assert.equal(fullShelf.at(-1).source, 'kansai');
   assert.deepEqual(
     new Set(earned(fullShelf).map((s) => s.id)),
     new Set(catalog.map((s) => s.id)),
@@ -426,20 +501,20 @@ test('each ending and recording has its own die-cut design even with identical i
   for (const song of fullShelf)
     designs.add(sticker((canvas) => songTape(canvas, song, '#aaaaaa')));
   assert.equal(designs.size, 28 + 9);
-  const locked = collection([]).map((song) =>
-    sticker((canvas) => songTape(canvas, song, '#aaaaaa')),
-  );
+  const locked = collection([])
+    .filter((s) => !s.won)
+    .map((song) => sticker((canvas) => songTape(canvas, song, '#aaaaaa')));
   assert.equal(new Set(locked.slice(0, -1)).size, 1);
   assert.notEqual(locked[0], locked.at(-1));
   assert.ok(locked.every((shape) => !designs.has(shape)));
 });
 
-test('each DJ sleeve uses its own trim and marks the unlocked songs in play order', () => {
+test('each DJ sleeve uses its own trim and marks completed goals in play order', () => {
   const colors = new Set();
   for (const name of Object.keys(sets)) {
     const tracks = mixTracks(fullShelf, name);
     const partial = tracks.map((song, i) =>
-      i === 1 ? { ...song, won: undefined } : song,
+      i === 1 ? { ...song, source: undefined } : song,
     );
     const rows = pixels(70, 52, (canvas) =>
       mixCover(canvas, name, partial, 'portrait'),
