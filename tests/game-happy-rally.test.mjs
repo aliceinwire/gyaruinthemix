@@ -148,7 +148,8 @@ test('each Shinjuku exit stops its own clock and stores the fastest time per exa
     assert.equal(run.elapsed, 0);
     run.status = 'running';
     run.progress = fork.time - 0.001;
-    step(run, { steer: side }, 1 / 120);
+    run.lane = side;
+    step(run, {}, 1 / 120);
     for (const index of [trialFinish - 1, trialFinish]) {
       run.progress = SCENES[index].start - 0.001;
       step(run, {}, 1 / 120);

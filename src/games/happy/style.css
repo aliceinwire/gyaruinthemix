@@ -1372,10 +1372,8 @@ body[data-screen='crashed'] .start-actions {
   border-top: 1px solid var(--line);
   padding-block: 0.7rem;
 }
-.garage-departures {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
+#garage-drive {
+  width: 100%;
   margin-bottom: 0.7rem;
 }
 #garage-reward {

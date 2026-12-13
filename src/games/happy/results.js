@@ -72,6 +72,14 @@ export function completeCity(run) {
   return result;
 }
 export function resultsRows(run) {
+  if (run.drive) {
+    let total = 0;
+    return run.drive.rows.map(({ name, score, time }) => {
+      const start = total;
+      total += time;
+      return { name, score, time: splitSeconds(start, total) };
+    });
+  }
   let elapsed = run.ledger.earlierTime;
   const stages = run.japan
     ? SCENES.slice(run.japan.start, run.japan.length)

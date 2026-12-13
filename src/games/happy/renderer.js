@@ -1,3 +1,4 @@
+import { drawDriveSign, drawExitRow } from './drive-sign.js';
 import { createLandmarkSprites } from './landmarks.js';
 import { createCityBuildings } from './city-art.js';
 import { propDimensions } from './building-layout.js';
@@ -627,6 +628,9 @@ async function makeRenderer(canvas) {
     ctx.globalAlpha = 1;
   }
   function ground(m) {
+    const exit = !m.player?.crash && m.player?.exitSign;
+    const gate =
+      exit && distanceAt(m.player.progress + exit.remaining) + R.PLAYER_Z;
     const rows = m.geometry.rows,
       wave = m.player?.reducedMotion ? 0 : Math.floor(m.t * 4),
       forks = m.japan ? [] : NAV.around(m.travel, m.routeChoices),
@@ -789,6 +793,7 @@ async function makeRenderer(canvas) {
           1,
         );
       }
+      if (exit && !fork) drawExitRow(ctx, r, gate - world, exit, PALETTE);
     }
   }
   function prop(o, m) {
@@ -1605,6 +1610,8 @@ async function makeRenderer(canvas) {
       ['running', 'paused'].includes(activeGame.status) &&
       !activeGame.crash &&
       controlAt(t).kind === 'car';
+    if (driving && activeGame.exitSign)
+      drawDriveSign(ctx, activeGame.exitSign, text, PALETTE);
     text(
       ctx,
       driving

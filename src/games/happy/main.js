@@ -1,7 +1,7 @@
 import { makeRenderer } from './renderer.js';
 import {
   createRun,
-  createForkTrial,
+  advanceDrive,
   isTunedCar,
   step,
   loadSave,
@@ -21,6 +21,7 @@ import { createTour } from './tour.js';
 import { forkEvents } from './chain-events.js';
 import { chainDisplay } from './chain-ui.js';
 import { createGarage } from './garage.js';
+import { attachRoad, nextStop, journeyProgress } from './drive-network.js';
 import { createJapan } from './japan.js';
 import { unlockedIds } from './japan-records.js';
 import { drawJapanStamp } from './japan-stamps.js';
@@ -95,7 +96,6 @@ function updateLineup() {
 }
 if (saved) rally.importJourney(createRun(saved));
 const garageDialog = $('garage-dialog');
-let trialReturn = null;
 const refreshCars = garageControls({
   garage,
   tour,
@@ -103,7 +103,7 @@ const refreshCars = garageControls({
   t,
   locks: navigator.locks,
   changed() {
-    if (!run.trial) applyEquipment(garage.active());
+    applyEquipment(garage.active());
     updateGarage();
     updateOverlay();
     updateUI();
@@ -122,7 +122,6 @@ function readBest(key) {
 const tunedBestKey = 'gyaruinthemix.happy.tuned-best.v1';
 const highScores = { stock: readBest(BEST_KEY), tuned: readBest(tunedBestKey) };
 function tourBest() {
-  if (run.japan) return run.japan.best;
   return highScores[run.tuned ? 'tuned' : 'stock'];
 }
 let run = createRun(null, rally.equipment(), equippedBuild());
@@ -230,42 +229,22 @@ const planner = japanPlanner({
   rally,
   renderer: () => renderer,
   reduced: () => reduced.checked,
-  drive: startRegion,
-  original: () => start(Boolean(saved)),
 });
 function refreshObjective() {
   if (!run.japan) return;
   const j = run.japan;
+  if (j.connector) {
+    j.hint = j.label = t('next') + ' · ' + nextStop(run);
+    return;
+  }
   const item = japan.options(j.objective, t)[j.goal];
   j.hint = [item.objective, item.progress].filter(Boolean).join(' · ');
   j.label = [item.title, item.progress].filter(Boolean).join(' · ');
 }
 function updateArrival() {
-  const trip = run.japan;
-  const ending = trip?.ending;
-  $('jp-arrival').hidden = !ending || !!overlay;
-  $('ending-sunset').textContent = t(trip ? 'jpMovie' : 'sunset');
-  $('view-sunset').textContent = t(trip ? 'jpMovie' : 'sunset');
-  $('ending-restart').hidden = !!trip;
-  $('ending-sunset').hidden = !!trip && !run.showEndingResults;
-  if (!ending) return;
-  planner.reward(trip);
-  const option = japan.options(ending.region, t)[ending.goal];
-  $('jp-achievement').textContent = option.title;
-  $('jp-caption').textContent = option.scene;
-  $('jp-achievement-perk').textContent = [
-    option.perk,
-    !trip.achieved
-      ? t('jpKeep')
-      : trip.objective === trip.region
-        ? ''
-        : '✓ ' + japan.options(trip.objective, t)[trip.goal].title,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-  $('jp-show').textContent =
-    t(trip.homecoming ? 'jpHome' : 'jpAlbumButton') +
-    (trip.added ? ' +' + trip.added : '');
+  const label = t(run.japan ? 'jpMovie' : 'sunset');
+  $('ending-sunset').textContent = label;
+  $('view-sunset').textContent = label;
 }
 const effects = createPickupSound({
   canPlay: () => run.status === 'running',
@@ -287,16 +266,10 @@ function updateOverlay() {
   updateArrival();
   const menu = $('overlay');
   menu.hidden = !overlay;
-  radioSets.hidden = !!run.trial;
   radioSets.disabled = !ready;
   if (!overlay) return;
-  const trialEnded =
-    run.trial && (overlay === 'trialComplete' || overlay === 'crashed');
-  const titleKey = trialEnded
-    ? overlay === 'trialComplete'
-      ? 'trialComplete'
-      : 'trialCrash'
-    : overlay === 'menu'
+  const titleKey =
+    overlay === 'menu'
       ? 'journey'
       : overlay === 'paused'
         ? 'paused'
@@ -319,7 +292,7 @@ function updateOverlay() {
     $('overlay-heading').textContent = t(run.endingTitle);
     $('overlay-copy').textContent = t(run.endingTitle + 'Copy');
   }
-  if (overlay === 'paused' && !run.trial) {
+  if (overlay === 'paused') {
     const state = garage.state();
     $('overlay-copy').textContent = state.choices.length
       ? t('rebuildReady')
@@ -328,27 +301,18 @@ function updateOverlay() {
   if (run.japan && overlay === 'paused')
     $('overlay-copy').textContent = run.japan.hint;
   if (run.japan?.ending && overlay === 'finished') {
-    $('overlay-heading').textContent = $('jp-achievement').textContent;
-    $('overlay-copy').textContent = $('jp-caption').textContent;
+    const { region, goal } = run.japan.ending;
+    const option = japan.options(region, t)[goal];
+    $('overlay-heading').textContent = option.title;
+    $('overlay-copy').textContent = option.scene;
   }
-  $('jp-open').hidden = !!run.trial;
   $('jp-open').disabled = !ready;
-  if (trialEnded) {
-    $('overlay-copy').textContent =
-      overlay === 'trialComplete'
-        ? run.checkpointResult.name + ' · ' + formatDuration(run.elapsed)
-        : t('forkTrial');
-  }
-  $('trial-reward').hidden = overlay !== 'trialComplete';
-  if (overlay === 'trialComplete')
-    $('trial-reward').textContent = rewardText(run.checkpointResult);
-  $('retry-trial').hidden = !trialEnded;
-  $('leave-trial').hidden = !run.trial;
+  $('start').classList.toggle('primary', !saved);
   $('start').hidden = overlay !== 'menu';
   $('resume').hidden = overlay !== 'menu' || !saved;
   $('continue').hidden = overlay !== 'paused';
-  $('retry-checkpoint').hidden = run.trial || overlay !== 'crashed';
-  $('restart').hidden = run.trial || overlay === 'menu' || !!run.japan;
+  $('retry-checkpoint').hidden = overlay !== 'crashed';
+  $('restart').hidden = overlay === 'menu';
   $('view-sunset').hidden = overlay !== 'finished';
   $('replay-results').hidden = overlay !== 'finished';
   $('result-share').hidden = overlay !== 'finished';
@@ -357,12 +321,7 @@ function updateOverlay() {
   $('result').textContent =
     overlay === 'crashed'
       ? `${t('runScore')} ${finalScore(run).toLocaleString(language)}`
-      : `${t('score')} ${Math.floor(run.score).toLocaleString(language)} / ${t(run.tuned && !run.japan ? 'tunedBest' : 'best')} ${Math.floor(tourBest()).toLocaleString(language)}`;
-  if (run.trial) {
-    $('result').hidden = overlay !== 'trialComplete' || !run.trialBest;
-    $('result').textContent =
-      t('trialBest') + ' · ' + formatDuration(run.trialBest);
-  }
+      : `${t('score')} ${Math.floor(run.score).toLocaleString(language)} / ${t(run.tuned ? 'tunedBest' : 'best')} ${Math.floor(tourBest()).toLocaleString(language)}`;
   $('load-status').hidden = overlay !== 'menu';
   $('load-status').textContent = t(ready ? 'ready' : 'loading');
   $('start').disabled = !ready;
@@ -378,21 +337,15 @@ function showOverlay(mode) {
       const target =
         mode === 'paused'
           ? $('continue')
-          : run.trial && (mode === 'crashed' || mode === 'trialComplete')
-            ? $('retry-trial')
-            : mode === 'crashed'
-              ? $('retry-checkpoint')
-              : mode === 'finished'
-                ? $(run.japan ? 'jp-open' : 'restart')
-                : $('open-garage');
+          : mode === 'crashed'
+            ? $('retry-checkpoint')
+            : mode === 'finished'
+              ? $('restart')
+              : $(saved ? 'resume' : 'start');
       target.focus({ preventScroll: true });
     });
 }
 function storeCheckpoint(recover = false) {
-  if (run.japan) {
-    japan.save(recover ? { ...run, health: 100 } : run);
-    return;
-  }
   const checkpointRun = recover ? { ...run, health: 100 } : run;
   checkpointSave = snapshot(checkpointRun);
   if (saveRun(storage, checkpointRun)) saved = checkpointSave;
@@ -406,30 +359,9 @@ function start(continueSaved = false) {
     rally.equipment(),
     equippedBuild(),
   );
+  attachRoad(run, japan);
   beginDrive();
   storeCheckpoint();
-}
-function startRegion(request) {
-  if (!ready) return;
-  if (
-    request.resume &&
-    run.status === 'paused' &&
-    run.japan?.region === request.region
-  )
-    return resume();
-  const drive = japan.open(request, rally.equipment(), equippedBuild());
-  if (!drive) return;
-  scoreShare.close();
-  run = drive;
-  beginDrive();
-  storeCheckpoint();
-  if (
-    !request.resume &&
-    run.checkpoint === 0 &&
-    run.japan.region === 'hokkaido' &&
-    japan.visited().includes('tohoku')
-  )
-    crossing.start(run, t);
 }
 function enterCity() {
   if (run.japan) {
@@ -570,6 +502,7 @@ function updateUI() {
   const checkpoint = run.checkpointResult;
   $('checkpoint-result').hidden =
     !checkpoint ||
+    !!run.exitSign ||
     run.status !== 'running' ||
     run.elapsed - checkpoint.at >= 4 ||
     Boolean(run.crash);
@@ -582,6 +515,8 @@ function updateUI() {
     // Keep the route call visible while the previous city's prizes are shown.
     const bonus = checkpoint.clubReward;
     const reward = [
+      checkpoint.songs && t('jpRecords') + ' +' + checkpoint.songs,
+      checkpoint.photos && t('jpArchive') + ' +' + checkpoint.photos,
       rewardText(checkpoint),
       bonus && t(bonus.key) + ' · ' + bonus.value,
     ]
@@ -602,14 +537,16 @@ function updateUI() {
   $('ending-actions').hidden = run.status !== 'finished';
   $('city').textContent = city;
   $('next-city').textContent =
-    sceneForStage(index + 1, NAV.routeChoicesAt(run))?.name ||
+    nextStop(run, NAV.routeChoicesAt(run)) ||
     (run.japan ? t('jpMovie') : 'TWILIGHT BEACH');
-  $('city-count').textContent =
-    `${String(index + 1).padStart(2, '0')} / ${run.japan?.length ?? SCENES.length}`;
+  $('city-count').textContent = run.drive
+    ? String(run.drive.completed + Number(run.status !== 'finished')).padStart(
+        2,
+        '0',
+      )
+    : `${String(index + 1).padStart(2, '0')} / ${SCENES.length}`;
   $('score').textContent = Math.floor(run.score).toLocaleString();
-  $('best-label').textContent = t(
-    run.tuned && !run.japan ? 'tunedBest' : 'best',
-  );
+  $('best-label').textContent = t(run.tuned ? 'tunedBest' : 'best');
   $('reserve-status').hidden = !run.tank.capacity;
   if (run.tank.capacity)
     $('reserve-status').textContent =
@@ -620,9 +557,9 @@ function updateUI() {
   $('health-value').textContent = Math.ceil(run.health);
   $('boost').value = run.boost;
   $('boost-value').textContent = Math.floor(run.boost);
-  const begin = run.japan ? SCENES[run.japan.start].start : 0;
-  $('journey-progress').max = (run.japan?.end ?? SCENES.at(-1).end) - begin;
-  $('journey-progress').value = run.progress - begin;
+  $('journey-progress').max = SCENES.at(-1).end;
+  $('journey-progress').value =
+    run.status === 'finished' ? SCENES.at(-1).end : journeyProgress(run);
   $('combo').textContent = `×${run.combo}`;
   $('pause').disabled = !ready || !['running', 'finished'].includes(run.status);
   $('pause').textContent = t(run.status === 'finished' ? 'results' : 'pause');
@@ -671,14 +608,27 @@ function updateUI() {
       fork.id === shinjuku.id
         ? t(fork.choose === 1 ? 'chanaKoshu' : 'chanaMeiji')
         : `${t('next')} / ${fork.selected.join(' ')}`;
-  $('road-message').hidden = !$('checkpoint-result').hidden && !fork?.alternate;
+  $('road-message').hidden =
+    !!run.exitSign || (!$('checkpoint-result').hidden && !fork?.alternate);
+  if (run.exitSign) {
+    const { left, right, committed, side } = run.exitSign;
+    const cue = left + right + committed;
+    if (cue !== previousForkCue) {
+      previousForkCue = cue;
+      $('live-status').textContent = committed
+        ? t('next') + ' ' + (side === 1 ? right : left)
+        : t('left') + ' ' + left + ' / ' + t('right') + ' ' + right;
+    }
+  }
   if (city !== previousCity) {
     previousCity = city;
     const trip = run.japan;
     $('route-heading').textContent = trip
       ? t('jp_' + trip.region) +
         ' · ' +
-        sceneForStage(trip.length - 1, run.routeChoices).name
+        (trip.connector
+          ? city
+          : sceneForStage(trip.length - 1, run.routeChoices).name)
       : t('route');
     $('route-goal').textContent = trip ? trip.hint : t('routeCopy');
     $('route-save').textContent = t(trip ? 'jpSave' : 'checkpointCopy');
@@ -699,10 +649,7 @@ function updateUI() {
       $('live-status').textContent =
         side && fork.id !== shinjuku.id
           ? `${t('next')} ${fork.selected[1]}`
-          : [
-              $('road-message').textContent,
-              !side && !run.trial && forkEvents(fork, t),
-            ]
+          : [$('road-message').textContent, !side && forkEvents(fork, t)]
               .filter(Boolean)
               .join(' · ');
     }
@@ -825,21 +772,17 @@ for (const button of document.querySelectorAll('[data-drive]')) {
 function updateGarage() {
   const cities = new Set(rally.cities),
     spec = rally.equipment();
-  const trialDriving =
-    run.trial && !['crashed', 'trialComplete'].includes(run.status);
-  $('jp-garage').hidden = run.trial;
-  refreshCars(renderer, trialDriving);
+  refreshCars(renderer, false);
   refreshClub(run, renderer, garage.state().build, tour.state().livery);
-  const driveKey = run.trial
-    ? 'backToTour'
-    : overlay === 'paused'
+  const driveKey =
+    overlay === 'paused'
       ? 'continue'
       : overlay === 'crashed'
         ? 'checkpoint'
         : overlay === 'menu' && saved
           ? 'resume'
           : 'start';
-  $('garage-drive').textContent = t(run.japan?.ending ? 'jpNext' : driveKey);
+  $('garage-drive').textContent = t(driveKey);
   $('garage-drive').disabled = !ready;
   const rebuilt = rally.rebuilt(),
     marks = rally.marks();
@@ -868,7 +811,6 @@ function updateGarage() {
     option.disabled = option.hidden;
   }
   $('tank-setup').value = spec.tune;
-  $('tank-setup').disabled = trialDriving;
   const goal = rebuilt ? 1 : 3;
   $('tank-marks').hidden = !unlocked;
   $('tank-marks').textContent =
@@ -881,12 +823,9 @@ function updateGarage() {
       : marks >= goal
         ? ' ' + t('rebuildOffer') + ' ' + t('tunesGuide')
         : '');
-  $('tank-rebuild').hidden = rebuilt || marks < 3 || trialDriving;
-  const canReplay = cities.has('SHIBUYA') || cities.has('CHOFU');
-  $('trial-guide').textContent = t(canReplay ? 'trialGuide' : 'trialLocked');
-  $('launch-trial').disabled = !ready || !canReplay || trialDriving;
-  const trialSpec = trialDriving ? run.tank : spec;
-  const trialBuild = trialDriving ? run.build : garage.state().build;
+  $('tank-rebuild').hidden = rebuilt || marks < 3;
+  const hasRecord = cities.has('SHIBUYA') || cities.has('CHOFU');
+  const trialBuild = garage.state().build;
   const carRecords = ['SHIBUYA', 'CHOFU']
     .map((exit) => [exit, rally.carBest(exit, trialBuild.id)])
     .filter(([, time]) => time > 0);
@@ -897,15 +836,14 @@ function updateGarage() {
     carRecords
       .map(([exit, time]) => exit + ' ' + formatDuration(time))
       .join(' / ');
-  $('trial-records').hidden = !canReplay;
+  $('trial-records').hidden = !hasRecord;
   for (const label of $('trial-records').querySelectorAll('[data-exit]')) {
-    const time = rally.trialBest(label.dataset.exit, trialSpec, trialBuild);
+    const time = rally.trialBest(label.dataset.exit, spec, trialBuild);
     label.textContent = formatDuration(time || null);
   }
 }
 function applyEquipment(car = run.build.id) {
-  // Touring and Traffic are permanent unlocks; an active trial keeps its starting spec.
-  if (run.trial || !['ready', 'paused', 'running'].includes(run.status)) return;
+  if (!['ready', 'paused', 'running'].includes(run.status)) return;
   const next = equippedBuild(car);
   if (next.id !== run.build.id || next.specialty !== run.build.specialty)
     run.brakingTime = run.exitTime = 0;
@@ -949,29 +887,17 @@ void sound.ready.then((stereo) => {
   playlist.append(radioSets);
 });
 radioSets.onclick = () => {
-  if (!ready || run.trial) return;
+  if (!ready) return;
   pause();
   $('car-stereo').querySelector('[data-action="list"]').click();
   planner.showRadio();
 };
 $('jp-open').onclick = () => planner.show(run.japan?.region);
-$('jp-garage').onclick = () => {
-  garageDialog.close();
-  planner.show(run.japan?.region);
-};
-$('jp-show').onclick = () => {
-  const { region, objective, goal, homecoming, achieved, ending } = run.japan;
-  const card = achieved ? { region: objective, goal } : ending;
-  planner.show(region, homecoming ? { region: 'tokyo', goal: 0 } : card);
-};
-$('jp-next').onclick = () => planner.show(japan.onward(run.japan.region));
 $('garage-drive').addEventListener('click', () => {
   if (!ready) return;
   garageDialog.close();
-  if (run.trial) $('leave-trial').click();
-  else if (overlay === 'paused') resume();
+  if (overlay === 'paused') resume();
   else if (overlay === 'crashed') $('retry-checkpoint').click();
-  else if (run.japan) planner.show(japan.onward(run.japan.region));
   else start(overlay === 'menu' && Boolean(saved));
 });
 $('open-garage').addEventListener('click', () => {
@@ -991,27 +917,6 @@ $('tank-rebuild').addEventListener('click', () => {
     updateUI();
   }
 });
-function launchTrial() {
-  if (!trialReturn) trialReturn = { run, overlay };
-  if (garageDialog.open) garageDialog.close();
-  run = createForkTrial(rally.equipment(), {
-    ...garage.state().build,
-    livery: tour.state().livery,
-  });
-  beginDrive();
-}
-$('launch-trial').addEventListener('click', launchTrial);
-$('retry-trial').addEventListener('click', launchTrial);
-$('leave-trial').addEventListener('click', () => {
-  const previous = trialReturn;
-  run = previous.run;
-  trialReturn = null;
-  clearInput();
-  previousCity = '';
-  checkpointCopyKey = '';
-  showOverlay(previous.overlay);
-  updateUI();
-});
 window.addEventListener('storage', (event) => {
   if (
     event.key?.startsWith('gyaruinthemix.happy.japan.v1.garage.') ||
@@ -1027,10 +932,6 @@ $('resume').addEventListener('click', () => start(true));
 $('restart').addEventListener('click', () => start());
 $('continue').addEventListener('click', resume);
 $('retry-checkpoint').addEventListener('click', () => {
-  if (run.japan) {
-    startRegion({ region: run.japan.region, resume: true });
-    return;
-  }
   saved = checkpointSave;
   start(true);
 });
@@ -1205,7 +1106,7 @@ function loop(now) {
       updateUI();
     }
     if (!wasCrashing && run.crash) {
-      if (run.crash.fatal && !run.trial) storeCheckpoint(true);
+      if (run.crash.fatal) storeCheckpoint(true);
       for (const code of physicallyHeld) blockedKeys.add(code);
       clearInput();
       $('live-status').textContent = t('event_rollover');
@@ -1225,7 +1126,7 @@ function loop(now) {
       const reward = garage.clear(
         run.build,
         run.driveId,
-        result.index,
+        run.drive?.completed ?? result.index,
         result.newStamp,
       );
       if (reward) {
@@ -1236,57 +1137,57 @@ function loop(now) {
       result.tankUnlocked = result.newStamp && rally.cities.length === 3;
       club.finish(run, result);
       if (run.japan) {
+        const before = japan.gallery();
         japan.settle(run, result);
-        sound.unlockTracks(unlockedIds(japan.gallery()));
-      }
-      applyEquipment();
-      if (run.status !== 'finished') enterCity();
-      if (run.japan?.region === 'okinawa' && result.name === 'NAHA') {
-        clearInput();
-        crossing.start(run, t);
-      }
-      if (!run.trial && run.status !== 'finished') storeCheckpoint();
-    }
-    if (run.trial && ['trialComplete', 'crashed'].includes(run.status)) {
-      effects.pause();
-      clearInput();
-      showOverlay(run.status);
-      if (run.status === 'trialComplete') {
-        const attempt = run;
-        void rally
-          .finishTrial(
-            run.checkpointResult.name,
-            run.tank,
-            splitSeconds(0, run.elapsed),
-            navigator.locks,
-            run.build,
-          )
-          .then((best) => {
-            attempt.trialBest = best;
-            if (run === attempt) {
-              updateOverlay();
+        const photos = japan.gallery();
+        const songs = unlockedIds(photos);
+        result.photos = photos.length - before.length;
+        result.songs = songs.length - unlockedIds(before).length;
+        sound.unlockTracks(songs);
+      } else if (['CHOFU', 'SHIBUYA'].includes(result.name)) {
+        const first = run.ledger.cities[result.index - 1];
+        if (first) {
+          const time = splitSeconds(0, first.time + result.time);
+          void rally
+            .finishTrial(
+              result.name,
+              run.tank,
+              time,
+              navigator.locks,
+              run.build,
+            )
+            .then(() => {
               if (garageDialog.open) updateGarage();
-            }
-          });
-      }
-      updateUI();
-    } else if (run.status === 'finished' || run.status === 'crashed') {
-      if (!run.japan) {
-        const record = Math.max(
-          tourBest(),
-          readBest(run.tuned ? tunedBestKey : BEST_KEY),
-          Math.floor(run.score),
-        );
-        highScores[run.tuned ? 'tuned' : 'stock'] = record;
-        try {
-          storage?.setItem(run.tuned ? tunedBestKey : BEST_KEY, String(record));
-          if (run.status === 'finished') storage?.removeItem(SAVE_KEY);
-        } catch {}
-        if (run.status === 'finished') {
-          saved = null;
-          run.endingTitle = tour.state().ending;
+            });
         }
-      } else if (run.status === 'finished') {
+      }
+      const transfer = advanceDrive(run, japan);
+      applyEquipment();
+      if (run.status !== 'finished') {
+        enterCity();
+        storeCheckpoint();
+      }
+      if (transfer) {
+        clearInput();
+        crossing.start(run, t, transfer);
+      }
+    }
+    if (run.status === 'finished' || run.status === 'crashed') {
+      const record = Math.max(
+        tourBest(),
+        readBest(run.tuned ? tunedBestKey : BEST_KEY),
+        Math.floor(run.score),
+      );
+      highScores[run.tuned ? 'tuned' : 'stock'] = record;
+      try {
+        storage?.setItem(run.tuned ? tunedBestKey : BEST_KEY, String(record));
+      } catch {}
+      if (run.status === 'finished') {
+        try {
+          storage?.removeItem(SAVE_KEY);
+        } catch {}
+        saved = null;
+        run.endingTitle = tour.state().ending;
         hideStamp();
         run.duel = null;
       }

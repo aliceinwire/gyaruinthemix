@@ -41,29 +41,35 @@ export async function checkHappyClub(page) {
   const touch = await page.context().newCDPSession(page);
   const send = (type, touchPoints = []) =>
     touch.send('Input.dispatchTouchEvent', { type, touchPoints });
-  try {
+  async function changeLane(offset) {
     const box = await page.locator('#happy-road').boundingBox();
     const x = box.x + box.width / 2,
       y = box.y + box.height / 2;
     await send('touchStart', [{ x, y }]);
-    await send('touchMove', [{ x: x + 55, y }]);
+    await send('touchMove', [{ x: x + offset, y }]);
     await send('touchEnd');
+  }
+  try {
+    await changeLane(55);
+    await page.clock.runFor(3500);
+    assert.match(await cue.innerText(), /Land.*Right/);
+    await page.clock.runFor(1600);
+    assert.match(await cue.innerText(), /Clean landing/);
+    await page.locator('#pause').click();
+    await page.locator('#open-garage').click();
+    await choose('series');
+    assert.match(
+      await garage.locator('#club-note').innerText(),
+      /Stunts.*next city/,
+    );
+    await garage.locator('#garage-drive').click();
+    assert.match(await cue.innerText(), /Clean landing/);
+    // Return to the through lane before the Chiba exit.
+    await page.clock.runFor(1450);
+    await changeLane(-55);
   } finally {
     await touch.detach();
   }
-  await page.clock.runFor(3500);
-  assert.match(await cue.innerText(), /Land.*Right/);
-  await page.clock.runFor(1600);
-  assert.match(await cue.innerText(), /Clean landing/);
-  await page.locator('#pause').click();
-  await page.locator('#open-garage').click();
-  await choose('series');
-  assert.match(
-    await garage.locator('#club-note').innerText(),
-    /Stunts.*next city/,
-  );
-  await garage.locator('#garage-drive').click();
-  assert.match(await cue.innerText(), /Clean landing/);
   for (
     let i = 0;
     i < 46 && (await page.locator('#city').innerText()) === 'NAKANO';

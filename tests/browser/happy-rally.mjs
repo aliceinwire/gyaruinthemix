@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { DRIVE_CITIES, cityNamed } from '../../src/games/happy/itinerary.js';
+import { FORKS } from '../../src/games/happy/navigation.js';
 import { JAPAN_STAMPS } from '../../src/games/happy/japan-stamps.js';
 import { createGarage } from '../../src/games/happy/garage.js';
 import { createRally } from '../../src/games/happy/rally.js';
@@ -12,8 +13,17 @@ export async function checkHappyRally(page) {
   });
   const progress = () =>
     page.locator('#journey-progress').evaluate((el) => el.value);
+  async function driveTo(time) {
+    for (let i = 0; i < 250; i++) {
+      if ((await progress()) >= time) return;
+      await page.clock.runFor(100);
+    }
+    assert.fail('Drive stalled before ' + time);
+  }
   const checkpoint = () =>
     page.evaluate((key) => localStorage.getItem(key), SAVE_KEY);
+  await page.clock.install();
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
   await page.evaluate(
     ({ key, save }) => {
       localStorage.clear();
@@ -26,6 +36,13 @@ export async function checkHappyRally(page) {
   await page.locator('#language').selectOption('en');
   await page.locator('#open-garage').click();
   assert.equal(await page.locator('#garage-title').innerText(), 'Garage');
+  assert.equal(await page.locator('#jp-garage, #launch-trial').count(), 0);
+  assert.equal(
+    await page
+      .locator('[aria-labelledby="trial-title"] :is(button, input, select, a)')
+      .count(),
+    0,
+  );
   assert.ok(
     await page.locator('[name="garage-car"][value="sprint"]').isDisabled(),
   );
@@ -56,36 +73,53 @@ export async function checkHappyRally(page) {
   assert.equal(await page.locator('#tank-setup').inputValue(), 'stock');
   await page.locator('#tank-setup').selectOption('base');
   await page.locator('#garage-drive').click();
+  await page.clock.runFor(1000);
   await page.locator('#pause').click();
+  assert.equal(await page.locator('#city').innerText(), 'KAWASAKI');
   assert.equal(await page.locator('#reserve-status').isVisible(), true);
-  const paused = await progress(),
-    original = await checkpoint();
+  const saved = await checkpoint();
+  const paused = await progress();
   await page.locator('#open-garage').click();
-  await page.clock.install();
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
-  await page.locator('#launch-trial').click();
+  await page.locator('#garage-drive').click();
+  assert.equal(await progress(), paused);
+  await page.clock.runFor(500);
+  assert.ok((await progress()) > paused);
+  assert.equal(await checkpoint(), saved);
+  assert.equal(await page.locator('#city').innerText(), 'KAWASAKI');
+
+  const fork = FORKS.find((f) => f.city === 'SHINJUKU');
+  await page.evaluate(
+    ([key, save]) => localStorage.setItem(key, JSON.stringify(save)),
+    [SAVE_KEY, citySave(cityNamed(fork.city).index)],
+  );
+  await page.reload();
+  await page.locator('#resume:enabled').waitFor();
+  await page.locator('#open-garage').click();
+  await page.locator('#garage-drive').click();
   assert.equal(await page.locator('#city').innerText(), 'SHINJUKU');
+  await driveTo(fork.time - 1.8);
+  assert.match(
+    await page.locator('#road-message').innerText(),
+    /SHIBUYA.*CHOFU/,
+  );
   await page.keyboard.down('ArrowRight');
-  await page.clock.runFor(230);
+  await page.clock.runFor(352);
   await page.keyboard.up('ArrowRight');
-  await page.clock.runFor(42000);
-  assert.equal(
-    await page.locator('#overlay-heading').innerText(),
-    'Finish line',
-  );
-  assert.match(
-    await page.locator('#overlay-copy').innerText(),
-    /SHIBUYA|CHOFU/,
-  );
-  assert.match(
-    await page.locator('#result').innerText(),
-    /Personal best · 00:/,
-  );
-  const exit = (await page.locator('#overlay-copy').innerText()).split(
-    ' · ',
-  )[0];
+  await driveTo(fork.time + 0.25);
+  assert.equal(await page.locator('#next-city').innerText(), 'CHOFU');
+  await driveTo(cityNamed('CHOFU').start);
+  assert.equal(await page.locator('#city').innerText(), 'CHOFU');
+  assert.equal(JSON.parse(await checkpoint()).routeChoices[fork.id], 1);
+  await driveTo(cityNamed('KAWASAKI').start);
+  assert.equal(await page.locator('#city').innerText(), 'KAWASAKI');
+  assert.ok(await page.locator('#overlay').isHidden());
+  assert.equal(await page.locator('#stamp-city').innerText(), 'CHOFU');
+  const original = await checkpoint();
+  assert.equal(JSON.parse(original).checkpoint, cityNamed('KAWASAKI').index);
+  await page.locator('#pause').click();
   await page.locator('#open-garage').click();
-  assert.equal(exit, 'CHOFU');
+  assert.ok(await page.locator('#trial-records').isVisible());
+  await page.locator('#car-records').waitFor();
   assert.match(await page.locator('#car-records').innerText(), /CHOFU 00:/);
   assert.match(
     await page.locator('[data-part-progress="acceleration"]').innerText(),
@@ -101,12 +135,11 @@ export async function checkHappyRally(page) {
     await page.locator('[data-part-progress="acceleration"]').innerText(),
     /0\/3/,
   );
-  await page.locator('#launch-trial').click();
+  await page.locator('#garage-drive').click();
+  await page.clock.runFor(100);
   assert.equal(await page.locator('#car-name').innerText(), 'Shinjuku Sprint');
-  assert.equal(await page.locator('#chain-strip').isVisible(), false);
+  assert.ok(await page.locator('#chain-strip').isVisible());
   await page.locator('#pause').click();
-  await page.locator('#leave-trial').click();
-  assert.equal(await progress(), paused);
   assert.equal(await checkpoint(), original);
   assert.equal(await page.locator('#city').innerText(), 'KAWASAKI');
   assert.ok(await page.locator('#continue').isVisible());
@@ -152,6 +185,7 @@ export async function checkHappyRally(page) {
     'GEN 1',
   );
   assert.equal(await page.locator('.tune-meter .earned').count(), 0);
+  await page.locator('summary[data-copy="tankBase"]').click();
   await page.locator('#tank-rebuild').click();
   assert.equal(await page.locator('#tank-setup').inputValue(), 'touring');
   assert.match(await page.locator('#tank-marks').innerText(), /27/);

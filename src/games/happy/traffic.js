@@ -1,7 +1,8 @@
 import { breakChain, chargeChain } from './chain.js';
 import { chargeTank } from './rally.js';
 import { shipAt, NAV, PLAYER_Z, profileAtTime, clamp } from './route.js';
-import { cityNamed } from './itinerary.js';
+import { cityNamed, sceneForStage } from './itinerary.js';
+import { exitTime } from './drive-network.js';
 
 export function random(seed) {
   let state = seed >>> 0;
@@ -96,7 +97,19 @@ function bodyFor(run, id) {
     });
   return run.traffic.get(id);
 }
+// Different roads share the same clock, so clear only this drive's approach.
+// Apply the same visibility flag to rendering, collisions and passing cues.
+const trafficRoad = new WeakMap();
 export function advanceTraffic(run, dt) {
+  const scene = sceneForStage(run.checkpoint, run.routeChoices);
+  if (scene && trafficRoad.get(run.traffic) !== scene) {
+    trafficRoad.set(run.traffic, scene);
+    const gate = exitTime(run, scene);
+    if (gate !== undefined)
+      for (const car of TRAFFIC)
+        if (Math.abs(car.passTime - gate) < 2)
+          bodyFor(run, car.id).hidden = true;
+  }
   for (const [id, b] of run.traffic) {
     const car = byId.get(id);
     if (

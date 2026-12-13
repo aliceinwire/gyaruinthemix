@@ -101,33 +101,29 @@ import { releaseVersion } from '../data/release.mjs';
             <div class="start-panel">
               <p class="edition">GYARUINTHEMIX / JAPAN TOUR</p>
               <h1>HAPPY RETRO<br />BOUNCE REACTOR</h1>
-              <h2 id="overlay-heading" data-copy="journey">
-                石垣へ走る？ 全国ツアー行く？
-              </h2>
+              <h2 id="overlay-heading" data-copy="journey">中野から、全国へ</h2>
               <p id="overlay-copy" data-copy="intro">
-                ありねぇが運転、ちゃながナビ。ハートを集めて、交通をかわして、うちらと飛ばそ。
+                ありねぇが運転、ちゃながナビ。標識を見て、行きたい街の出口に向かってな
               </p>
               <p id="result" class="result" hidden></p>
-              <p id="trial-reward" hidden></p>
               <div class="start-actions">
-                <button
-                  id="jp-open"
-                  type="button"
-                  hidden
-                  aria-haspopup="dialog"
-                  data-copy="jpTour">全国ツアー</button
+                <button id="resume" class="primary" hidden data-copy="resume"
+                  >旅のつづき</button
+                >
+                <button id="start" class="primary" disabled data-copy="start"
+                  >中野から走る</button
                 >
                 <button
                   id="open-garage"
-                  class="primary"
                   type="button"
                   aria-haspopup="dialog"
                   data-copy="garage">ガレージ</button
                 >
-                <button id="start" disabled data-copy="start"
-                  >中野から走る</button
-                >
-                <button id="resume" hidden data-copy="resume">旅のつづき</button
+                <button
+                  id="jp-open"
+                  type="button"
+                  aria-haspopup="dialog"
+                  data-copy="jpTour">旅の記録</button
                 >
                 <button
                   id="continue"
@@ -140,12 +136,6 @@ import { releaseVersion } from '../data/release.mjs';
                   hidden
                   class="primary"
                   data-copy="checkpoint">この街からもう一回</button
-                >
-                <button id="retry-trial" hidden data-copy="retryTrial"
-                  >もう一度走る</button
-                >
-                <button id="leave-trial" hidden data-copy="backToTour"
-                  >旅に戻る</button
                 >
                 <button id="restart" hidden data-copy="restart"
                   >中野からやり直す</button
@@ -260,22 +250,6 @@ import { releaseVersion } from '../data/release.mjs';
         >
           左右にスワイプでハンドル、長押しでブースト。下へスワイプして押さえるとブレーキ。
         </p>
-        <section id="jp-arrival" hidden aria-live="polite">
-          <strong id="jp-achievement"></strong>
-          <div>
-            <button id="jp-show" type="button" data-copy="jpAlbumButton"
-            ></button>
-            <button
-              id="jp-next"
-              type="button"
-              class="primary"
-              data-copy="jpNext"></button>
-          </div>
-          <button type="button" id="jp-reward" hidden aria-haspopup="dialog"
-          ></button>
-          <p id="jp-caption"></p>
-          <small id="jp-achievement-perk"></small>
-        </section>
         <div id="ending-actions" class="ending-actions" hidden>
           <button
             id="ending-share"
@@ -393,13 +367,13 @@ import { releaseVersion } from '../data/release.mjs';
           </p>
         </section>
         <section class="journey-note">
-          <h2 id="route-heading" data-copy="route">34の街、ふたつの海。</h2><p
+          <h2 id="route-heading" data-copy="route">分かれ道の走り方</h2><p
             id="route-goal"
             data-copy="routeCopy"
           >
-            中野から石垣へ。標識に街の名前がふたつ出たら、行きたい方にハンドルを切ってな。
+            分岐の手前で行きたい方の車線に入って、そのまま出口を抜けてな
           </p><p id="route-save" data-copy="checkpointCopy">
-            街ごとにセーブ。港からは船に乗ってひと休み。
+            街に着くたびにセーブ。港からは船に乗りかえて、舵を取ってな
           </p>
         </section>
         <label class="motion-label"

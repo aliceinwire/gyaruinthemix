@@ -71,8 +71,9 @@ export function createClub(storage, { garage, tour }) {
     // A recovered checkpoint or a second tab must not pay out the same leg again.
     const receipt = 'arrival.' + run.driveId;
     const last = Number(db.read(receipt) ?? -1);
-    if (last >= result.index) return;
-    db.write(receipt, String(result.index));
+    const arrival = run.drive?.completed ?? result.index;
+    if (last >= arrival) return;
+    db.write(receipt, String(arrival));
     const reward = club.activity.finish(run, {
       name: result.name,
       index: result.index,

@@ -18,6 +18,7 @@ import {
   FORKS,
   branchOffset,
   routeAtTime,
+  routeChoicesAt,
   routePace,
   separation,
 } from '../src/games/happy/navigation.js';
@@ -155,6 +156,39 @@ test('left and right steering commit different roads and cannot switch after the
       assert.equal(run.routeChoices[fork.id], side);
     }
 });
+test('returning to the centre clears the Chofu preview and keeps the Shibuya road', () => {
+  const fork = FORKS.find((f) => f.city === 'SHINJUKU');
+  const run = runAt(fork.time - 1.8);
+  advance(run, 0.35, { steer: 1 });
+  assert.equal(routeChoicesAt(run)[fork.id], 1);
+  assert.equal(run.routeChoices[fork.id], undefined);
+  advance(run, 0.35, { steer: -1 });
+  advance(run, 0.5);
+  assert.ok(Math.abs(run.lane) < 0.1);
+  assert.equal(run.routePreview, null);
+  assert.equal(routeChoicesAt(run)[fork.id], undefined);
+  advance(run, 0.65);
+  assert.equal(run.routeChoices[fork.id], -1);
+  assert.equal(routeAtTime(run.progress, run.routeChoices)[1], 'SHIBUYA');
+});
+
+test('a turn requires the right lane at the split even with last-moment steering', () => {
+  for (const fork of FORKS) {
+    for (const [lane, steer, expected] of [
+      [0, 1, -1],
+      [0.54, 0, -1],
+      [0.55, 0, 1],
+      [1, -1, 1],
+    ]) {
+      const run = runAt(fork.time - 0.001, { lane });
+      step(run, { steer }, 1 / 120);
+      assert.equal(run.routeChoices[fork.id], expected, fork.city);
+      assert.equal(run.routeEvent.side, expected);
+      assert.equal(run.routePreview, null);
+    }
+  }
+});
+
 test('road choices alter actual journey pace and survive only completed-city saves', () => {
   const f = FORKS.find((fork) => fork.city === 'KAWASAKI'),
     left = runAt(f.time + 0.5),

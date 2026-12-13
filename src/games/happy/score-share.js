@@ -1,7 +1,7 @@
 import { canonicalUrl } from '../../data/urls.mjs';
 import { COPY } from './i18n.js';
 import { formatDuration, resultsRows } from './results.js';
-import { SCENES, sceneForStage } from './itinerary.js';
+import { sceneForStage } from './itinerary.js';
 
 function japanCaption(result, language) {
   const { rows, city, ending, score, time } = result;
@@ -38,7 +38,7 @@ export function scorePost(run, language) {
   const summary = run.japan
     ? japanCaption(result, language)
     : copy.shareFinish
-        .replace('{cities}', String(SCENES.length))
+        .replace('{cities}', String(run.drive?.completed ?? run.checkpoint + 1))
         .replace('{score}', score.toLocaleString(language))
         .replace('{time}', result.time);
   const description = [
