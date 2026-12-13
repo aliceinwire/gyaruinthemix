@@ -94,9 +94,11 @@ export function garageControls({ garage, tour, rally, t, changed, locks }) {
     const lineup = garage.rivals();
     for (const img of document.querySelectorAll('[data-challenger]')) {
       const id = img.dataset.challenger;
-      img.parentElement.hidden = !lineup.invited.some((r) => r.id === id);
-      img.nextElementSibling.textContent =
+      const badge = img.parentElement;
+      badge.hidden = !lineup.invited.some((r) => r.id === id);
+      badge.querySelector('[data-wins]').textContent =
         img.alt + ' ' + record.wins[id] + '/' + LIVERY_WINS;
+      badge.querySelector('[data-copy]').hidden = !record.wins[id];
     }
     const paint = $('garage-paint');
     $('paint-label').hidden = !record.liveries.length;

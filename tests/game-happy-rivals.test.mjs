@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { COPY } from '../src/games/happy/i18n.js';
+import { rivalCue } from '../src/games/happy/rival-ui.js';
 import { createGestureInput } from '../src/games/happy/gestures.js';
 import {
   RIVALS,
+  rivalPullingAway,
   rivalSprite,
   stepRival,
   tourRivals,
@@ -133,10 +136,11 @@ test('the rebuilt car charges its tow sooner and trials and sea legs have no cha
   assert.equal(sea.duel, null);
 });
 
-function rivalAt(progress, id = 'miki') {
+function rivalAt(progress, id = 'miki', notes = {}) {
   const run = enter('SHINJUKU');
   run.progress = progress;
   run.rivals = tourRivals(2, id);
+  run.rivalNotes = notes;
   run.routeChoices['shinjuku-cities'] = 1;
   stepRival(run, cityNamed('SHINJUKU'), { phase: 'road' }, 1, dt);
   return run;
@@ -146,6 +150,139 @@ function placeRival(run, gap, lane) {
   run.duel.position = run.progress + gap;
   stepRival(run, cityNamed('SHINJUKU'), { phase: 'road' }, 1, 0);
 }
+
+const cue = (run, mode = 'gestures', copy = COPY.en) =>
+  rivalCue(run, mode, (key) => copy[key]);
+
+test('a learned line extends drafting reach only against that rival and respects her current lane', () => {
+  for (const { id, lane } of RIVALS) {
+    const range = id === 'miki' ? 1.65 : 2.2;
+    const run = rivalAt(18.1, id, { [id]: 1 });
+    assert.equal(cue(run), COPY.en[id + 'Line']);
+    run.duel.age = 2;
+    placeRival(run, range * 1.21, lane);
+    assert.equal(cue(run), 'Boost to catch ' + run.duel.rival.name + '!');
+    run.chain.active = true;
+    assert.doesNotMatch(cue(run), /Boost/);
+    run.chain.active = false;
+    placeRival(run, range * 1.19, lane);
+    assert.equal(run.duel.phase, 'drafting');
+    assert.equal(run.duel.preview, null);
+    const beginner = rivalAt(18.1, id, { [id === 'aya' ? 'rin' : 'aya']: 2 });
+    placeRival(beginner, range * 1.01, lane);
+    assert.equal(beginner.duel.phase, 'chase');
+    assert.doesNotMatch(cue(beginner), /Boost/);
+    beginner.duel.age = 2;
+    assert.match(cue(beginner), /Boost/);
+  }
+  const aya = rivalAt(18.1, 'aya', { aya: 1 });
+  aya.progress += 6;
+  aya.duel.lane = 0;
+  placeRival(aya, 0.6, -1);
+  assert.match(cue(aya), /middle lane/);
+  const miki = rivalAt(18.1, 'miki', { miki: 1 });
+  miki.duel.trafficHit = { at: miki.elapsed, lane: 0.48 };
+  miki.duel.lane = 0.48;
+  placeRival(miki, 0.6, -1);
+  assert.match(cue(miki), /middle lane/);
+});
+
+test('a preview adapts to traffic without authorizing a pass or switching back needlessly', () => {
+  const run = rivalAt(18.1, 'rin', { rin: 2 });
+  run.progress = 22.1;
+  const car = TRAFFIC.find((c) => c.passTime > run.progress);
+  run.traffic.set(car.id, { hidden: true });
+  run.duel.charge = 0.8;
+  placeRival(run, 0.4, 0);
+  assert.equal(run.duel.preview, 'right');
+  assert.equal(run.duel.passDirection, null);
+  run.traffic.clear();
+  placeRival(run, 0.4, 0);
+  // The next left-lane car also blocks the exit until less charging time remains.
+  assert.equal(run.duel.preview, null);
+  run.duel.charge = 0.95;
+  placeRival(run, 0.4, 0);
+  assert.equal(run.duel.preview, 'left');
+  for (const copy of Object.values(COPY)) {
+    assert.equal(cue(run, 'gestures', copy), copy.hold_left);
+    assert.doesNotMatch(cue(run, 'buttons', copy), /←|→/);
+  }
+  run.traffic.set(car.id, { hidden: true });
+  run.duel.charge = 1;
+  placeRival(run, 0.4, 0);
+  assert.equal(run.duel.preview, null);
+  assert.equal(cue(run), COPY.en.swipe_left);
+  assert.equal(cue(run, 'buttons'), COPY.en.steer_left);
+  run.progress = car.passTime - 0.08;
+  run.traffic.set(car.id, { lateral: -car.lane });
+  placeRival(run, 0.4, 0);
+  assert.equal(run.duel.phase, 'wait');
+  assert.equal(run.duel.passDirection, null);
+  assert.doesNotMatch(cue(run), /Swipe|Hold/);
+});
+
+test('Chana does not preview the lane Aya is about to occupy', () => {
+  const run = rivalAt(18.1, 'aya', { aya: 2 });
+  run.duel.charge = 0.5;
+  placeRival(run, 0.2, -1);
+  assert.equal(run.duel.preview, 'right');
+  run.progress = run.duel.start + 4.8;
+  placeRival(run, 0.2, -1);
+  assert.equal(run.duel.phase, 'drafting');
+  assert.equal(run.duel.preview, null);
+});
+
+test('from the middle, Chana favors the side that stays clear through a delayed swipe', () => {
+  const run = enter('KAGOSHIMA');
+  run.rivals = tourRivals(2, 'rin');
+  until(run, () => run.duel?.phase === 'ready');
+  assert.equal(run.duel.passDirection, 'left');
+  for (let i = 0; i < 20; i++) step(run, {}, dt);
+  const gestures = createGestureInput();
+  swipe(gestures, run, -1);
+  until(
+    run,
+    () => run.duel?.phase === 'won',
+    () => gestures.sample(run.elapsed * 1000, run.lane, run.velocity),
+    200,
+  );
+  assert.equal(run.rivalVictory.slingshot, true);
+  assert.equal(run.health, 100);
+});
+
+test('leaving early for a previewed lane never triggers a slingshot', () => {
+  const run = rivalAt(18.1, 'miki', { miki: 3 });
+  run.duel.charge = 0.5;
+  placeRival(run, 0.45, 1);
+  assert.equal(run.duel.preview, 'left');
+  placeRival(run, 0.45, 0);
+  assert.equal(run.duel.preview, null);
+  assert.equal(run.duel.burst, 0);
+  assert.equal(run.duel.charge, 0);
+  assert.equal(run.duel.phase, 'chase');
+});
+
+test('Rin cannot outrun a correct swipe at the edge of drafting range after a long chase', () => {
+  const run = enter('KAWASAKI');
+  run.rivals = tourRivals(2, 'rin');
+  const gestures = createGestureInput();
+  for (let i = 0; i < 240; i++) step(run, { brake: true }, dt);
+  until(
+    run,
+    () => run.duel.phase === 'ready',
+    () => ({
+      boost: rivalPullingAway(run),
+    }),
+  );
+  assert.ok(run.duel.position - run.progress > 2.18);
+  swipe(gestures, run, run.duel.passDirection === 'left' ? -1 : 1);
+  const input = () =>
+    gestures.sample(run.elapsed * 1000, run.lane, run.velocity);
+  until(run, () => run.duel.phase === 'passing', input, 45);
+  assert.ok(run.duel.position - run.progress > 2.2);
+  until(run, () => run.duel.phase === 'won', input, 360);
+  assert.equal(run.rivalVictory.slingshot, true);
+});
 
 test('boosting into Miki costs speed and health and a held contact cannot deal repeated damage', () => {
   const run = rivalAt(18.1);

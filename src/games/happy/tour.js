@@ -116,9 +116,8 @@ export function createTour(storage) {
       db.write('selected', id);
       return true;
     },
-    lineup(lineup, city) {
+    lineup(lineup, city, wins = progress()) {
       if (lineup.preferred) return lineup;
-      const wins = progress();
       const preferred = lineup.invited
         .filter(
           ({ id }) =>

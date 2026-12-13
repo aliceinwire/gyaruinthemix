@@ -13,7 +13,8 @@ import {
 } from './simulation.js';
 import { SCENES, NAV } from './route.js';
 import { cityIndexAt, sceneForStage } from './itinerary.js';
-import { TITLE_WINS, rivalPullingAway } from './rivals.js';
+import { TITLE_WINS } from './rivals.js';
+import { rivalCue } from './rival-ui.js';
 import { shinjuku } from './tokyo-roads.js';
 import { cityPlaceAt } from './world.js';
 import { createTour } from './tour.js';
@@ -79,7 +80,8 @@ function equippedBuild(car) {
 }
 function updateLineup() {
   const city = cityAt(run);
-  run.rivals = tour.lineup(garage.rivals(), city);
+  run.rivalNotes = tour.state().wins;
+  run.rivals = tour.lineup(garage.rivals(), city, run.rivalNotes);
 }
 if (saved) rally.importJourney(createRun(saved));
 const garageDialog = $('garage-dialog');
@@ -411,15 +413,11 @@ function rewardText(result) {
 function updateRivalCall(playable, fork) {
   const duel = run.duel;
   const call = $('rival-call');
-  const miki = duel?.rival.id === 'miki';
   call.hidden =
     !playable ||
     !duel ||
     duel.closed ||
-    (miki &&
-      duel.ended === null &&
-      fork?.alternate &&
-      !run.routeChoices[fork.id]);
+    (duel.ended === null && fork?.alternate && !run.routeChoices[fork.id]);
   if (call.hidden) return;
   const phase = duel.phase;
   const portrait = $('rival-portrait');
@@ -431,33 +429,8 @@ function updateRivalCall(playable, fork) {
   const meter = $('rival-draft');
   meter.hidden = !['drafting', 'ready', 'wait'].includes(phase);
   if (!meter.hidden) meter.dataset.level = Math.floor(duel.charge * 3);
-  let cue;
-  if (phase === 'ready') {
-    const action = controlMode === 'gestures' ? 'swipe' : 'steer';
-    cue = t(action + '_' + duel.passDirection);
-  } else if (miki) {
-    if (phase === 'chase' && rivalPullingAway(run)) cue = t('miki_catch');
-    else if (phase === 'passing' || phase === 'missed')
-      cue = t('rival_' + phase);
-    else cue = t('miki_' + phase);
-    if (phase === 'won') {
-      if (duel.cityWins)
-        cue += ' · ' + t('rivalCityWins').replace('{n}', duel.cityWins);
-      if (duel.invitation)
-        cue += ' · ' + t('rivalNext').replace('{name}', duel.invitation);
-      if (duel.title) cue += ' · ' + t('rivalTitleWon');
-    }
-  } else {
-    const lane =
-      duel.lane < -0.5 ? 'left' : duel.lane > 0.5 ? 'right' : 'middleLane';
-    cue = duel.invitation
-      ? t('rivalInvite').replace('{name}', duel.invitation)
-      : duel.title
-        ? t('rivalTitleWon')
-        : duel.rival.name +
-          ' · ' +
-          t('rival_' + phase).replace('{lane}', t(lane));
-  }
+  const cue = rivalCue(run, controlMode, t);
+  if (call.dataset.phase !== phase) call.dataset.phase = phase;
   if ($('rival-cue').textContent !== cue) $('rival-cue').textContent = cue;
 }
 function updateUI() {

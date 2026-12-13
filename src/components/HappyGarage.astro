@@ -105,7 +105,14 @@ const stamps = ALL_CITIES.map(({ name }) => {
     </div>
   </section>
   <section aria-labelledby="rivals-title">
-    <h3 id="rivals-title" data-copy="rivalHeading">街のライバル</h3>
+    <h3 id="rivals-title" data-copy="rivalHeading">ちゃなのライバルメモ</h3>
+    <p data-copy="rivalGuide"></p>
+    <p data-copy="liveryGoal"></p>
+    <ol class="rival-rewards">
+      <li data-copy="lineGoal"></li>
+      <li data-copy="gapGoal"></li>
+      <li data-copy="paintGoal"></li>
+    </ol>
     <div class="challengers">
       {
         RIVALS.map(({ id, name }) => (
@@ -119,17 +126,16 @@ const stamps = ALL_CITIES.map(({ name }) => {
               src={'/game/art/' + id + '-portrait.png'}
             />
             <b data-wins={id} />
+            <span data-copy={id + 'Line'} hidden />
           </span>
         ))
       }
     </div>
-    <p data-copy="rivalGuide"></p>
     <label
       ><span data-copy="chooseOpponent">次の対戦相手</span>
       <select id="garage-opponent"></select>
     </label>
     <p id="rival-title"></p>
-    <p data-copy="liveryGoal"></p>
     <label id="paint-label" hidden
       ><span data-copy="paint"></span>
       <select id="garage-paint"></select>

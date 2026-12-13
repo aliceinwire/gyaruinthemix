@@ -11,8 +11,8 @@ function chainCue(run, fork, t) {
       duel.paintWins === LIVERY_WINS
         ? t('paintWon')
         : duel.paintWins === LIVERY_WINS - 1
-          ? t('paintFinal')
-          : t('paint') + ' ' + duel.paintWins + '/' + LIVERY_WINS;
+          ? t('gapLearned')
+          : t('lineLearned');
     return duel.rival.name + ' · ' + progress;
   }
   if (chain.active) return t(chain.lastLinked ? 'linkedBurst' : 'freeBurst');
