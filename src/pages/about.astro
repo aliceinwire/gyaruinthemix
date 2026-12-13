@@ -21,19 +21,30 @@ const site = getSite(locale);
       >
     </div><div class="about-copy">
       <p class="eyebrow">
-        {site.artist.aesthetic}{t('のDJユニット', ' DJ duo')}
+        {site.artist.aesthetic}{t('のB2B DJユニット', ' DJ duo')}
       </p><h1>
         {t('ふたりで、', 'Together,')}<br /><em
           >{t('もっと強く。', 'even bolder.')}</em
         >
-      </h1><p>
+      </h1><p class="duo-intro">
         {
-          t(
-            'ギャルインザミックス（GYARUINTHEMIX）は、DJありねぇとDJちゃなによるB2B\n        DJユニット。',
-            'GYARUINTHEMIX is the B2B DJ duo of DJ Arinee and DJ Chana.',
+          locale === 'ja' ? (
+            <>
+              <span>ツッコミ担当のDJありねぇと、</span>
+              <span>ボケ担当のDJちゃなで</span>
+              <span>ギャルインザミックス！</span>
+            </>
+          ) : (
+            <>
+              We’re GYARUINTHEMIX, a B2B DJ duo. <span>DJ Chana (boke)</span>{' '}
+              brings the jokes and <span>DJ Arinee (tsukkomi)</span> fires back.
+            </>
           )
         }
       </p>
+      <a class="text-link" href={localizePath('/podcast/', locale)}
+        >{t('うちらの掛け合いを聴く', 'Hear us on the podcast')} ↗</a
+      >
       <SoundIdentity /><p>
         {site.artist.genres.map((genre) => genre.label).join(t('と', ' and '))}{
           t('。', '.')

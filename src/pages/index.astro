@@ -1,5 +1,6 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import DuoRoles from '../components/DuoRoles.astro';
 import cover from '../assets/gyaru-culture.webp?url';
 import gameCar from '../assets/happy-car.png?url';
 import SectionTitle from '../components/SectionTitle.astro';
@@ -53,10 +54,10 @@ const featuredTrack = site.tracks.find((track) => track.release);
   <section class="unit-hero">
     <div class="unit-hero-copy">
       <p class="eyebrow">
-        {site.artist.aesthetic}♡ {
-          t('DJありねぇ ＋ DJちゃな / B2B', 'DJ Arinee + DJ Chana / B2B')
-        }
+        {site.artist.aesthetic}♡ {t('B2B DJユニット', 'B2B DJ duo')}
+        <DuoRoles />
       </p>
+      <span class="chrome-heart" aria-hidden="true">♡</span>
       <h1>
         <span>{t('盛って、', 'Glam up.')}</span><br /><em
           >{t('ぶちアゲ。', 'Turn it up.')}</em
@@ -124,7 +125,6 @@ const featuredTrack = site.tracks.find((track) => track.release);
         >{t('かわいく、強く、うちららしく。', 'Cute. Bold. Always us.')}</span
       >
     </div>
-    <span class="chrome-heart" aria-hidden="true">♡</span>
     <div class="hero-brand">
       <img
         src="/assets/logo.webp"

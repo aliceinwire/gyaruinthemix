@@ -1,0 +1,19 @@
+---
+import { getLocale, translator } from '../data/i18n.mjs';
+const t = translator(getLocale(Astro.url.pathname));
+---
+
+<span class="duo-roles">
+  <span>{t('DJありねぇ（ツッコミ担当）', 'DJ Arinee (tsukkomi)')}</span>{' '}
+  <span>× {t('DJちゃな（ボケ担当）', 'DJ Chana (boke)')}</span>
+</span>
+
+<style>
+  .duo-roles {
+    display: block;
+    letter-spacing: normal;
+  }
+  .duo-roles > span {
+    display: inline-block;
+  }
+</style>

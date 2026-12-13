@@ -20,16 +20,14 @@ const locale = getLocale(Astro.url.pathname);
 const t = translator(locale);
 const site = getSite(locale);
 const { platforms, episodes } = getPodcast(data, locale);
+const description = podcastDescription(data.feed, locale);
 const email = podcastEmail(data.feed);
 const mailto = `mailto:${encodeURIComponent(email).replace('%40', '@')}`;
 ---
 
 <Layout
   title={t('ポッドキャスト｜ギャルインザミックス', 'Podcast | GYARUINTHEMIX')}
-  description={t(
-    'DJありねぇとDJちゃなのポッドキャスト。ギャルインザミックスの番組紹介、エピソード、配信情報をまとめてチェック。',
-    'The podcast from DJ Arinee and DJ Chana. Meet GYARUINTHEMIX, explore episodes, and find where to listen.',
-  )}
+  {description}
 >
   <Fragment slot="share-image">
     <Fragment set:html="<!--podcast-sharing-->" />
@@ -52,7 +50,7 @@ const mailto = `mailto:${encodeURIComponent(email).replace('%40', '@')}`;
         >
       </h1>
       <p class="podcast-intro">
-        {podcastDescription(data.feed, locale)}
+        {description}
       </p>
       <div class="hero-actions">
         <Fragment set:html="<!--podcast-latest-->" />
@@ -176,8 +174,8 @@ const mailto = `mailto:${encodeURIComponent(email).replace('%40', '@')}`;
         <p>
           {
             t(
-              'ギャルインザミックスは、DJありねぇとDJちゃなのB2B DJユニット。かわいさも、強さも、自分たちらしく。',
-              'GYARUINTHEMIX is the B2B DJ duo of DJ Arinee and DJ Chana. Cute, fierce, and always ourselves.',
+              'DJブースではふたりで曲をつなぐB2B、マイクの前ではちゃながボケて、ありねぇがツッコむで！',
+              'We play back-to-back DJ sets as GYARUINTHEMIX. On the mic, Chana cracks the jokes and Arinee has the comebacks.',
             )
           }
         </p>

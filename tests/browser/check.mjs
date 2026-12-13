@@ -334,6 +334,15 @@ async function inspect(page, pathname, width) {
       (await release.textContent()).includes(`v${releaseVersion}`),
     label + ' release version beside footer credits',
   );
+  if (width <= 760 && ['/', '/en/'].includes(pathname)) {
+    const roles = await page.locator('.duo-roles').boundingBox();
+    const heart = await page.locator('.chrome-heart').boundingBox();
+    check(
+      roles && heart && roles.y + roles.height <= heart.y,
+      label + ' decorative heart clears both member roles',
+      { roles, heart },
+    );
+  }
   if (width > 760 && ['/', '/en/'].includes(pathname)) {
     const geometry = await page.evaluate(() => ({
       logoTop: document.querySelector('.hero-brand').getBoundingClientRect()
@@ -392,6 +401,21 @@ async function inspect(page, pathname, width) {
       data,
     );
     const base = pathname.replace(/^\/en/, '') || '/';
+    if (['/', '/about/', '/contact/', '/podcast/'].includes(base)) {
+      const profile = await page.locator('main').innerText();
+      const roles = en
+        ? [/DJ Arinee \(tsukkomi\)/, /DJ Chana \(boke\)/]
+        : [
+            /ツッコミ担当のDJありねぇ|DJありねぇ（ツッコミ担当）/,
+            /ボケ担当のDJちゃな|DJちゃな（ボケ担当）/,
+          ];
+      check(
+        roles.every(
+          (role) => role.test(profile) && role.test(data.description),
+        ),
+        label + ' member roles in the profile and page description',
+      );
+    }
     if (publicPaths.includes(base)) {
       check(
         data.canonical === 'https://gyaruinthemix.com' + pathname &&
@@ -1224,6 +1248,7 @@ try {
       '/en/404/',
       '/',
       '/about/',
+      '/contact/',
       '/podcast/',
       '/fanclub/',
       '/shop/',
