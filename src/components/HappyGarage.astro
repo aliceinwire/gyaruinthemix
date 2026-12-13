@@ -5,10 +5,13 @@ import { RIVALS } from '../games/happy/rivals.js';
 import { CARS, PARTS, THRESHOLDS } from '../games/happy/garage.js';
 import { ALL_CITIES } from '../games/happy/itinerary.js';
 import { LANDMARKS } from '../games/happy/landmarks.js';
+import { JAPAN_STAMPS } from '../games/happy/japan-stamps.js';
 const stamps = ALL_CITIES.map(({ name }) => {
   const index = LANDMARKS.findIndex((site) => site.city === name);
   return { name, index, landmark: LANDMARKS[index].name };
 });
+for (const [name, landmark] of Object.entries(JAPAN_STAMPS))
+  stamps.push({ name, index: -1, landmark });
 ---
 
 <dialog id="garage-dialog" aria-labelledby="garage-title">
@@ -19,6 +22,12 @@ const stamps = ALL_CITIES.map(({ name }) => {
   <HappyClub />
   <div class="garage-departures">
     <button class="primary" id="garage-drive" type="button"></button>
+    <button
+      id="jp-garage"
+      type="button"
+      data-copy="jpTour"
+      aria-haspopup="dialog">全国ツアー</button
+    >
     <button id="launch-trial" data-copy="driveTrial" type="button"
       >分岐を走る</button
     >
@@ -201,7 +210,7 @@ const stamps = ALL_CITIES.map(({ name }) => {
           <li data-stamp={name}>
             <canvas
               class="stamp-art"
-              data-sprite={index}
+              data-sprite={index >= 0 ? index : undefined}
               width="80"
               height="64"
               aria-hidden="true"

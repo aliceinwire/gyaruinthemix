@@ -73,7 +73,10 @@ export function completeCity(run) {
 }
 export function resultsRows(run) {
   let elapsed = run.ledger.earlierTime;
-  const rows = SCENES.map((_, index) => {
+  const stages = run.japan
+    ? SCENES.slice(run.japan.start, run.japan.length)
+    : SCENES;
+  const rows = stages.map(({ index }) => {
     const city = sceneForStage(index, run.routeChoices);
     const row = run.ledger.cities[index];
     if (!row) return { name: city.name, time: null, score: null };

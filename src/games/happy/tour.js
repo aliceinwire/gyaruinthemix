@@ -20,11 +20,16 @@ export const REGION_NAMES = regions.map(({ name }) => name);
 
 function regionFor(city) {
   const index = cityNamed(city)?.index;
+  if (cityNamed(city)?.region) return;
   return regions.find(({ end }) => index <= end)?.name;
 }
 
 function canRace(city) {
-  return city !== 'NAKANO' && Boolean(regionFor(city));
+  // These two stops are transfers in the original tour and roads in Okinawa.
+  if (city === 'okinawa/NAHA' || city === 'okinawa/ISHIGAKI') return true;
+  return (
+    city !== 'NAKANO' && Boolean(cityNamed(city)?.region || regionFor(city))
+  );
 }
 
 export function createTour(storage) {
@@ -96,7 +101,9 @@ export function createTour(storage) {
   }
 
   return {
-    win(city, id, slingshot = false) {
+    win(city, id, slingshot = false, region) {
+      if (region === 'okinawa' && (city === 'NAHA' || city === 'ISHIGAKI'))
+        city = 'okinawa/' + city;
       const wins = progress();
       // A successful slingshot still counts after the paint has unlocked.
       if (slingshot && canRace(city) && Object.hasOwn(wins, id))

@@ -7,6 +7,7 @@ import { checkHappyResults } from './happy-results.mjs';
 import { checkHappyRoutes } from './happy-routes.mjs';
 import { checkHappyChain } from './happy-chain.mjs';
 import { checkHappyClub } from './happy-club.mjs';
+import { checkHappyJapan } from './happy-japan.mjs';
 import { checkHappyMiki } from './happy-miki.mjs';
 import { checkHappyRally } from './happy-rally.mjs';
 import { checkHappyRadio } from './happy-radio.mjs';
@@ -104,7 +105,9 @@ export async function checkHappyGame(browser, { root, csp }) {
         true,
       );
       const fits = await page.evaluate(() => {
-        const canvas = document.querySelector('canvas').getBoundingClientRect();
+        const canvas = document
+          .querySelector('#happy-road')
+          .getBoundingClientRect();
         const controls = document
           .querySelector('#drive-controls')
           .getBoundingClientRect();
@@ -228,6 +231,12 @@ export async function checkHappyGame(browser, { root, csp }) {
           await checkHappyClub(clubPage);
           assert.deepEqual(await clubPage.evaluate(() => window.happyCsp), []);
           await clubPage.close();
+          const japanPage = await context.newPage();
+          japanPage.on('pageerror', (error) => errors.push(error.message));
+          await japanPage.goto(origin + '/game/');
+          await checkHappyJapan(japanPage);
+          assert.deepEqual(await japanPage.evaluate(() => window.happyCsp), []);
+          await japanPage.close();
         }
         await rallyPage.close();
       }

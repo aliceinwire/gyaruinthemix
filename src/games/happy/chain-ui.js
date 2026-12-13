@@ -18,6 +18,7 @@ function chainCue(run, fork, t) {
           : t('lineLearned');
     return duel.rival.name + ' · ' + progress;
   }
+  if (run.japan?.goal && elapsed - run.japan.legAt < 2) return run.japan.label;
   if (activity) return activity;
   if (chain.active) return t(chain.lastLinked ? 'linkedBurst' : 'freeBurst');
   if (chain.burst > 0 || chain.points === CHAIN_GOAL) return t('burstReady');

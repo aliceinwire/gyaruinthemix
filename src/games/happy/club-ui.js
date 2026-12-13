@@ -30,12 +30,14 @@ export function clubControls(club, t, changed) {
   const note = document.getElementById('club-note');
   const preview = document.getElementById('club-project-art');
 
+  let lockedMode;
   root.addEventListener('click', (event) => {
     const button = event.target.closest('button');
     if (!button || button.disabled) return;
     const { mode, action } = button.dataset;
+    if (mode && lockedMode) return;
     if (mode) club.select(mode);
-    else club.act(root.dataset.selected, action);
+    else club.act(root.dataset.selected, action, lockedMode);
     changed();
     // Restore keyboard focus when an upgrade replaces its own button.
     if (action) {
@@ -51,11 +53,20 @@ export function clubControls(club, t, changed) {
   return (run, renderer, build, livery) => {
     root.hidden = run.trial;
     if (root.hidden) return;
-    const mode = club.selected();
+    lockedMode =
+      run.japan && run.status === 'paused' && run.japan.goal
+        ? run.japan.activity
+        : undefined;
+    const mode = lockedMode ?? club.selected();
     root.dataset.selected = mode;
-    for (const button of root.querySelectorAll('[data-mode]'))
+    for (const button of root.querySelectorAll('[data-mode]')) {
+      button.disabled = !!lockedMode && button.dataset.mode !== mode;
       button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
-    const menu = club.menu(t);
+    }
+    const fixed = lockedMode && ['meet', 'team', 'show', 'tour'].includes(mode);
+    const menu = fixed
+      ? { title: run.japan.label, text: run.japan.hint }
+      : club.menu(t, mode);
     title.hidden = !menu;
     title.textContent = menu?.title || '';
     text.textContent = menu?.text || t('clubTour');
@@ -86,8 +97,9 @@ export function clubControls(club, t, changed) {
     );
     const paused = run.status === 'paused';
     note.hidden = !paused && !menu;
-    note.textContent =
-      paused && run.checkpoint < cityNamed('KAGOSHIMA').index
+    note.textContent = lockedMode
+      ? t('jpGoalMode')
+      : paused && run.checkpoint < cityNamed('KAGOSHIMA').index
         ? t('clubNext').replace('{mode}', t('club_' + (run.club?.id || 'tour')))
         : t('clubRoads');
   };

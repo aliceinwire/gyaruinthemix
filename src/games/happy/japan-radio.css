@@ -1,0 +1,148 @@
+.japan-omake:not(:empty) {
+  display: grid;
+  grid-template-columns: min(28%, 90px) minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 10px;
+  padding: 9px;
+  background: #150d21;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.japan-omake canvas {
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}
+.japan-omake strong {
+  display: block;
+  color: var(--cyan);
+  font:
+    700 0.8rem ArcadeMono,
+    monospace;
+}
+.japan-omake .on-air::after {
+  content: '';
+  display: inline-block;
+  margin-left: 7px;
+  width: 3px;
+  height: 10px;
+  background: var(--pink);
+  box-shadow:
+    5px 2px var(--cyan),
+    10px -2px var(--pink);
+}
+.japan-omake div:nth-of-type(n + 2),
+.japan-omake button {
+  grid-column: 1 / -1;
+}
+.japan-omake div:empty {
+  display: none;
+}
+.japan-omake div[aria-live] {
+  color: #ffaccd;
+}
+.japan-omake button:disabled {
+  opacity: 1;
+  color: var(--muted);
+  cursor: default;
+}
+.jp-tabs button {
+  min-width: 0;
+  padding: 6px 3px;
+  font-size: clamp(12px, 3.4vw, 14px);
+  text-wrap: balance;
+}
+#jp-album:lang(ja) {
+  flex-grow: 1.23;
+}
+#jp-arrival #jp-reward {
+  width: 100%;
+  margin-top: 6px;
+  border-color: #49baac;
+  color: #9affed;
+  background: #15242d;
+  overflow-wrap: anywhere;
+}
+#jp-mix,
+#jp-play-set {
+  display: block;
+  width: 100%;
+  margin: 10px 0;
+}
+#jp-collection #jp-dj {
+  color: #ffb5d6;
+}
+#jp-dj:has(canvas) {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+#jp-dj strong {
+  display: block;
+  color: var(--cyan);
+}
+#jp-dj canvas {
+  width: clamp(70px, 19vw, 92px);
+  flex-shrink: 0;
+  height: auto;
+  image-rendering: pixelated;
+}
+#jp-collection #jp-audio-note {
+  color: var(--cyan);
+}
+#jp-tracks {
+  display: grid;
+  gap: 5px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+#jp-tracks button {
+  width: 100%;
+  padding: 7px;
+  text-align: start;
+  display: grid;
+  grid-template-columns: clamp(48px, 16vw, 60px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  background: #2b1830;
+}
+#jp-tracks canvas {
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}
+#jp-tracks strong,
+#jp-tracks small {
+  display: block;
+  line-height: 1.35;
+}
+#jp-tracks small {
+  color: #dbc9e2;
+  font-weight: normal;
+  margin-top: 2px;
+}
+#jp-tracks b {
+  color: var(--cyan);
+  font-size: 12px;
+  max-width: 65px;
+  text-align: end;
+}
+#jp-tracks .locked {
+  background: #1b1122;
+}
+#jp-tracks .on-air {
+  border-color: var(--pink);
+  background: #54213f;
+}
+#jp-tracks button:disabled {
+  cursor: default;
+  opacity: 1;
+}
+#jp-tracks button:disabled b {
+  color: var(--muted);
+}

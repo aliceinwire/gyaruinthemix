@@ -248,7 +248,7 @@ export function createSeries(storage) {
       active = run.club.state = {
         ...grid,
         rival,
-        fork: CITY_JUNCTIONS.find((j) => j.city === city.name),
+        fork: !run.japan && CITY_JUNCTIONS.find((j) => j.city === city.name),
         leader,
         side: leader?.lane || (city.index % 2 ? 1 : -1),
       };

@@ -4,6 +4,10 @@ import '../games/happy/club.css';
 import kansaiRoadData from '../games/happy/kansai-routes.json?url&no-inline';
 import tokyoRoadData from '../games/happy/tokyo-routes.json?url&no-inline';
 import { CHAIN_GOAL } from '../games/happy/chain.js';
+import '../games/happy/japan.css';
+import '../games/happy/japan-radio.css';
+import japanRoadData from '../games/happy/japan-routes.json?url&no-inline';
+import HappyJapan from '../components/HappyJapan.astro';
 import HappyGarage from '../components/HappyGarage.astro';
 import '../games/happy/radio.css';
 import { canonicalUrl } from '../data/urls.mjs';
@@ -23,7 +27,7 @@ import { releaseVersion } from '../data/release.mjs';
     <link rel="canonical" href={canonicalUrl('/game/')} />
     <meta
       name="description"
-      content="ありねぇとちゃなのレトロ・ドライブ。中野から石垣へ、34の街を走るギャルインザミックスのレースゲーム。"
+      content="ギャルインザミックスのありねぇとちゃなとレトロドライブ！ 中野から石垣へ向かう旅と、47都道府県を巡って写真と曲を集める全国ツアー"
     />
     <title>HAPPY RETRO BOUNCE REACTOR | GYARUINTHEMIX</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -83,16 +87,22 @@ import { releaseVersion } from '../data/release.mjs';
               >ブラウザでCanvasを有効にして遊んでな。</span
             ></canvas
           >
+          <div id="jp-transfer" hidden role="status">
+            <canvas width="320" height="140" id="jp-crossing" aria-hidden="true"
+            ></canvas>
+            <strong id="jp-crossing-name"></strong>
+            <button id="jp-skip" type="button" data-copy="jpSkip"></button>
+          </div>
           <section
             id="overlay"
             class="overlay"
             aria-labelledby="overlay-heading"
           >
             <div class="start-panel">
-              <p class="edition">GYARUINTHEMIX / THE SUNSET RUN</p>
+              <p class="edition">GYARUINTHEMIX / JAPAN TOUR</p>
               <h1>HAPPY RETRO<br />BOUNCE REACTOR</h1>
               <h2 id="overlay-heading" data-copy="journey">
-                中野から、石垣の夕暮れへ。
+                石垣へ走る？ 全国ツアー行く？
               </h2>
               <p id="overlay-copy" data-copy="intro">
                 ありねぇが運転、ちゃながナビ。ハートを集めて、交通をかわして、うちらと飛ばそ。
@@ -100,6 +110,13 @@ import { releaseVersion } from '../data/release.mjs';
               <p id="result" class="result" hidden></p>
               <p id="trial-reward" hidden></p>
               <div class="start-actions">
+                <button
+                  id="jp-open"
+                  type="button"
+                  hidden
+                  aria-haspopup="dialog"
+                  data-copy="jpTour">全国ツアー</button
+                >
                 <button
                   id="open-garage"
                   class="primary"
@@ -243,6 +260,22 @@ import { releaseVersion } from '../data/release.mjs';
         >
           左右にスワイプでハンドル、長押しでブースト。下へスワイプして押さえるとブレーキ。
         </p>
+        <section id="jp-arrival" hidden aria-live="polite">
+          <strong id="jp-achievement"></strong>
+          <div>
+            <button id="jp-show" type="button" data-copy="jpAlbumButton"
+            ></button>
+            <button
+              id="jp-next"
+              type="button"
+              class="primary"
+              data-copy="jpNext"></button>
+          </div>
+          <button type="button" id="jp-reward" hidden aria-haspopup="dialog"
+          ></button>
+          <p id="jp-caption"></p>
+          <small id="jp-achievement-perk"></small>
+        </section>
         <div id="ending-actions" class="ending-actions" hidden>
           <button
             id="ending-share"
@@ -360,11 +393,12 @@ import { releaseVersion } from '../data/release.mjs';
           </p>
         </section>
         <section class="journey-note">
-          <h2 data-copy="route">34の街、ふたつの海。</h2><p
+          <h2 id="route-heading" data-copy="route">34の街、ふたつの海。</h2><p
+            id="route-goal"
             data-copy="routeCopy"
           >
             中野から石垣へ。標識に街の名前がふたつ出たら、行きたい方にハンドルを切ってな。
-          </p><p data-copy="checkpointCopy">
+          </p><p id="route-save" data-copy="checkpointCopy">
             街ごとにセーブ。港からは船に乗ってひと休み。
           </p>
         </section>
@@ -419,7 +453,13 @@ import { releaseVersion } from '../data/release.mjs';
         download="kansai-routes.geojson"
         data-copy="kansaiData">関西の道路データ</a
       >
+      · <a
+        href={japanRoadData}
+        download="japan-routes.geojson"
+        data-copy="jpMap">全国の道路データ</a
+      >
     </footer>
+    <HappyJapan />
     <HappyGarage />
     <dialog id="score-share-dialog" aria-labelledby="share-heading">
       <header class="share-header">

@@ -19,11 +19,12 @@ export function assets() {
     load('/game/art/miki-roadster.png'),
     load('/game/art/aya-roadster.png'),
     load('/game/art/rin-roadster.png'),
+    load('/game/art/japan-souvenirs.png'),
     ...LANDMARK_SHEETS.map((sheet) => load(sheet.src)),
     ...CITY_ART_SHEETS.map((sheet) => load(sheet.src)),
     load('/game/art/vegetation.png'),
   ])
-    .then(([image, crashSheet, miki, aya, rin, ...sheets]) => {
+    .then(([image, crashSheet, miki, aya, rin, souvenirs, ...sheets]) => {
       function sprite(entry) {
         const canvas = createCanvas(entry.width, entry.height);
         canvas
@@ -55,6 +56,7 @@ export function assets() {
           ]),
         ),
         crashSheet,
+        souvenirs,
         rivalCars: { miki, aya, rin },
         landmarkSheets: sheets.slice(0, LANDMARK_SHEETS.length),
         citySheets: sheets.slice(

@@ -74,10 +74,12 @@ function resolved(f, choices) {
   };
 }
 function upcoming(t, choices) {
+  if (choices?.japan) return null;
   const f = FORKS.find((f) => t >= f.time - 6 && t < f.time + 2.5);
   return f ? resolved(f, choices) : null;
 }
 function around(travel, choices) {
+  if (choices?.japan) return [];
   return FORKS.filter(
     (f) => f.endWorld > travel - 100 && f.world < travel + 8000,
   ).map((f) => resolved(f, choices));
@@ -102,6 +104,13 @@ function branchOffset(f, world, scale, choices) {
   return -selectedSide(f, choices) * 2 * separation(f, world) * scale;
 }
 function routeAtTime(t, choices) {
+  if (choices?.japan) {
+    const road = sceneAt(t, choices);
+    return [
+      road.road,
+      sceneForStage(road.index + 1, choices)?.name ?? road.name,
+    ];
+  }
   const f = FORKS.find((f) => t >= f.time && t < f.endTime);
   if (f) return selectedSide(f, choices) < 0 ? f.left : f.right;
   if (t >= shinjuku.endTime && t < shinjuku.alternate.end)
@@ -145,6 +154,7 @@ function signalColor(s, t) {
           : 'red';
 }
 function objects(travel, choices, preview) {
+  if (choices?.japan) return [];
   const out = [];
   for (const raw of FORKS) {
     const f = resolved(raw, choices);
@@ -203,6 +213,7 @@ export function routeChoicesAt(run) {
     : run.routeChoices;
 }
 export function updateRouteChoice(run, previous, steer) {
+  if (run.japan) return;
   const f = FORKS.find(
     (f) =>
       previous < f.time &&

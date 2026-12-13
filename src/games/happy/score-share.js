@@ -1,14 +1,27 @@
 import { canonicalUrl } from '../../data/urls.mjs';
 import { COPY } from './i18n.js';
 import { formatDuration, resultsRows } from './results.js';
-import { SCENES } from './itinerary.js';
+import { SCENES, sceneForStage } from './itinerary.js';
+
+function japanCaption(result, language) {
+  const { rows, city, ending, score, time } = result;
+  const count = rows.filter((row) => row.name !== 'EARLIER SAVE').length;
+  const route = count === 1 ? city : rows[0].name + ' → ' + city;
+  const points = score.toLocaleString(language);
+  const tour = 'Happy Retro Bounce Reactor / Japan Tour';
+  if (language === 'ja')
+    return `${tour}で${route}、全${count}区間を完走！ ${ending} · ${points}点 · ${time}`;
+  if (language === 'it')
+    return `${tour} · ${route} · ${count} ${count === 1 ? 'tappa' : 'tappe'} · ${ending} · ${points} punti · ${time}`;
+  return `${tour} · ${route} · ${count} ${count === 1 ? 'stage' : 'stages'} · ${ending} · ${points} points · ${time}`;
+}
 
 export function scorePost(run, language) {
   if (run.status !== 'finished') return null;
   const score = Math.floor(run.score);
   const result = {
     score,
-    city: SCENES[run.checkpoint].name,
+    city: sceneForStage(run.checkpoint, run.routeChoices).name,
     time: formatDuration(run.elapsed),
     rows: resultsRows(run).map(({ name, time, score }) => ({
       name,
@@ -17,10 +30,17 @@ export function scorePost(run, language) {
     })),
   };
   const copy = COPY[language];
-  const summary = copy.shareFinish
-    .replace('{cities}', String(SCENES.length))
-    .replace('{score}', score.toLocaleString(language))
-    .replace('{time}', result.time);
+  if (run.japan) {
+    const { region, goal } = run.japan.ending;
+    result.ending = copy['jpEnd_' + region + goal];
+    result.region = region;
+  }
+  const summary = run.japan
+    ? japanCaption(result, language)
+    : copy.shareFinish
+        .replace('{cities}', String(SCENES.length))
+        .replace('{score}', score.toLocaleString(language))
+        .replace('{time}', result.time);
   const description = [
     [copy.cityLabel, copy.timeLabel, copy.score].join(' / '),
     ...result.rows.map((row) =>
@@ -112,7 +132,9 @@ export function createScoreShare(dialog, platform = globalThis.navigator) {
     copy = COPY[language];
     caption.value = post.caption;
     draft.href = post.intent;
-    const filename = `happy-retro-score-${post.result.score}.png`;
+    const filename = post.result.region
+      ? `happy-retro-${post.result.region}-${post.result.score}.png`
+      : `happy-retro-score-${post.result.score}.png`;
     save.download = filename;
     card.setAttribute('aria-label', post.caption.split('\n')[0]);
     find('score-splits').textContent = post.description;

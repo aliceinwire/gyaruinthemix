@@ -1,4 +1,11 @@
-import { SCENES, END, sceneAt, sceneForStage } from './itinerary.js';
+import {
+  SCENES,
+  END,
+  JAPAN_SCENES,
+  sceneAt,
+  sceneForStage,
+} from './itinerary.js';
+import { sampleRoad, projectRoad } from './mapped-road.js';
 import { cityProfile } from './city-profiles.js';
 import * as dep0 from './navigation.js';
 import * as dep1 from './boat.js';
@@ -35,11 +42,15 @@ function profileAtTime(t, choices) {
   let from = scene,
     to = scene,
     v = 0;
-  if (scene.index > 0 && t < scene.start + 2) {
+  if (!choices?.japan && scene.index > 0 && t < scene.start + 2) {
     from = sceneForStage(scene.index - 1, choices);
     to = scene;
     v = smooth(scene.start - 2, scene.start + 2, t);
-  } else if (scene.index < SCENES.length - 1 && t > scene.end - 2) {
+  } else if (
+    !choices?.japan &&
+    scene.index < SCENES.length - 1 &&
+    t > scene.end - 2
+  ) {
     to = sceneForStage(scene.index + 1, choices);
     v = smooth(scene.end - 2, scene.end + 2, t);
   }
@@ -56,7 +67,75 @@ function profileAtTime(t, choices) {
 }
 const profileAt = (w, choices) => profileAtTime(w / RATE, choices);
 NAV.configure(distanceAt, PLAYER_Z);
+function course(scene, start, end) {
+  const [lon, lat] = scene.points[0];
+  const eastScale = Math.cos((lat * Math.PI) / 180);
+  let length = 0;
+  const path = scene.points.map(([x, y], i, points) => {
+    if (i)
+      length += Math.hypot(
+        (x - points[i - 1][0]) * eastScale,
+        y - points[i - 1][1],
+      );
+    return { east: (x - lon) * eastScale, north: y - lat, length };
+  });
+  const scale = (end - start) / length;
+  const position = sampleRoad(
+    path.map((p) => ({
+      east: p.east * scale,
+      north: p.north * scale,
+      world: start + p.length * scale,
+    })),
+    start,
+    start,
+    end,
+  );
+  return (travel, z) => projectRoad(position, travel + PLAYER_Z, travel + z, z);
+}
+
+const courses = new WeakMap();
+export function japanCourse(scene) {
+  if (courses.has(scene)) return courses.get(scene);
+  const start = distanceAt(scene.start) + PLAYER_Z,
+    end = distanceAt(scene.end) + PLAYER_Z;
+  const lateral = course(scene, start, end);
+  const at = (f) => start + (end - start) * f;
+  const deck = scene.bridge &&
+    scene.bridgeSpan && {
+      start: at(scene.bridgeSpan[0]),
+      end: at(scene.bridgeSpan[1]),
+      kind: scene.bridge,
+    };
+  const bridgeAt = (w) =>
+    deck && w >= deck.start && w <= deck.end ? deck : null;
+  const height = (w) => {
+    const u = clamp((w - start) / (end - start));
+    const limit = scene.grade * (scene.type === 'mountain' ? 0.57 : 0.28);
+    const elevation =
+      limit * Math.sin(u * Math.PI * 3) * Math.sin(u * Math.PI) ** 2;
+    if (!bridgeAt(w)) return elevation;
+    return (
+      elevation +
+      Math.min(95, (deck.end - deck.start) * 0.04) *
+        Math.sin((Math.PI * (w - deck.start)) / (deck.end - deck.start)) ** 2
+    );
+  };
+
+  const result = { start, end, lateral, height, bridgeAt, deck };
+  courses.set(scene, result);
+  return result;
+}
+
+// Use the same chapter before and after a bend, including the last pixels
+// of the beat-synced approach to the next city.
+function courseAt(world, choices) {
+  const chapters = JAPAN_SCENES[choices.japan];
+  const scene = chapters.find((s) => world < distanceAt(s.end) + PLAYER_Z);
+  return japanCourse(scene ?? chapters.at(-1));
+}
+
 export function bridgeRange(scene) {
+  if (scene.bridgeSpan) return japanCourse(scene).deck;
   const crossing = NAV.cityRoads.get(scene.name)?.bridge;
   if (crossing) return crossing;
   const stop = ['river', 'arch'].includes(scene.bridge)
@@ -71,6 +150,7 @@ const bridgeStyles = {
   SHIMONOSEKI: 'kanmon',
 };
 function bridgeAt(w, choices) {
+  if (choices?.japan) return courseAt(w, choices).bridgeAt(w);
   const s = atTime(w / RATE, choices);
   if (!s.bridge) return null;
   const { start, end } = bridgeRange(s);
@@ -131,8 +211,12 @@ function roadRelief(w, scene) {
   return scene.rise * Math.sin(phase) ** 2;
 }
 const baseHeightAt = (w, choices) =>
-  sample(baseHeights, w) + roadRelief(w, choices && atTime(w / RATE, choices));
+  choices?.japan
+    ? courseAt(w, choices).height(w)
+    : sample(baseHeights, w) +
+      roadRelief(w, choices && atTime(w / RATE, choices));
 function heightAt(w, choices) {
+  if (choices?.japan) return courseAt(w, choices).height(w);
   const scene = choices && atTime(w / RATE, choices);
   // Two branches may both cross rivers, but their decks need not coincide.
   if (scene && scene !== SCENES[scene.index])
@@ -147,6 +231,8 @@ function shipAt(t) {
   return BOAT.state(t).weight;
 }
 function lateralAt(travel, z, choices) {
+  if (choices?.japan)
+    return courseAt(travel + PLAYER_Z, choices).lateral(travel, z);
   const { start, end, lateral } = NAV.tokyoRoads;
   const here = travel + PLAYER_Z;
   if (here > start && here < end) {
@@ -214,10 +300,12 @@ function camera(travel, bend, choices) {
 function point(z, m, outside = false) {
   const scale = 22 / z,
     world = m.travel + z,
-    p = profileAt(world, m.routeChoices),
-    height = outside
-      ? baseHeightAt(world, m.routeChoices)
-      : heightAt(world, m.routeChoices);
+    p = m.japan ? m.profile : profileAt(world, m.routeChoices),
+    height = m.japan
+      ? m.japan.height(world)
+      : outside
+        ? baseHeightAt(world, m.routeChoices)
+        : heightAt(world, m.routeChoices);
   return {
     z,
     world,
@@ -226,7 +314,11 @@ function point(z, m, outside = false) {
     city: p.urban,
     profile: p,
     center:
-      160 + lateralAt(m.travel, z, m.routeChoices) - (m.cameraOffset || 0),
+      160 +
+      (m.japan
+        ? m.japan.lateral(m.travel, z)
+        : lateralAt(m.travel, z, m.routeChoices)) -
+      (m.cameraOffset || 0),
     half: p.width * scale,
     y: m.horizon + (m.camHeight - height) * scale,
   };
@@ -244,7 +336,9 @@ function roadFrame(z, m) {
     p,
     x,
     z,
-    y: heightAt(m.travel + z, m.routeChoices),
+    y: m.japan
+      ? m.japan.height(m.travel + z)
+      : heightAt(m.travel + z, m.routeChoices),
     forward: { x: slope / len, z: 1 / len },
   };
 }
@@ -258,7 +352,10 @@ function geometry(m) {
     n.clipRoad = roadClip;
     n.clipLand = landClip;
     roadClip = Math.min(roadClip, n.y);
-    if (!bridgeAt(n.world, m.routeChoices)) landClip = Math.min(landClip, n.y);
+    const bridge = m.japan
+      ? m.japan.bridgeAt(n.world)
+      : bridgeAt(n.world, m.routeChoices);
+    if (!bridge) landClip = Math.min(landClip, n.y);
   }
   const rows = new Array(282);
   for (let i = 0; i < nodes.length - 1; i++) {
@@ -272,7 +369,7 @@ function geometry(m) {
         const q = clamp((y - b.y) / (a.y - b.y)),
           inv = mix(1 / b.z, 1 / a.z, q),
           z = 1 / inv,
-          p = profileAt(m.travel + z, m.routeChoices);
+          p = m.japan ? m.profile : profileAt(m.travel + z, m.routeChoices);
         rows[y] = {
           y,
           z,

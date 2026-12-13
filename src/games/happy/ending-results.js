@@ -1,3 +1,4 @@
+import { sceneForStage } from './itinerary.js';
 import {
   resultsRows,
   endingPresentation,
@@ -41,7 +42,14 @@ export function drawEndingResults(ctx, game, text) {
       rivalQueens: 'RIVAL QUEENS',
       perfectTour: 'PERFECT TOUR',
     }[game.endingTitle];
-    centre(title || 'SUNSET RUN COMPLETE', 66, 20);
+    centre(
+      game.japan
+        ? 'JAPAN TOUR / ' +
+            sceneForStage(game.checkpoint, game.routeChoices).name
+        : title || 'SUNSET RUN COMPLETE',
+      66,
+      20,
+    );
     centre('TOTAL TIME', 101, 10);
     centre(formatDuration(game.elapsed), 118, 29, 2);
     centre('TOTAL SCORE', 160, 10);
@@ -53,8 +61,11 @@ export function drawEndingResults(ctx, game, text) {
 }
 
 export function drawScoreCard(canvas, scene, result, text) {
-  const width = 288,
-    tableTop = 169,
+  const width = result.region ? 320 : 288,
+    panorama = result.region ? 320 : 73,
+    divider = 29 + panorama,
+    totals = divider + (result.region ? 21 : 0),
+    tableTop = totals + 67,
     rowHeight = 11;
   const missing = result.rows.some((row) => row.score === null);
   const bottom = tableTop + result.rows.length * rowHeight;
@@ -74,30 +85,50 @@ export function drawScoreCard(canvas, scene, result, text) {
   text(ctx, 'GYARUINTHEMIX', 11, 6, 20);
   text(ctx, 'HAPPY RETRO BOUNCE REACTOR', 11, 17, 9);
   right(result.city, edge, 6, 10);
-  right('FINISH', edge, 17, 21);
-  // Keep the crew and their car in the Ishigaki beach panorama.
-  ctx.drawImage(scene, 16, 192, width, 73, 0, 29, width, 73);
+  right(result.region ? 'JAPAN TOUR' : 'FINISH', edge, 17, 21);
+  // Regional postcards use the full frame, including the crew and prizes.
+  if (result.region) {
+    ctx.drawImage(scene, 0, 29);
+    ctx.fillStyle = '#ffafd5';
+    ctx.font = 'bold 12px system-ui, sans-serif';
+    ctx.fillText(result.ending, 11, divider + 17, width - 22);
+  } else {
+    ctx.drawImage(scene, 16, 192, width, panorama, 0, 29, width, panorama);
+  }
   ctx.fillStyle = '#dd3388';
   ctx.fillRect(0, 27, width, 2);
-  ctx.fillRect(0, 102, width, 2);
+  ctx.fillRect(0, divider, width, 2);
 
-  text(ctx, 'TOTAL SCORE', 11, 111, 21);
-  right('TOTAL TIME', edge, 111, 10);
+  text(ctx, 'TOTAL SCORE', 11, totals + 9, 21);
+  right('TOTAL TIME', edge, totals + 9, 10);
   const number = String(result.score);
   const scoreScale = Math.min(4, Math.floor(145 / textWidth(number)));
   const timeScale = Math.min(2, Math.floor(107 / textWidth(result.time)));
-  text(ctx, number, 11, 136 - Math.floor((7 * scoreScale) / 2), 29, scoreScale);
-  right(result.time, edge, 136 - Math.floor((7 * timeScale) / 2), 9, timeScale);
+  text(
+    ctx,
+    number,
+    11,
+    totals + 34 - Math.floor((7 * scoreScale) / 2),
+    29,
+    scoreScale,
+  );
+  right(
+    result.time,
+    edge,
+    totals + 34 - Math.floor((7 * timeScale) / 2),
+    9,
+    timeScale,
+  );
 
   const scores = result.rows.map((row) =>
     row.score === null ? '--' : String(row.score),
   );
   const timeEdge = edge - Math.max(64, ...scores.map(textWidth)) - 12;
   ctx.fillStyle = '#35203d';
-  ctx.fillRect(0, 155, width, tableTop - 155);
-  text(ctx, 'CITY', 28, 159, 9);
-  right('TIME', timeEdge, 159, 10);
-  right('SCORE', edge, 159, 21);
+  ctx.fillRect(0, tableTop - 14, width, 14);
+  text(ctx, 'CITY', 28, tableTop - 10, 9);
+  right('TIME', timeEdge, tableTop - 10, 10);
+  right('SCORE', edge, tableTop - 10, 21);
   result.rows.forEach((row, index) => {
     const y = tableTop + rowHeight * index;
     if (index % 2 === 0) {
