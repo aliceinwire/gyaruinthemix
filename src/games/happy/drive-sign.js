@@ -37,7 +37,10 @@ export function drawDriveSign(ctx, sign, text, palette) {
   );
   const start = sign.committed ? 160 - width / 2 : 158 - width;
   const span = 320 - start * 2;
-  const y = 38;
+  // The Kurume branches share a next stop. Keep the through destination
+  // on a separate line, without extending the board into the road.
+  const extra = sign.directions ? 4 : 0;
+  const y = 38 - extra;
 
   for (const x of [start + 12, start + span - 16]) {
     ctx.fillStyle = palette[32];
@@ -54,14 +57,15 @@ export function drawDriveSign(ctx, sign, text, palette) {
     const x = start + i * (width + 4);
     const ink = selected ? 29 : 9;
     ctx.fillStyle = palette[32];
-    ctx.fillRect(x, y, width, 26);
+    ctx.fillRect(x, y, width, 26 + extra);
     ctx.fillStyle = palette[selected ? 29 : 52];
-    ctx.fillRect(x + 1, y + 1, width - 2, 23);
+    ctx.fillRect(x + 1, y + 1, width - 2, 23 + extra);
     ctx.fillStyle = palette[selected ? 42 : 40];
-    ctx.fillRect(x + 2, y + 2, width - 4, 21);
+    ctx.fillRect(x + 2, y + 2, width - 4, 21 + extra);
     ctx.fillStyle = palette[selected ? 44 : 41];
     ctx.fillRect(x + 3, y + 3, width - 6, 1);
 
+    const direction = sign.directions?.[sign.committed ? Number(right) : i];
     const arrow = sign.committed ? CHECK : i ? EXIT : STRAIGHT;
     const ox = x + Math.floor((width - (name.length * 12 - 2) - 16) / 2);
     const ax = i ? ox + name.length * 12 + 2 : ox;
@@ -70,18 +74,22 @@ export function drawDriveSign(ctx, sign, text, palette) {
       for (let col = 0; col < bits.length; col++)
         if (bits[col] === '1')
           ctx.fillRect(ax + 2 * col, y + 6 + 2 * row, 2, 2);
-    text(ctx, name, i ? ox : ox + 16, y + 6, ink, 2);
+    text(ctx, name, i ? ox : ox + 16, y + (direction ? 4 : 6), ink, 2);
+    if (direction) {
+      const label = 'TO ' + direction;
+      text(ctx, label, x + width / 2 - label.length * 3, y + 19, ink, 1);
+    }
     if (selected) {
       ctx.fillStyle = palette[ink];
-      ctx.fillRect(x + 1, y + 24, width - 2, 1);
+      ctx.fillRect(x + 1, y + 24 + extra, width - 2, 1);
     }
   }
   if (sign.committed) return;
   const fraction = Math.max(0, Math.min(1, sign.remaining / 6));
   ctx.fillStyle = palette[32];
-  ctx.fillRect(start, y + 26, span, 4);
+  ctx.fillRect(start, y + 26 + extra, span, 4);
   ctx.fillStyle = palette[sign.remaining <= 1 ? 20 : 29];
-  ctx.fillRect(start + 1, y + 27, Math.round((span - 2) * fraction), 2);
+  ctx.fillRect(start + 1, y + 27 + extra, Math.round((span - 2) * fraction), 2);
 }
 
 // Paint underneath the traffic, using the same projected lane centres as the car.
