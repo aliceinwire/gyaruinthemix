@@ -261,15 +261,19 @@ export async function checkHappyJapan(page) {
   assert.match(await q('jp-crossing-name').innerText(), /Naha to Ishigaki/);
   await q('language').selectOption('ja');
   const frame = () => q('jp-crossing').evaluate((el) => el.toDataURL());
+  // Chromium delivers media changes independently of the paused game clock.
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.clock.runFor(100);
-  assert.ok(await q('gentle-motion').isChecked());
+  await page.locator('#gentle-motion:checked').waitFor({ state: 'attached' });
   const still = await frame();
   await page.clock.runFor(400);
   assert.ok((await frame()) === still);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page
+    .locator('#gentle-motion:not(:checked)')
+    .waitFor({ state: 'attached' });
+  const moving = await frame();
   await page.clock.runFor(400);
-  assert.ok((await frame()) !== still);
+  assert.ok((await frame()) !== moving);
   assert.equal(await progress(), atSea);
   await q('jp-skip').click();
   await advanceUntil(
