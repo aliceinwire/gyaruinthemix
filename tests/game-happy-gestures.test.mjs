@@ -271,6 +271,23 @@ test('surface handles ordinary zero-pressure touches, cancellations and capture 
   canvas.send('pointerdown', { pointerId: 3 });
   assert.equal(controls.sample(2000, 0, 0).boost, false);
 });
+test('a hold released after pause cannot tap through to the menu', () => {
+  const canvas = new Surface();
+  let playing = true;
+  const controls = installGestureInput(canvas, {
+    enabled: () => playing,
+    getLane: () => 0,
+    clock: () => 0,
+  });
+  canvas.send('pointerdown');
+  assert.equal(controls.sample(400, 0, 0).boost, true);
+  controls.reset();
+  playing = false;
+  assert.equal(canvas.send('touchend').defaultPrevented, true);
+  playing = true;
+  assert.equal(canvas.send('touchend').defaultPrevented, false);
+  assert.equal(controls.sample(500, 0, 0).boost, false);
+});
 test('right clicks and inactive surfaces never arm boost or suppress browser context menus', () => {
   const canvas = new Surface();
   let enabled = false;

@@ -35,6 +35,8 @@ export async function checkHappyGestures(context, page, { output, width }) {
     await page.getByLabel('操作', { exact: true }).selectOption('gestures');
     assert.equal(await page.locator('#drive-controls').isVisible(), false);
     assert.equal(await guide.isVisible(), true);
+    const resume = page.locator('#continue');
+    const resumeBox = await resume.boundingBox();
     await page.locator('#restart').click();
     await page.waitForTimeout(120);
     const box = await page.locator('#happy-road').boundingBox();
@@ -130,13 +132,22 @@ export async function checkHappyGestures(context, page, { output, width }) {
     assert.equal(await boosting(), true);
     await send('touchEnd');
 
-    await send('touchStart', [origin]);
+    // Hold the road at the position the resume button will occupy on pause.
+    const x = resumeBox.x + resumeBox.width / 2;
+    const y = resumeBox.y + resumeBox.height / 2;
+    const overResume =
+      x > box.x && x < box.x + box.width && y > box.y && y < box.y + box.height;
+    await send('touchStart', [overResume ? { ...origin, x, y } : origin]);
     await page.waitForFunction(() =>
       document.querySelector('#gesture-guide').classList.contains('boosting'),
     );
     await page.locator('#pause').click();
     await send('touchEnd');
-    await page.locator('#continue').click();
+    assert.ok(
+      await resume.isVisible(),
+      'Releasing boost must leave the game paused',
+    );
+    await resume.click();
     await page.waitForTimeout(360);
     assert.equal(await boosting(), false, 'Resuming requires a fresh hold');
 
