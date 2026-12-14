@@ -152,7 +152,7 @@ export function createRun(save, spec = stock, build = starterBuild) {
   chain.event = cityEvent(sceneForStage(checkpoint, routeChoices).name);
   const tank = makeTank(spec, save?.tank);
   if (!save && spec.tune === 'touring') chargeTank(tank);
-  return {
+  const run = {
     status: 'ready',
     drive,
     driveId:
@@ -214,6 +214,10 @@ export function createRun(save, spec = stock, build = starterBuild) {
     eventTime: 0,
     reducedMotion: false,
   };
+  // A reload starts stationary in the centre, sometimes directly under a
+  // passing car. Keep the normal traffic when driving through the same gate.
+  if (save) clearRecoveryLane(run);
+  return run;
 }
 export function createForkTrial(spec = stock, build = starterBuild) {
   const run = createRun(undefined, spec, build);
@@ -328,7 +332,7 @@ export function visiblePickups(run) {
   const join =
     next &&
     (next.crossing ||
-      next.path !== (run.drive?.path ?? 'main') ||
+      next.region !== (run.routeChoices.japan ?? null) ||
       next.index !== run.checkpoint + 1);
   const visible = [];
   const mode = controlAt(run.progress).kind;
@@ -402,7 +406,7 @@ export function step(run, input, dt) {
     const stage = run.checkpoint;
     tick(run, run.controlEpoch === initialEpoch ? frameInput : {}, h);
     // Settle the regional objective before starting the next timed leg.
-    if ((run.japan || run.turn) && run.checkpoint !== stage) break;
+    if ((run.japan || run.turn || run.drive) && run.checkpoint !== stage) break;
     left -= h;
   }
 }
@@ -723,6 +727,9 @@ export function advanceDrive(run, japan) {
     };
   }
   run.drive.path = target.path;
+  // A shared stretch still uses the same road clock and traffic. Only
+  // switch maps at the actual connection, not at its direction sign.
+  if (!target.region && !run.japan && target.index === result.index + 1) return;
   run.routeChoices = {};
   run.routePreview = run.routeEvent = run.duel = null;
   run.japan = run.japanLeg = null;

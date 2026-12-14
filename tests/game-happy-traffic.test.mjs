@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { cityNamed, JAPAN_SCENES } from '../src/games/happy/itinerary.js';
-import { createRun, step } from '../src/games/happy/simulation.js';
+import { createRun, snapshot, step } from '../src/games/happy/simulation.js';
+import { PLAYER_Z } from '../src/games/happy/route.js';
 import {
   CONTACT_DEPTH,
   TRAFFIC,
@@ -9,6 +10,7 @@ import {
   passingLaneClear,
   resolveTraffic,
   trafficAt,
+  trafficOnRoad,
 } from '../src/games/happy/traffic.js';
 
 function approach(scene, path = 'main') {
@@ -65,6 +67,51 @@ test('signed approaches clear the junction while keeping earlier traffic visible
       }
     }
   }
+});
+
+test('traffic approaching a turn keeps its lane and depth as the road clock changes', () => {
+  const tokyo = JAPAN_SCENES.kanto.find((s) => s.name === 'TOKYO');
+  for (const [scene, next] of [
+    [cityNamed('NAKANO'), tokyo],
+    [tokyo, JAPAN_SCENES.kanto[0]],
+    [cityNamed('HIMEJI'), JAPAN_SCENES.chugoku[0]],
+    [cityNamed('OSAKA'), cityNamed('KOBE')],
+  ]) {
+    const run = approach(scene, scene.region ? 'tokyoBay' : 'main');
+    const preview = trafficOnRoad(scene.end - 0.01, run.traffic, scene, next);
+    const after = trafficAt(next.start);
+    assert.ok(after.length);
+    assert.deepEqual(
+      preview.map((car) => car.id),
+      after.map((car) => car.id),
+    );
+    for (const [i, car] of after.entries()) {
+      assert.equal(preview[i].lane, car.lane);
+      assert.ok(Math.abs(preview[i].z - car.z - car.relative * 0.01) < 0.001);
+    }
+  }
+});
+
+test('resuming in Osaka leaves the starting lane clear without removing distant traffic', () => {
+  const run = approach(cityNamed('OSAKA'));
+  const save = snapshot(run);
+  const resumed = createRun(save);
+  assert.equal(resumed.checkpoint, run.checkpoint);
+  const cars = trafficAt(resumed.progress);
+  assert.ok(
+    cars.some(
+      (car) => car.lane === 0 && Math.abs(car.z - PLAYER_Z) < CONTACT_DEPTH,
+    ),
+  );
+  assert.deepEqual(
+    trafficAt(resumed.progress, resumed.traffic),
+    cars.filter((car) => Math.abs(car.z - PLAYER_Z) >= 100),
+  );
+  resumed.status = 'running';
+  step(resumed, {}, 0.25);
+  assert.equal(resumed.health, save.health);
+  assert.equal(resumed.lane, 0);
+  assert.equal(resumed.collision, 0);
 });
 
 test('the same car stays solid in Fukuyama and leaves the Onomichi exit clear', () => {

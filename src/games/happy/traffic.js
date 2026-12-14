@@ -96,6 +96,17 @@ export function trafficAt(t, bodies) {
   }
   return visible;
 }
+
+// Cars beyond a junction belong to the same road as its scenery. Their
+// closing speed stays unchanged when the next stage uses a different clock.
+export function trafficOnRoad(t, bodies, scene, next) {
+  const visible = trafficAt(t, bodies);
+  if (!next || scene.end === next.start) return visible;
+  const arrival = next.start - (scene.end - t);
+  const ahead = trafficAt(arrival).filter((car) => car.passTime >= next.start);
+  return visible.filter((car) => car.passTime < scene.end).concat(ahead);
+}
+
 export function passingLaneClear(run, lane, lookahead, depth = 0) {
   if (run.progress >= 630) return true;
   // Depth covers a fixed gap to a rival. Lookahead covers travel during a pass.

@@ -109,7 +109,7 @@ while (start < journey.finale.arrivalStartSeconds) {
     last = kind;
   }
 }
-function blendWeather(from, to, mix) {
+export function blendWeather(from, to, mix) {
   const a = DEFINITIONS[from],
     b = DEFINITIONS[to],
     r = { from, to, mix, finale: false, sunAlpha: 0, twilight: 0 };

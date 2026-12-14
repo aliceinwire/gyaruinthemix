@@ -70,7 +70,7 @@ export async function checkHappyJapan(page) {
   assert.equal(stickers.size, 27);
   assert.match(
     await chapter('kanto').locator('.jp-guide').textContent(),
-    /NAKANO.*CHIBA/,
+    /NAKANO.*TOKYO.*CHIBA/,
   );
   await q('jp-records').click();
   assert.match(await q('jp-records').innerText(), /1\/9/);
@@ -123,15 +123,31 @@ export async function checkHappyJapan(page) {
   await page.keyboard.up('ArrowRight');
   await advanceUntil(async () => (await progress()) >= gate + 0.25);
   assert.equal(await q('city').innerText(), 'NAKANO');
-  assert.equal(await q('next-city').textContent(), 'CHIBA');
+  assert.equal(await q('next-city').textContent(), 'TOKYO');
+  assert.match(await q('live-status').textContent(), /TOKYO.*CHIBA/);
   await advanceUntil(async () => (await q('city').innerText()) !== 'NAKANO');
+  assert.equal(await q('city').innerText(), 'TOKYO');
+  assert.equal(await q('next-city').textContent(), 'CHIBA');
+  const tokyo = await journey();
+  assert.deepEqual(
+    tokyo.drive.rows.map((r) => r.name),
+    ['NAKANO'],
+  );
+  await reload();
+  await q('resume').click();
+  assert.equal(await q('city').innerText(), 'TOKYO');
+  assert.equal(await q('next-city').textContent(), 'CHIBA');
+  await advanceUntil(
+    async () => (await q('city').innerText()) !== 'TOKYO',
+    30000,
+  );
   assert.equal(await q('city').innerText(), 'CHIBA');
   assert.ok(await q('overlay').isHidden());
   const chiba = await journey();
   assert.equal(chiba.driveId, start.driveId);
   assert.deepEqual(
     chiba.drive.rows.map((r) => r.name),
-    ['NAKANO'],
+    ['NAKANO', 'TOKYO'],
   );
   assert.ok(chiba.score > 0 && chiba.elapsed > 0);
 
@@ -174,7 +190,7 @@ export async function checkHappyJapan(page) {
   assert.equal(await q('city').innerText(), 'MITO');
   assert.deepEqual(
     (await journey()).drive.rows.map((r) => r.name),
-    ['NAKANO', 'CHIBA'],
+    ['NAKANO', 'TOKYO', 'CHIBA'],
   );
 
   // A regional finish shows the earned photo without stopping the drive.

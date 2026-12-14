@@ -140,30 +140,45 @@ export function japanRoad(scene) {
   return route;
 }
 
+function mainRoad(scene, choices) {
+  const end = distanceAt(scene.end) + PLAYER_Z;
+  return {
+    start: distanceAt(scene.start) + PLAYER_Z,
+    end,
+    mat: streetMaterial({ from: scene, to: scene, mix: 0 }),
+    bridgeAt: (world) => bridgeAt(world, choices),
+    height: (world) => heightAt(world, choices),
+    lateral: (camera, z) => lateralAt(camera, z, choices),
+    objects: (camera) =>
+      highwayObjects(camera, choices).filter((obj) => obj.world < end),
+  };
+}
+
 // Each chapter uses its own distance scale. Project the first stretch of the
 // road ahead in the current coordinate system until the checkpoint takes over.
 export function connectedRoad(scene, travel, run) {
-  const road = japanRoad(scene);
-  if (!run?.drive || road.end - travel > towerRange) return road;
+  let road;
+  if (scene.region) {
+    road = japanRoad(scene);
+    if (!run?.drive || road.end - travel > towerRange) return road;
+  } else if (
+    (!run?.drive && run?.turn !== 1) ||
+    travel < distanceAt(scene.end - 2)
+  )
+    return;
   const target = nextRoad(run);
   if (!target || target.crossing) return road;
+  if (!scene.region && !target.region) return;
+  road ??= mainRoad(scene, run.routeChoices);
   const next = (JAPAN_SCENES[target.region] ?? SCENES)[target.index];
-  const ahead = target.region
-    ? japanRoad(next)
-    : {
-        start: distanceAt(next.start) + PLAYER_Z,
-        mat: streetMaterial({ from: next, to: next, mix: 0 }),
-        bridgeAt,
-        height: heightAt,
-        lateral: lateralAt,
-        objects: highwayObjects,
-      };
+  const ahead = target.region ? japanRoad(next) : mainRoad(next);
   const shift = road.end - ahead.start;
-  const base = ahead.height(ahead.start);
+  const rise = road.height(road.end) - ahead.height(ahead.start);
   return {
     ...road,
     approach: {
       scene: next,
+      road: ahead,
       mat: ahead.mat,
       shoreSide: next.shoreSide ?? (next.shore ? -1 : 0),
     },
@@ -175,7 +190,7 @@ export function connectedRoad(scene, travel, run) {
     height(world) {
       return world < road.end
         ? road.height(world)
-        : ahead.height(world - shift) - base;
+        : ahead.height(world - shift) + rise;
     },
     lateral(camera, z) {
       const until = road.end - camera - PLAYER_Z;

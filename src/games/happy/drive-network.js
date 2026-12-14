@@ -16,8 +16,19 @@ const returns = {
   saga: { region: 'kyushu', from: 'SAGA', to: 'KAGOSHIMA' },
   kumamoto: { region: 'kyushu', from: 'KUMAMOTO', to: 'KUMAMOTO' },
 };
+// A turn can choose a later road while the two routes still share cities.
+// Keep that choice in drive.path until the last common checkpoint. The
+// alternative at Kobe (Akashi) uses the same stage index as Himeji.
+const approaches = {
+  tokyoBay: { region: 'kanto', first: 'TOKYO', onward: 'kanto' },
+  suruga: { first: 'NUMAZU', onward: 'chubu' },
+  ise: { first: 'NAGOYA', onward: 'kansai' },
+  sanyo: { first: 'KOBE', last: 'HIMEJI', onward: 'chugoku' },
+  kanmon: { first: 'KITAKYUSHU', onward: 'kyushu' },
+};
 export function regionOf(path) {
   if (path === 'main') return null;
+  if (Object.hasOwn(approaches, path)) return approaches[path].region ?? null;
   return returns[path]?.region ?? path;
 }
 const scenes = (path) => JAPAN_SCENES[regionOf(path)] ?? SCENES;
@@ -33,21 +44,30 @@ function to(path, city, crossing) {
     crossing,
   };
 }
+function via(path, straight, right) {
+  const approach = approaches[path];
+  const target = to(path, approach.first);
+  return {
+    ...target,
+    directions: [straight, right ?? to(approach.onward).name],
+  };
+}
+const osakaExit = via('sanyo', 'HIROSHIMA', 'TOTTORI');
 const exits = {
   main: {
-    NAKANO: to('kanto'),
-    MISHIMA: to('chubu'),
-    TOYOHASHI: to('kansai'),
-    OSAKA: to('chugoku'),
+    NAKANO: via('tokyoBay', null),
+    MISHIMA: via('suruga', 'FUJIEDA', 'KOFU'),
+    TOYOHASHI: via('ise', 'OTSU'),
+    OSAKA: osakaExit,
     ONOMICHI: to('shikoku'),
-    SHIMONOSEKI: to('kyushu'),
+    SHIMONOSEKI: via('kanmon', 'KURUME', 'OITA'),
     KURUME: {
       ...to('kumamoto', 'KUMAMOTO'),
       directions: ['NAHA', 'MOTOBU'],
     },
   },
   kanto: { UTSUNOMIYA: to('tohoku') },
-  kansai: { OSAKA: to('chugoku') },
+  kansai: { OSAKA: osakaExit },
   fukui: { NAGOYA: to('kansai') },
   tohoku: { AOMORI: to('hokkaido', null, 'north') },
   chugoku: { ONOMICHI: to('shikoku') },
@@ -71,14 +91,15 @@ const joins = {
   okinawa: { NAHA: to('okinawa', 'ISHIGAKI', 'flight') },
 };
 const guides = {
-  kanto: 'NAKANO → CHIBA',
-  tohoku: 'NAKANO → CHIBA → UTSUNOMIYA → FUKUSHIMA',
-  hokkaido: 'NAKANO → CHIBA → UTSUNOMIYA → FUKUSHIMA → AOMORI → HAKODATE',
-  chubu: 'MISHIMA → SHIZUOKA',
-  kansai: 'TOYOHASHI → TSU',
-  chugoku: 'OSAKA → OKAYAMA',
+  kanto: 'NAKANO → TOKYO → CHIBA',
+  tohoku: 'NAKANO → TOKYO → CHIBA → UTSUNOMIYA → FUKUSHIMA',
+  hokkaido:
+    'NAKANO → TOKYO → CHIBA → UTSUNOMIYA → FUKUSHIMA → AOMORI → HAKODATE',
+  chubu: 'MISHIMA → NUMAZU → SHIZUOKA → KOFU',
+  kansai: 'TOYOHASHI → NAGOYA → TSU',
+  chugoku: 'OSAKA → KOBE → HIMEJI → OKAYAMA → TOTTORI',
   shikoku: 'OKAYAMA → ONOMICHI → IMABARI',
-  kyushu: 'SHIMONOSEKI → FUKUOKA',
+  kyushu: 'SHIMONOSEKI → KITAKYUSHU → FUKUOKA → OITA',
   okinawa: 'KURUME → KUMAMOTO → KAGOSHIMA → MOTOBU → NAGO',
 };
 export const regionGuide = (id) => guides[id];
@@ -90,9 +111,13 @@ export function validDrive(drive, checkpoint) {
   return (
     typeof path === 'string' &&
     (path === 'main' ||
+      Object.hasOwn(approaches, path) ||
       Object.hasOwn(returns, path) ||
       Object.hasOwn(JAPAN_SCENES, path)) &&
     checkpoint < scenes(path).length &&
+    (!Object.hasOwn(approaches, path) ||
+      (checkpoint >= to(path, approaches[path].first).index &&
+        checkpoint <= approachEnd(path))) &&
     (!Object.hasOwn(returns, path) ||
       (checkpoint >= to(path, returns[path].to).index &&
         checkpoint <= to(path, returns[path].from).index)) &&
@@ -116,7 +141,13 @@ export function validDrive(drive, checkpoint) {
     )
   );
 }
+function approachEnd(path) {
+  const { first, last } = approaches[path];
+  return to(path, last ?? first).index;
+}
 function continuation(path, name, index) {
+  if (Object.hasOwn(approaches, path) && index === approachEnd(path))
+    return to(approaches[path].onward);
   const join = joins[path]?.[name];
   if (join) return join;
   if (Object.hasOwn(returns, path))

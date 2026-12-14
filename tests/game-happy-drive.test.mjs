@@ -124,8 +124,9 @@ test('Nakano follows the lane at the split, never a discarded preview', () => {
   run.speed = 340;
   run.lane = 0.9;
   step(run, {}, 0.04);
-  assert.equal(run.exitSign.right, 'CHIBA');
-  assert.equal(nextStop(run), 'CHIBA');
+  assert.equal(run.exitSign.right, 'TOKYO');
+  assert.equal(run.exitSign.directions[1], 'CHIBA');
+  assert.equal(nextStop(run), 'TOKYO');
   run.lane = 0;
   run.progress = 9.99;
   step(run, {}, 0.04);
@@ -160,13 +161,14 @@ test('drive to Wakkanai and back, then cross Shikoku and Kyushu without a second
   }
   assert.deepEqual(turns, []);
   assert.equal(run.status, 'finished');
-  assert.deepEqual(stops.slice(0, 4), [
+  assert.deepEqual(stops.slice(0, 5), [
     'NAKANO',
+    'TOKYO',
     'CHIBA',
     'MITO',
     'UTSUNOMIYA',
   ]);
-  assert.deepEqual(stops.slice(4, 26), [
+  assert.deepEqual(stops.slice(5, 27), [
     ...JAPAN_SCENES.tohoku.map((s) => s.name),
     ...JAPAN_SCENES.hokkaido.map((s) => s.name),
     'ASAHIKAWA',
@@ -181,6 +183,14 @@ test('drive to Wakkanai and back, then cross Shikoku and Kyushu without a second
     'MAEBASHI',
     'SAITAMA',
     'TOKYO',
+  ]);
+  const osaka = stops.indexOf('OSAKA');
+  assert.deepEqual(stops.slice(osaka, osaka + 5), [
+    'OSAKA',
+    'KOBE',
+    'HIMEJI',
+    'OKAYAMA',
+    'TOTTORI',
   ]);
   assert.deepEqual(crossings, [
     'north',
@@ -217,6 +227,66 @@ test('drive to Wakkanai and back, then cross Shikoku and Kyushu without a second
   assert.equal(rally.stamped('SHINJUKU'), false);
 });
 
+test('right exits keep the connecting cities playable and resume on the same road', () => {
+  for (const [from, through, end, path] of [
+    ['NAKANO', ['TOKYO'], 'CHIBA', 'kanto'],
+    ['MISHIMA', ['NUMAZU'], 'SHIZUOKA', 'chubu'],
+    ['TOYOHASHI', ['NAGOYA'], 'TSU', 'kansai'],
+    ['OSAKA', ['KOBE', 'HIMEJI'], 'OKAYAMA', 'chugoku'],
+    ['SHIMONOSEKI', ['KITAKYUSHU'], 'FUKUOKA', 'kyushu'],
+  ]) {
+    const { run, drive, japan, stops, rally } = roadTrip();
+    while (cityAt(run) !== from && stops.length < 40) drive();
+    assert.equal(cityAt(run), from);
+    const first = stops.length;
+    drive(true);
+    for (const [i, name] of through.entries()) {
+      assert.equal(cityAt(run), name);
+      assert.equal(run.drive.completed, first + 1 + i);
+      const save = JSON.parse(JSON.stringify(snapshot(run)));
+      const restored = createRun(save);
+      attachRoad(restored, japan);
+      assert.equal(nextStop(restored), through[i + 1] ?? end);
+      assert.equal(restored.drive.rows.at(-1).name, i ? through[i - 1] : from);
+      assert.equal(
+        restored.drive.rows.some((r) => r.name === end),
+        false,
+      );
+      assert.deepEqual(japan.visited(), []);
+      drive();
+    }
+    assert.equal(cityAt(run), end);
+    assert.equal(run.drive.path, path);
+    assert.deepEqual(stops.slice(first), [from, ...through]);
+    rally.importJourney(run);
+    for (const name of through) assert.ok(rally.stamped(name), name);
+    assert.equal(rally.stamped(end), false);
+  }
+});
+
+test('the Osaka turn survives the Kobe fork without stamping the other fork', () => {
+  const { run, drive, japan, stops, rally } = roadTrip();
+  while (cityAt(run) !== 'OSAKA' && stops.length < 40) drive();
+  drive(true);
+  assert.equal(cityAt(run), 'KOBE');
+  const fork = CITY_JUNCTIONS.find((j) => j.city === 'KOBE');
+  run.progress = fork.time - 0.01;
+  run.lane = 1;
+  step(run, {}, 0.05);
+  assert.equal(nextStop(run), 'AKASHI');
+  drive();
+  assert.equal(cityAt(run), 'AKASHI');
+  const restored = createRun(snapshot(run));
+  attachRoad(restored, japan);
+  assert.equal(cityAt(restored), 'AKASHI');
+  assert.equal(nextStop(restored), 'OKAYAMA');
+  drive();
+  assert.equal(run.drive.path, 'chugoku');
+  rally.importJourney(run);
+  assert.equal(rally.stamped('HIMEJI'), false);
+  assert.equal(rally.stamped('AKASHI'), true);
+});
+
 test('the port connector never awards a skipped region and the mountain route rejoins at Otsu', () => {
   const { drive, run, japan, crossings, stops } = roadTrip();
   while (run.status === 'running' && stops.length < 60) {
@@ -236,10 +306,28 @@ test('the port connector never awards a skipped region and the mountain route re
   for (const region of chapters) assert.ok(regionGuide(region).includes('→'));
 });
 
+test('older Chiba saves resume without replaying or stamping Tokyo', () => {
+  const { run, drive, japan, rally } = roadTrip();
+  drive(true);
+  const save = snapshot(run);
+  save.drive.path = 'kanto';
+  save.checkpoint = 0;
+  const resumed = createRun(save);
+  attachRoad(resumed, japan);
+  assert.equal(cityAt(resumed), 'CHIBA');
+  assert.equal(nextStop(resumed), 'MITO');
+  rally.importJourney(resumed);
+  assert.ok(rally.stamped('NAKANO'));
+  assert.equal(rally.stamped('TOKYO'), false);
+});
+
 test('regional saves reject invalid roads, checkpoint numbers and corrupt city histories', () => {
   const { run, drive } = roadTrip();
   drive(true);
+  assert.equal(validSave({ ...snapshot(run), checkpoint: 4 }), false);
+  drive();
   const save = snapshot(run);
+  assert.equal(cityAt(createRun(save)), 'CHIBA');
   assert.equal(validSave({ ...save, checkpoint: 10 }), false);
   for (const path of ['constructor', '__proto__', 'saga', 'not-a-road'])
     assert.equal(validSave({ ...save, drive: { ...save.drive, path } }), false);
@@ -305,14 +393,16 @@ test('the exit stays clear of pickups and the next heart follows the selected ro
   run.progress = 11.98;
   step(run, {}, 1 / 120);
   const preview = visiblePickups(run);
-  assert.equal(preview.length, 1);
+  assert.ok(preview.length);
   step(run, {}, 0.04);
   advanceDrive(run, japan);
-  assert.equal(cityAt(run), 'CHIBA');
+  assert.equal(cityAt(run), 'TOKYO');
   const after = visiblePickups(run);
-  assert.equal(after[0].id, preview[0].id);
-  assert.equal(after[0].lane, preview[0].lane);
-  assert.ok(Math.abs(after[0].z - preview[0].z) < 3);
+  for (const [i, heart] of preview.entries()) {
+    assert.equal(after[i].id, heart.id);
+    assert.equal(after[i].lane, heart.lane);
+    assert.ok(Math.abs(after[i].z - heart.z) < 3);
+  }
 });
 
 test('the same pickup moves away from a live Osaka exit for drawing and collection', () => {
@@ -335,15 +425,15 @@ test('regional signs and city junctions commit at the right lane boundary', () =
   for (const lane of [0.549, 0.55]) {
     const right = lane === 0.55;
     for (const [path, city, straight, turn] of [
-      ['main', 'NAKANO', 'SHINJUKU', 'CHIBA'],
-      ['main', 'MISHIMA', 'NUMAZU', 'SHIZUOKA'],
-      ['main', 'TOYOHASHI', 'NAGOYA', 'TSU'],
-      ['main', 'OSAKA', 'KOBE', 'OKAYAMA'],
+      ['main', 'NAKANO', 'SHINJUKU', 'TOKYO'],
+      ['main', 'MISHIMA', 'NUMAZU', 'NUMAZU'],
+      ['main', 'TOYOHASHI', 'NAGOYA', 'NAGOYA'],
+      ['main', 'OSAKA', 'KOBE', 'KOBE'],
       ['main', 'ONOMICHI', 'HIROSHIMA', 'IMABARI'],
-      ['main', 'SHIMONOSEKI', 'KITAKYUSHU', 'FUKUOKA'],
+      ['main', 'SHIMONOSEKI', 'KITAKYUSHU', 'KITAKYUSHU'],
       ['main', 'KURUME', 'KUMAMOTO', 'KUMAMOTO'],
       ['kanto', 'UTSUNOMIYA', 'MAEBASHI', 'FUKUSHIMA'],
-      ['kansai', 'OSAKA', 'KOBE', 'OKAYAMA'],
+      ['kansai', 'OSAKA', 'KOBE', 'KOBE'],
       ['tohoku', 'AOMORI', 'MORIOKA', 'HAKODATE'],
       ['chugoku', 'ONOMICHI', 'HIROSHIMA', 'IMABARI'],
       ['fukui', 'NAGOYA', 'OTSU', 'TSU'],
@@ -366,9 +456,15 @@ test('regional signs and city junctions commit at the right lane boundary', () =
       assert.equal(run.exitSign.committed, true);
       assert.equal(run.exitSign.side, right ? 1 : -1);
       assert.equal(nextStop(run), expected);
+      if (straight === turn) {
+        const [leftward, rightward] = run.exitSign.directions;
+        assert.ok(leftward && rightward && leftward !== rightward);
+      }
       for (const copy of Object.values(COPY)) {
         const cue = exitCue(run.exitSign, (key) => copy[key]);
         assert.ok(cue.startsWith(copy.next + ' ' + expected), cue);
+        const direction = run.exitSign.directions?.[Number(right)];
+        if (direction) assert.ok(cue.includes(direction), cue);
         if (city === 'KURUME')
           assert.ok(cue.includes(right ? 'MOTOBU' : 'NAHA'));
       }
