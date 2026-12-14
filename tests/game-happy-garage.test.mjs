@@ -219,6 +219,7 @@ test('new stamps and each permanent rebuild shorten tuning without restarting th
   ].entries()) {
     const start = index;
     while (garage.state().target) {
+      assert.equal(garage.state().build.crown, undefined);
       const { build } = garage.state();
       const receipt = garage.clear(build, drive, index, true);
       assert.equal(garage.clear(build, drive, index, true), null);
@@ -229,13 +230,21 @@ test('new stamps and each permanent rebuild shorten tuning without restarting th
       index++;
     }
     assert.equal(index - start, [6, 4, 3, 3][generation]);
+    assert.equal(Boolean(garage.state().build.crown), generation === 3);
     if (perk === 'draftKit') {
       for (const city of ['SHINJUKU', 'SHIBUYA', 'KAWASAKI'])
         garage.winRival('roadster', city, 'miki');
     }
     if (perk) assert.ok(garage.rebuild('roadster', generation, perk));
   }
-  assert.deepEqual(createGarage(db, rally).state().choices, []);
+  rally.stamp('SHIBUYA');
+  rally.stamp('CHOFU');
+  garage.select('sprint');
+  const reopened = createGarage(db, rally);
+  assert.equal(reopened.state().build.crown, undefined);
+  assert.equal(reopened.state('roadster').build.crown, true);
+  reopened.select('roadster');
+  assert.deepEqual(reopened.state().choices, []);
   assert.equal(garage.clear(garage.state().build, drive, index, true), null);
 });
 

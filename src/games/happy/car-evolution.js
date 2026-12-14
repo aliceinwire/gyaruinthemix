@@ -183,3 +183,41 @@ export function createCarArt(bodies) {
     return variants.get(key);
   };
 }
+
+// Mirrored gold wings and a heart in the car's first underglow colour.
+const crownHalf = [
+  '             ##',
+  '            #ww',
+  '      ##    #wg',
+  '     #ww#  #wgg',
+  '     #wgg##gggs',
+  '######ggggggs##',
+  '#wwwwg#gggs##hh',
+  ' #gggg#wgs#whhh',
+  '  ###sg#gs#hhhh',
+  '   #wwg#ggs#hhh',
+  '    #gg#sggs#hh',
+  '     ###ssssg##',
+  '       #wwwwwww',
+  '       #ggghggg',
+  '       #sssssss',
+  '        #######',
+];
+
+export function drawCrown(ctx, id, x, y, size = 1) {
+  const palette = {
+    '#': INK,
+    w: PEARL,
+    g: GOLD,
+    s: '#bc582d',
+    h: rebuildColor(id, 1),
+  };
+  for (const [row, pixels] of crownHalf.entries()) {
+    for (let i = 0; i < pixels.length; i++) {
+      if (pixels[i] === ' ') continue;
+      ctx.fillStyle = palette[pixels[i]];
+      ctx.fillRect(x + i * size, y + row * size, size, size);
+      if (i < 14) ctx.fillRect(x + (28 - i) * size, y + row * size, size, size);
+    }
+  }
+}

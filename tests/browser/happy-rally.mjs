@@ -225,16 +225,32 @@ export async function checkHappyRally(page) {
   );
   assert.equal(await checkpoint(), original);
   assert.ok(await page.locator('#tank-rebuild').isHidden());
+  assert.equal(await page.locator('[data-crown]:visible').count(), 0);
 
   // Regional stamps earned in previous sessions appear alongside classic stamps.
   await page.locator('#garage-dialog form button').click();
-  await page.evaluate((cities) => {
-    for (const name of cities)
-      localStorage.setItem('gyaruinthemix.happy.rally.v1.stamp.' + name, '1');
-  }, Object.keys(JAPAN_STAMPS));
+  for (const city of ['SHINJUKU', 'CHOFU', 'KAWASAKI'])
+    garage.winRival('roadster', city, 'miki');
+  for (const [round, perk] of ['launch', 'slalom', 'draftKit'].entries()) {
+    assert.ok(garage.rebuild('roadster', round, perk));
+    for (let i = 0; i < 6; i++)
+      garage.clear(garage.state().build, 'tuning' + round, i);
+  }
+  await page.evaluate(
+    ({ cities, pairs }) => {
+      for (const name of cities)
+        localStorage.setItem('gyaruinthemix.happy.rally.v1.stamp.' + name, '1');
+      for (const [key, value] of pairs) localStorage.setItem(key, value);
+    },
+    { cities: Object.keys(JAPAN_STAMPS), pairs: [...entries] },
+  );
   await page.reload();
   await page.locator('#start:enabled').waitFor();
   await page.locator('#open-garage').click();
+  assert.equal(await page.locator('[data-crown]:visible').count(), 1);
+  const crown = page.locator('[data-crown="roadster"] canvas');
+  const box = await crown.boundingBox();
+  assert.ok(Math.abs(box.width / box.height - 29 / 16) < 0.05);
   await page.locator('.garage-album summary').click();
   const stamps = page.locator('[data-stamp] canvas:not([data-sprite])');
   assert.equal(await stamps.count(), Object.keys(JAPAN_STAMPS).length);

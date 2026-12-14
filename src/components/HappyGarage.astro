@@ -38,6 +38,10 @@ for (const [name, landmark] of Object.entries(JAPAN_STAMPS))
           </span>
           <span class="bay-details">
             <strong data-copy={id} />
+            <small class="bay-crown" data-crown={id} hidden>
+              <canvas width="29" height="16" aria-hidden="true" />
+              <span data-copy="tuningCrown" />
+            </small>
             <small data-copy={id + 'Feel'} />
             {id === 'comet' && <small id="comet-goal" />}
           </span>

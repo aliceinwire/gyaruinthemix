@@ -321,3 +321,27 @@ test('a sold restoration and invalid progress cannot unlock postcards', () => {
   assert.equal(restored.options('hokkaido', en)[2].count, 0);
   assert.equal(restored.options('chubu', en)[1].count, 0);
 });
+
+test('postcards retain the crown of the car at the finish without decorating earlier saves', () => {
+  const { enter, finish, storage } = setup();
+  const trip = enter('chubu', 0, JAPAN_SCENES.chubu.length - 1);
+  trip.build = {
+    ...trip.build,
+    generation: 3,
+    steering: 3,
+    acceleration: 3,
+    crown: true,
+  };
+  finish(trip);
+  const card = { region: 'chubu', goal: 0 };
+  const reopened = createJapan(storage);
+  assert.equal(reopened.photoCar(card).crown, true);
+  const key = 'gyaruinthemix.happy.japan.v1.photo.chubu.0';
+  for (const older of [{ generation: 3 }, { generation: 2, crown: true }]) {
+    storage.setItem(
+      key,
+      JSON.stringify({ id: 'roadster', livery: 'stock', ...older }),
+    );
+    assert.equal(reopened.photoCar(card).crown, undefined);
+  }
+});

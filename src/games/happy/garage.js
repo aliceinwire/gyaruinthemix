@@ -73,6 +73,8 @@ export function createGarage(storage, rally, tour) {
     const unfinished = PARTS.filter(
       (part) => build[part] < THRESHOLDS.length - 1,
     );
+    // Earn once per car, including existing maxed-out saves and parked training.
+    if (generation === 3 && !unfinished.length) build.crown = true;
     const preference = db.read(car + '.target');
     const auto = generation > 0 && preference === 'auto';
     const target = auto

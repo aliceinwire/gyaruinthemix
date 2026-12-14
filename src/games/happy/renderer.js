@@ -2055,6 +2055,7 @@ async function makeRenderer(canvas) {
           game.endingElapsed,
           game.reducedMotion,
           currentBody().sideCar,
+          game.build.crown && game.build.id,
         );
         endingBackground = ctx.getImageData(0, 0, SIZE, SIZE);
         drawEndingResults(ctx, game, text);
@@ -2100,7 +2101,16 @@ async function makeRenderer(canvas) {
       g.imageSmoothingEnabled = false;
       g.scale(target.width / SIZE, target.height / SIZE);
       const { sideCar } = projectBody(carArt(car), car?.project);
-      drawJapanEnding(g, a, region, goal, elapsed, reduced, sideCar);
+      drawJapanEnding(
+        g,
+        a,
+        region,
+        goal,
+        elapsed,
+        reduced,
+        sideCar,
+        car?.crown && car.id,
+      );
       g.restore();
     },
     drawGarageCar(target, id, generation = 0, livery, project) {

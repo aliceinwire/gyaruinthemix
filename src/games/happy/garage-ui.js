@@ -1,3 +1,4 @@
+import { drawCrown } from './car-evolution.js';
 import { LIVERY_WINS, REGION_GOAL } from './tour.js';
 import { RIVALS, TITLE_WINS } from './rivals.js';
 import {
@@ -64,8 +65,12 @@ export function garageControls({ garage, tour, rally, t, changed, locks }) {
       input.checked = id === car;
       input.disabled = locked || !garage.owns(id);
       const art = document.querySelector('[data-car-art="' + id + '"]');
-      const tier =
-        id === car ? shown.generation : garage.state(id).build.generation;
+      const { generation: tier, crown } =
+        id === car ? shown : garage.state(id).build;
+      const award = document.querySelector('[data-crown="' + id + '"]');
+      award.hidden = !crown;
+      if (crown)
+        drawCrown(award.querySelector('canvas').getContext('2d'), id, 0, 0);
       const badge = document.querySelector('[data-generation="' + id + '"]');
       badge.hidden = !tier;
       badge.textContent = 'GEN ' + tier;
@@ -169,13 +174,15 @@ export function garageControls({ garage, tour, rally, t, changed, locks }) {
           .replace('{wins}', Math.min(state.wins, TITLE_WINS))
           .replace('{goal}', TITLE_WINS);
     const remaining = state.choices;
-    $('prestige-guide').textContent = t(
-      remaining.length
-        ? 'prestigeReady'
-        : state.unlocks.length === 2
-          ? 'prestigeDone'
-          : 'prestigeLocked',
-    ).replace('{rate}', rate + 1);
+    const guide = remaining.length
+      ? 'prestigeReady'
+      : state.unlocks.length === 2
+        ? 'prestigeDone'
+        : 'prestigeLocked';
+    $('prestige-guide').textContent =
+      shown.generation === 3
+        ? t(shown.crown ? 'crownWon' : 'crownGoal')
+        : t(guide).replace('{rate}', rate + 1);
     $('garage-prestige').classList.toggle(
       'available',
       remaining.length > 0 && !locked,

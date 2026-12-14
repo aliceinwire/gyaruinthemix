@@ -31,7 +31,14 @@ const assets = {
   nature: row('tree', 6),
 };
 
-function frame(region, goal, time, reduced = false, car = assets.sideCar) {
+function frame(
+  region,
+  goal,
+  time,
+  reduced = false,
+  car = assets.sideCar,
+  crown,
+) {
   const hash = createHash('sha256');
   const shown = [];
   let depth = 0;
@@ -69,7 +76,7 @@ function frame(region, goal, time, reduced = false, car = assets.sideCar) {
       add(this.fillStyle, x, y, w, h);
     },
   };
-  drawJapanEnding(ctx, assets, region, goal, time, reduced, car);
+  drawJapanEnding(ctx, assets, region, goal, time, reduced, car, crown);
   assert.equal(depth, 0);
   assert.equal(ctx.imageSmoothingEnabled, false);
   for (const name of ['crew0', 'crew3', car.name, 'souvenirs'])
@@ -172,4 +179,15 @@ test('destination strips and souvenir stickers have distinct, complete artwork i
   }
   assert.equal(banners.size, 9);
   assert.equal(tokens.size, 28);
+});
+
+test('each tuning crown has its own colour and keeps the postcard cast intact', () => {
+  const original = frame('tokyo', 0, 3, true);
+  const frames = new Set([original.hash]);
+  for (const id of ['roadster', 'sprint', 'comet']) {
+    const card = frame('tokyo', 0, 3, true, assets.sideCar, id);
+    assert.deepEqual(card.shown, original.shown);
+    frames.add(card.hash);
+  }
+  assert.equal(frames.size, 4);
 });
