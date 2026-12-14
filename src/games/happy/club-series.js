@@ -1,4 +1,5 @@
 import { CHAIN_GOAL } from './chain.js';
+import { exitTime } from './drive-network.js';
 import { CITY_JUNCTIONS, sceneForStage } from './itinerary.js';
 import { profileStorage } from './profile-storage.js';
 import { RIVALS } from './rivals.js';
@@ -235,6 +236,7 @@ export function createSeries(storage) {
     begin(run, ctx) {
       const grid = read();
       const city = sceneForStage(run.checkpoint, run.routeChoices);
+      const gate = exitTime(run, city);
       const leader = pending(grid).at(-1);
       const rival =
         ctx.garage.rivals().preferred ??
@@ -248,15 +250,19 @@ export function createSeries(storage) {
       active = run.club.state = {
         ...grid,
         rival,
-        fork: !run.japan && CITY_JUNCTIONS.find((j) => j.city === city.name),
+        fork:
+          gate !== undefined
+            ? { time: gate }
+            : !run.japan && CITY_JUNCTIONS.find((j) => j.city === city.name),
         leader,
         side: leader?.lane || (city.index % 2 ? 1 : -1),
       };
     },
     tick(run, { pass, won }) {
       const race = run.club.state;
-      if (race.fork && run.routeChoices[race.fork.id]) {
-        if (race.leader && run.routeChoices[race.fork.id] === race.side)
+      const choice = race.fork?.id ? run.routeChoices[race.fork.id] : run.turn;
+      if (race.fork && choice) {
+        if (race.leader && choice === race.side)
           run.chain.points = Math.min(CHAIN_GOAL, run.chain.points + 1);
         race.fork = null;
       }
@@ -293,8 +299,13 @@ export function createSeries(storage) {
       const { fork, side, rival, risk, leader } = race;
       if (fork && run.progress >= fork.time - 6) {
         if (!leader) return '';
-        const turn = side === 1 ? '→ ' + fork.right[1] : '← ' + fork.left[1];
-        return `${place} ${leader.name} ${turn} +1`;
+        const direction = side === 1 ? 'right' : 'left';
+        const destination = fork.id
+          ? fork[direction][1]
+          : run.exitSign?.[direction];
+        if (!destination) return '';
+        const arrow = side === 1 ? '→' : fork.id ? '←' : '↑';
+        return `${place} ${leader.name} ${arrow} ${destination} +1`;
       }
       if (!run.checkpoint)
         return place + '/8 · ' + t('seriesPass') + ' ' + race.passes + '/4';

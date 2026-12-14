@@ -124,7 +124,7 @@ test('the artwork loader waits for every city atlas, caches success and retries 
     assert.equal(await assets(), loaded);
     assert.equal(
       requested.length,
-      2 * (7 + LANDMARK_SHEETS.length + CITY_ART_SHEETS.length),
+      2 * (8 + LANDMARK_SHEETS.length + CITY_ART_SHEETS.length),
     );
     assert.deepEqual(
       loaded.citySheets.map((sheet) => sheet.path),
@@ -132,6 +132,7 @@ test('the artwork loader waits for every city atlas, caches success and retries 
     );
     assert.equal(loaded.crashSheet.path, CRASH_ART.src);
     assert.equal(loaded.souvenirs.path, '/game/art/japan-souvenirs.png');
+    assert.equal(loaded.crossings.path, '/game/art/japan-crossings.png');
     assert.deepEqual(
       Object.values(loaded.rivalCars).map((image) => image.path),
       [
@@ -210,4 +211,23 @@ test('each rival has distinct driver and rear artwork matching her collision wid
     }
   }
   assert.equal(art.size, 2 * RIVALS.length);
+});
+
+test('each of the five crossing scenes has a distinct nonempty panorama', async () => {
+  const file = await readFile(
+    new URL('../public/game/art/japan-crossings.png', import.meta.url),
+  );
+  const { data, info } = await sharp(file)
+    .removeAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  assert.deepEqual([info.width, info.height], [320, 700]);
+  const size = 320 * 140 * info.channels;
+  const panels = new Set();
+  for (let i = 0; i < 5; i++) {
+    const pixels = data.subarray(i * size, (i + 1) * size);
+    assert.ok(new Set(pixels).size > 32);
+    panels.add(createHash('sha256').update(pixels).digest('hex'));
+  }
+  assert.equal(panels.size, 5);
 });

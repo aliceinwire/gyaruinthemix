@@ -1,42 +1,77 @@
 import assert from 'node:assert/strict';
-import { chapters, createJapan } from '../../src/games/happy/japan.js';
+import { chapters } from '../../src/games/happy/japan.js';
+import { JAPAN_SCENES, SCENES } from '../../src/games/happy/itinerary.js';
+import { SAVE_KEY } from '../../src/games/happy/simulation.js';
+import { citySave } from './happy-save.mjs';
 
 export async function checkHappyJapan(page) {
   const q = (id) => page.locator('#' + id);
+  const chapter = (id) =>
+    page.locator('#jp-chapters details[data-chapter="' + id + '"]');
+  const journey = () =>
+    page.evaluate((key) => JSON.parse(localStorage.getItem(key)), SAVE_KEY);
+  const progress = () => q('journey-progress').evaluate((el) => el.value);
+  const advanceUntil = async (condition, limit = 25000) => {
+    for (let ms = 0; ms < limit; ms += 200) {
+      if (await condition()) return;
+      await page.clock.runFor(200);
+    }
+    throw new Error('Drive stalled in ' + (await q('city').innerText()));
+  };
+  const reload = async () => {
+    await page.reload();
+    await page.locator('#start:enabled').waitFor();
+  };
   await page.clock.install();
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
   await page.evaluate(() => localStorage.clear());
-  await page.reload();
-  await page.locator('#start:enabled').waitFor();
+  await reload();
   await q('language').selectOption('en');
   await q('start').click();
   await page.clock.runFor(100);
+  assert.equal(await q('city').innerText(), 'NAKANO');
   await q('pause').click();
-  const journey = () =>
-    page.evaluate(() => localStorage.getItem('gyaruinthemix.happy.journey.v1'));
-  const classic = await journey();
-  assert.ok(classic);
-
+  const original = await journey();
+  assert.equal(original.checkpoint, 0);
   await q('jp-open').click();
-  assert.equal(await page.locator('#jp-region option').count(), 9);
-  await q('jp-banner').evaluate((img) => img.decode());
+  assert.equal(await q('jp-title').innerText(), 'Travel log');
+  assert.equal(await page.locator('#jp-chapters details').count(), 9);
+  assert.equal(
+    await page
+      .locator(
+        '#jp-trips :is(select, input, button), #jp-start, #jp-resume, #jp-garage, #launch-trial',
+      )
+      .count(),
+    0,
+  );
+  assert.match(await q('jp-progress').innerText(), /0\/47/);
+  assert.match(await q('jp-regions').innerText(), /0\/9/);
   const banners = new Set();
   const stickers = new Set();
   for (const region of chapters) {
-    await q('jp-region').selectOption(region);
+    const entry = chapter(region);
     banners.add(
-      await q('jp-banner').evaluate(
-        (img) => getComputedStyle(img).objectPosition,
-      ),
+      await entry.locator('.jp-banner').evaluate(async (img) => {
+        await img.decode();
+        return getComputedStyle(img).objectPosition;
+      }),
     );
-    const icons = await page
-      .locator('#jp-goals canvas')
+    assert.deepEqual(
+      await entry.locator('.jp-stops li').allTextContents(),
+      JAPAN_SCENES[region].map((s) => s.name),
+    );
+    const icons = await entry
+      .locator('.jp-goals canvas')
       .evaluateAll((nodes) => nodes.map((c) => c.toDataURL()));
     assert.equal(icons.length, 3);
     icons.forEach((icon) => stickers.add(icon));
   }
   assert.equal(banners.size, 9);
   assert.equal(stickers.size, 27);
+  assert.match(
+    await chapter('kanto').locator('.jp-guide').textContent(),
+    /NAKANO.*CHIBA/,
+  );
   await q('jp-records').click();
   assert.match(await q('jp-records').innerText(), /1\/9/);
   assert.equal(await page.locator('#jp-tracks button.locked').count(), 8);
@@ -56,51 +91,71 @@ export async function checkHappyJapan(page) {
   assert.ok(await page.locator('#jp-dj canvas').isVisible());
   assert.ok(await q('jp-play-set').isHidden());
   await page.locator('[data-song=chubu]').click();
-  assert.equal(await q('jp-region').inputValue(), 'chubu');
-  assert.equal(await journey(), classic);
+  assert.ok(
+    await chapter('chubu').locator('[data-goal="0"]:focus').isVisible(),
+  );
+  assert.ok(
+    await q('jp-dialog').evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+  );
   await q('jp-album').click();
   assert.ok(await q('jp-empty').isVisible());
-  await q('jp-plan').click();
-  await q('jp-region').selectOption('hokkaido');
-  assert.ok(await q('jp-hub').isHidden());
-  await page.locator('[name=jp-goal][value="1"]').click();
-  await q('jp-start').click();
-  await page.clock.runFor(2200);
-  assert.equal(await q('city').innerText(), 'HAKODATE');
-  assert.match(await q('route-heading').textContent(), /Hokkaido.*WAKKANAI/);
-  assert.match(await q('route-goal').textContent(), /three cities/);
-  assert.match(await q('chain-cue').innerText(), /Ramp.*Right/);
-  await q('pause').click();
-  assert.match(await q('overlay-copy').innerText(), /three cities/);
-  await q('jp-open').click();
-  await q('jp-start').click();
-  assert.ok(await q('jp-confirm').isVisible());
-  await q('jp-back').click();
-  await q('jp-resume').click();
-  await page.clock.runFor(100);
-  assert.match(await q('chain-cue').innerText(), /Ramp.*Right/);
-  await q('pause').click();
-  // A returning player can depart from the last road of a cleared region.
-  await page.evaluate(() =>
-    localStorage.setItem('gyaruinthemix.happy.japan.v1.garage.hokkaido', '1'),
-  );
+  await q('jp-log').click();
+  await chapter('okinawa').locator('summary').click();
+  await page.locator('#jp-dialog form button').click();
+  assert.deepEqual(await journey(), original);
   await q('open-garage').click();
-  await q('jp-garage').click();
-  await q('jp-hub').selectOption('3');
-  await page.locator('[name=jp-goal][value="0"]').click();
-  await q('jp-start').click();
-  await q('jp-replace').click();
-  await page.clock.runFor(21000);
-  assert.equal(await q('city').innerText(), 'WAKKANAI');
-  assert.equal(await q('jp-achievement').innerText(), 'First light');
-  await q('jp-show').click();
-  assert.ok(await q('jp-postcard').isVisible());
-  const savedCar = await page.evaluate(() =>
-    JSON.parse(
-      localStorage.getItem('gyaruinthemix.happy.japan.v1.photo.hokkaido.0'),
-    ),
+  await q('garage-drive').click();
+  assert.equal(await q('city').innerText(), 'NAKANO');
+  const gate = SCENES[0].end - 2;
+  await advanceUntil(async () => (await progress()) >= gate + 0.25);
+  assert.equal(await q('next-city').textContent(), 'SHINJUKU');
+  await advanceUntil(async () => (await q('city').innerText()) !== 'NAKANO');
+  assert.equal(await q('city').innerText(), 'SHINJUKU');
+
+  // A second drive takes the right lane at the same junction.
+  await reload();
+  await q('control-mode').selectOption('buttons');
+  await q('start').click();
+  const start = await journey();
+  await advanceUntil(async () => (await progress()) >= gate - 1.8);
+  await page.keyboard.down('ArrowRight');
+  await page.clock.runFor(350);
+  await page.keyboard.up('ArrowRight');
+  await advanceUntil(async () => (await progress()) >= gate + 0.25);
+  assert.equal(await q('city').innerText(), 'NAKANO');
+  assert.equal(await q('next-city').textContent(), 'CHIBA');
+  await advanceUntil(async () => (await q('city').innerText()) !== 'NAKANO');
+  assert.equal(await q('city').innerText(), 'CHIBA');
+  assert.ok(await q('overlay').isHidden());
+  const chiba = await journey();
+  assert.equal(chiba.driveId, start.driveId);
+  assert.deepEqual(
+    chiba.drive.rows.map((r) => r.name),
+    ['NAKANO'],
   );
-  assert.equal(savedCar.id, 'roadster');
+  assert.ok(chiba.score > 0 && chiba.elapsed > 0);
+
+  // An old regional save and a collected postcard cannot change the drive.
+  await page.evaluate((save) => {
+    const key = 'gyaruinthemix.happy.japan.v1.';
+    localStorage.setItem(key + 'garage.hokkaido', '1');
+    localStorage.setItem(key + 'last', 'hokkaido');
+    localStorage.setItem(
+      key + 'drive.hokkaido',
+      JSON.stringify({
+        region: 'hokkaido',
+        objective: 'hokkaido',
+        goal: 0,
+        start: 0,
+        save,
+      }),
+    );
+  }, citySave(3));
+  await reload();
+  await q('jp-open').click();
+  assert.match(await q('jp-regions').innerText(), /1\/9/);
+  await q('jp-album').click();
+  assert.ok(await q('jp-postcard').isVisible());
   assert.match(await q('jp-radio').innerText(), /ちゃな/);
   await page.locator('#jp-radio button').click();
   assert.match(await q('jp-radio').innerText(), /ありねぇ/);
@@ -110,54 +165,78 @@ export async function checkHappyJapan(page) {
   assert.equal(await q('jp-mix').inputValue(), 'miki');
   assert.ok(await page.locator('[data-song=hokkaido]').isDisabled());
   assert.ok(await page.locator('[data-song=chubu]').isEnabled());
-  assert.ok(
-    await q('jp-dialog').evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
-  );
   await page.locator('#jp-dialog form button').click();
-  await q('jp-next').click();
-  assert.equal(await q('jp-region').inputValue(), 'chubu');
-  assert.match(await q('jp-progress').innerText(), /1\/47/);
-  await q('jp-extra').selectOption('hokkaido-1');
-  assert.match(await q('jp-away-hint').innerText(), /three cities/);
-  await q('jp-start').click();
-  await page.clock.runFor(2200);
-  assert.equal(await q('city').innerText(), 'SHIZUOKA');
-  assert.match(await q('chain-cue').innerText(), /Ramp/);
-  assert.equal(await journey(), classic);
+  await q('resume').click();
+  assert.equal(await q('city').innerText(), 'CHIBA');
+  assert.equal((await journey()).driveId, start.driveId);
+  assert.deepEqual((await journey()).drive.rows, chiba.drive.rows);
+  await advanceUntil(async () => (await q('city').innerText()) !== 'CHIBA');
+  assert.equal(await q('city').innerText(), 'MITO');
+  assert.deepEqual(
+    (await journey()).drive.rows.map((r) => r.name),
+    ['NAKANO', 'CHIBA'],
+  );
+
+  // A regional finish shows the earned photo without stopping the drive.
+  const kanto = JAPAN_SCENES.kanto;
+  const yokohama = citySave(kanto.length - 1, {
+    drive: {
+      path: 'kanto',
+      completed: kanto.length,
+      meter: 100,
+      rows: ['NAKANO', ...kanto.slice(0, -1).map((city) => city.name)].map(
+        (name) => ({ name, time: 12, score: 500 }),
+      ),
+    },
+  });
+  await page.evaluate(
+    ({ key, save }) => localStorage.setItem(key, JSON.stringify(save)),
+    { key: SAVE_KEY, save: yokohama },
+  );
+  await reload();
+  await q('resume').click();
+  assert.equal(await q('city').innerText(), 'YOKOHAMA');
+  await advanceUntil(() => q('checkpoint-card').isVisible(), 30000);
+  assert.equal(await q('city').innerText(), 'FUJISAWA');
+  assert.ok(
+    await q('checkpoint-card').evaluate(
+      (canvas) =>
+        canvas.getContext('2d').getImageData(160, 160, 1, 1).data[3] > 0,
+    ),
+  );
   await q('pause').click();
   await q('jp-open').click();
-  await q('jp-original').click();
-  await page.clock.runFor(100);
-  assert.equal(await q('city').innerText(), 'NAKANO');
-  assert.match(await q('route-heading').textContent(), /34 cities/);
-  // Resuming in the upgraded car moves this drive to the tuned leaderboard.
-  const resumed = await journey();
-  assert.deepEqual(JSON.parse(resumed), {
-    ...JSON.parse(classic),
-    tuned: true,
-  });
+  await q('jp-album').click();
+  assert.equal(await q('jp-ending').inputValue(), 'kanto-0');
+  await page.locator('#jp-dialog form button').click();
 
-  // Resume the last crossing with eight regions complete and the stereo off.
-  const data = {};
-  const db = {
-    getItem: (k) => data[k] ?? null,
-    setItem: (k, v) => {
-      data[k] = v;
+  // Resume before the last crossing with the other eight regions complete.
+  const naha = citySave(2, {
+    drive: {
+      path: 'okinawa',
+      completed: 3,
+      meter: 650,
+      rows: [
+        { name: 'NAKANO', time: 12, score: 500 },
+        { name: 'NAGO', time: 8, score: 500 },
+        { name: 'OKINAWA', time: 7, score: 1000 },
+      ],
     },
-  };
-  const japan = createJapan(db);
-  for (const id of chapters)
-    if (id !== 'okinawa')
-      db.setItem('gyaruinthemix.happy.japan.v1.garage.' + id, '1');
-  const trip = japan.open({ region: 'okinawa', goal: 2 });
-  trip.checkpoint = 2;
-  trip.ledger.cities = [null, null];
-  japan.save(trip);
-  await page.evaluate((data) => {
-    for (const [k, v] of Object.entries(data)) localStorage.setItem(k, v);
-  }, data);
-  await page.reload();
-  await page.locator('#start:enabled').waitFor();
+  });
+  await page.evaluate(
+    ({ key, save, chapters }) => {
+      localStorage.clear();
+      for (const id of chapters)
+        if (id !== 'okinawa')
+          localStorage.setItem(
+            'gyaruinthemix.happy.japan.v1.garage.' + id,
+            '1',
+          );
+      localStorage.setItem(key, JSON.stringify(save));
+    },
+    { key: SAVE_KEY, save: naha, chapters },
+  );
+  await reload();
   await q('language').selectOption('ja');
   await q('jp-open').click();
   await q('jp-album').click();
@@ -165,36 +244,59 @@ export async function checkHappyJapan(page) {
     await page.locator('#jp-ending option[value=tokyo-0]').count(),
     0,
   );
-  await q('jp-plan').click();
-  await q('jp-resume').click();
+  await page.locator('#jp-dialog form button').click();
+  await q('resume').click();
   assert.equal(await q('city').innerText(), 'NAHA');
-  for (let i = 0; i < 27 && !(await q('jp-skip').isVisible()); i++)
-    await page.clock.runFor(1000);
+  await advanceUntil(() => q('jp-skip').isVisible(), 30000);
+  assert.match(await q('jp-crossing-name').innerText(), /那覇.*石垣/);
+  assert.equal(await q('city').innerText(), '→ ISHIGAKI');
+  const atSea = await progress();
+  assert.equal(await q('drive-controls').evaluate((el) => el.inert), true);
+  await q('pause').click();
+  assert.ok(await q('jp-skip').isHidden());
+  await page.clock.runFor(4000);
+  await q('continue').click();
+  assert.ok(await q('jp-skip').isVisible());
+  await q('language').selectOption('en');
+  assert.match(await q('jp-crossing-name').innerText(), /Naha to Ishigaki/);
+  await q('language').selectOption('ja');
+  const frame = () => q('jp-crossing').evaluate((el) => el.toDataURL());
+  // Chromium delivers media changes independently of the paused game clock.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.locator('#gentle-motion:checked').waitFor({ state: 'attached' });
+  const still = await frame();
+  await page.clock.runFor(400);
+  assert.ok((await frame()) === still);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page
+    .locator('#gentle-motion:not(:checked)')
+    .waitFor({ state: 'attached' });
+  const moving = await frame();
+  await page.clock.runFor(400);
+  assert.ok((await frame()) !== moving);
+  assert.equal(await progress(), atSea);
   await q('jp-skip').click();
-  await page.clock.runFor(23000);
+  await advanceUntil(
+    async () =>
+      (await q('ending-actions').isVisible()) ||
+      (await q('retry-checkpoint').isVisible()),
+    30000,
+  );
   if (await q('retry-checkpoint').isVisible()) {
     await q('retry-checkpoint').click();
-    await page.clock.runFor(21000);
+    await advanceUntil(() => q('ending-actions').isVisible(), 30000);
   }
   assert.equal(await q('city').innerText(), 'ISHIGAKI');
-  assert.match(await q('jp-show').innerText(), /ただいま/);
-  assert.match(await q('jp-reward').innerText(), /ラジオ \+2.*ちゃな/);
-  await q('jp-reward').click();
-  assert.equal(await q('jp-mix').inputValue(), 'chana');
-  assert.match(await q('jp-tracks').innerText(), /おーりとーりギャル/);
+  assert.equal(await journey(), null);
+  await reload();
+  assert.ok(await q('resume').isHidden());
+  await q('jp-open').click();
+  assert.match(await q('jp-regions').innerText(), /9\/9/);
   assert.match(await q('jp-records').innerText(), /7\/9/);
-  await page.locator('#jp-dialog form button').click();
-  await q('jp-show').click();
+  await q('jp-album').click();
   assert.equal(await q('jp-ending').inputValue(), 'tokyo-0');
   await q('jp-ending').selectOption('okinawa-2');
   await page.locator('#jp-radio button').click();
   assert.match(await q('jp-radio').innerText(), /おーりとーりギャル/);
   assert.ok(await page.locator('#jp-radio button').isDisabled());
-  await page.reload();
-  await page.locator('#start:enabled').waitFor();
-  await q('jp-open').click();
-  assert.ok(await q('jp-resume').isHidden());
-  await q('jp-album').click();
-  assert.equal(await q('jp-ending').inputValue(), 'tokyo-0');
-  assert.equal(await journey(), resumed);
 }

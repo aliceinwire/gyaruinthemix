@@ -79,8 +79,12 @@ jobs:
         if: contains(fromJSON(needs.changes.outputs.scopes), 'site')
         run: |
           if ! command -v mpg123-strip >/dev/null || ! command -v exiftool >/dev/null || ! command -v convert >/dev/null; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends libimage-exiftool-perl mpg123 imagemagick
+            # All three tools come from Ubuntu. Leave other runner repositories untouched.
+            ubuntu_sources=/etc/apt/sources.list.d/ubuntu.sources
+            test -s "$ubuntu_sources"
+            apt_sources=(-o "Dir::Etc::sourcelist=$ubuntu_sources" -o Dir::Etc::sourceparts=-)
+            sudo apt-get "${apt_sources[@]}" --no-list-cleanup --error-on=any update
+            sudo apt-get "${apt_sources[@]}" install -y --no-install-recommends libimage-exiftool-perl mpg123 imagemagick
           fi
       - name: Run affected test suites
         env:

@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSeries, seriesCopy } from '../src/games/happy/club-series.js';
+import { updateExit } from '../src/games/happy/drive-network.js';
 import { CITY_JUNCTIONS, cityNamed } from '../src/games/happy/itinerary.js';
+import { createJapan } from '../src/games/happy/japan.js';
 import { tourRivals } from '../src/games/happy/rivals.js';
 import { createRun, step } from '../src/games/happy/simulation.js';
 
@@ -19,6 +21,10 @@ function start(series, city = 'SHIBUYA', preferred) {
     rivals: tourRivals(2),
     club: { activity: series, index: road.index, passes: 0 },
   });
+  if (road.region) {
+    run.drive = { path: road.region };
+    createJapan().attach(run, road.region);
+  }
   series.begin(run, { garage: { rivals: () => tourRivals(2, preferred) } });
   return run;
 }
@@ -209,4 +215,30 @@ test('grid, stake and license choices settle at the exit and survive reloading',
   assert.equal(bank(third), undefined);
   race(third, 'rin');
   assert.equal(bank(third), 'Bank 20 pt');
+});
+
+test('signed junctions award the announced leader turn once, never on a preview', () => {
+  for (const [city, sign, bonusLane] of [
+    ['NAKANO', /Rin ↑ SHINJUKU \+1/, 0],
+    ['AOMORI', /Rin → HAKODATE \+1/, 1],
+  ]) {
+    for (const lane of [0, 1]) {
+      const series = createSeries();
+      const run = start(series, city);
+      const scene = cityNamed(city);
+      run.progress = scene.end - 4;
+      run.lane = 1 - lane;
+      updateExit(run, scene);
+      series.tick(run, {});
+      assert.match(series.cue(run, t), sign);
+      assert.equal(run.chain.points, 0);
+      run.lane = lane;
+      run.progress = scene.end - 2;
+      updateExit(run, scene);
+      series.tick(run, {});
+      assert.equal(run.turn, lane === 1 ? 1 : -1);
+      series.tick(run, {});
+      assert.equal(run.chain.points, lane === bonusLane ? 1 : 0);
+    }
+  }
 });

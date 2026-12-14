@@ -9,6 +9,7 @@ import {
   sceneForStage,
 } from '../src/games/happy/itinerary.js';
 import {
+  advanceDrive,
   createRun,
   cityAt,
   snapshot,
@@ -48,9 +49,10 @@ test('each city exit leads into its signed destination, checkpoint and streetsca
         status: 'running',
         checkpoint: origin.index,
         progress: fork.time - 0.003,
+        lane: side,
         speed: 340,
       });
-      step(run, { steer: side }, 0.02);
+      step(run, {}, 0.02);
       const signed = (side < 0 ? fork.left : fork.right)[1];
       assert.equal(run.routeChoices[fork.id], side);
       assert.equal(routeAtTime(run.progress, run.routeChoices)[1], signed);
@@ -247,8 +249,9 @@ test('a driven alternate route carries its actual stops and totals onto the Ishi
   const visited = new Set();
   for (let frame = 0; frame < 60000 && run.status === 'running'; frame++) {
     visited.add(cityAt(run));
+    // Move across early enough to clear the rival on the Shizuoka approach.
     const choice = CITY_JUNCTIONS.find(
-      (f) => run.progress > f.time - 1.2 && run.progress <= f.time,
+      (f) => run.progress > f.time - 4 && run.progress <= f.time,
     );
     if (choice) lane = 0.85;
     else {
@@ -256,20 +259,20 @@ test('a driven alternate route carries its actual stops and totals onto the Ishi
         (car) =>
           car.passTime > run.progress && car.passTime < run.progress + 1.35,
       );
-      const free = [-1, 0, 1].filter(
-        (l) => !approaching.some((c) => c.lane === l),
-      );
+      const lanes = run.exitSign ? [-1, 0] : [-1, 0, 1];
+      const free = lanes.filter((l) => !approaching.some((c) => c.lane === l));
       if (free.length && !free.includes(lane))
         lane = free.sort(
           (a, b) => Math.abs(a - run.lane) - Math.abs(b - run.lane),
         )[0];
     }
-    // Hold the exit lane as the fork is crossed.
-    const steer =
-      choice && run.progress > choice.time - 0.05
-        ? 0.4
-        : (lane - run.lane) * 3 - run.velocity * 0.65;
+    const steer = (lane - run.lane) * 3 - run.velocity * 0.65;
+    const checkpoint = run.checkpoint;
     step(run, { steer }, 1 / 60);
+    if (run.checkpoint !== checkpoint) {
+      assert.notEqual(run.turn, 1);
+      advanceDrive(run);
+    }
   }
   assert.equal(run.status, 'finished');
   assert.equal(run.progress, END);

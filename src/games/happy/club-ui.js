@@ -54,7 +54,7 @@ export function clubControls(club, t, changed) {
     root.hidden = run.trial;
     if (root.hidden) return;
     lockedMode =
-      run.japan && run.status === 'paused' && run.japan.goal
+      !run.drive && run.japan && run.status === 'paused' && run.japan.goal
         ? run.japan.activity
         : undefined;
     const mode = lockedMode ?? club.selected();

@@ -1,3 +1,13 @@
+import {
+  attachRoad,
+  regionOf,
+  connection,
+  exitTime,
+  nextRoad,
+  journeyProgress,
+  updateExit,
+  validDrive,
+} from './drive-network.js';
 import { createChain, breakChain, chargeChain, advanceChain } from './chain.js';
 import { cityEvent } from './chain-events.js';
 import { tourRivals, stepRival } from './rivals.js';
@@ -97,9 +107,27 @@ function regionalHearts(region) {
   return hearts;
 }
 
-function pickupsFor(run) {
-  if (run.japan) return regionalHearts(run.japan.region);
-  return run.routeChoices?.[shinjukuFork.id] === 1 ? chofuPickups : PICKUPS;
+// Keep the final second before the split free of lane-changing incentives.
+// Both collection and drawing use this approach, including on a retry.
+const approaches = new WeakMap();
+function pickupsFor(run, road) {
+  const line = run.japan
+    ? regionalHearts(run.japan.region)
+    : run.routeChoices?.[shinjukuFork.id] === 1
+      ? chofuPickups
+      : PICKUPS;
+  const gate = road && exitTime(run, road);
+  if (gate === undefined) return line;
+  if (!approaches.has(road)) {
+    approaches.set(
+      road,
+      line.map((heart) => {
+        if (Math.abs(heart.time - gate) >= 1) return heart;
+        return { ...heart, time: gate + (heart.time < gate ? -1.5 : 1.1) };
+      }),
+    );
+  }
+  return approaches.get(road);
 }
 
 export function isTunedCar(build) {
@@ -118,12 +146,15 @@ export function createRun(save, spec = stock, build = starterBuild) {
     score = save?.score || 0;
   const progress = SCENES[checkpoint].start;
   const routeChoices = NAV.savedChoices(save?.routeChoices, progress);
+  const drive = save?.drive && structuredClone(save.drive);
+  if (drive && regionOf(drive.path)) routeChoices.japan = regionOf(drive.path);
   const chain = createChain(save?.chain);
   chain.event = cityEvent(sceneForStage(checkpoint, routeChoices).name);
   const tank = makeTank(spec, save?.tank);
   if (!save && spec.tune === 'touring') chargeTank(tank);
   return {
     status: 'ready',
+    drive,
     driveId:
       typeof save?.driveId === 'string' && /^[a-f0-9]{24}$/.test(save.driveId)
         ? save.driveId
@@ -146,10 +177,9 @@ export function createRun(save, spec = stock, build = starterBuild) {
     lane: 0,
     velocity: 0,
     speed: 0,
-    boost:
-      spec.capacity && Number.isFinite(save?.tank?.boost)
-        ? clamp(save.tank.boost, 0, 100)
-        : 100,
+    boost: Number.isFinite(save?.tank?.boost)
+      ? clamp(save.tank.boost, 0, 100)
+      : 100,
     tank,
     tuned: Boolean(spec.capacity || save?.tuned || isTunedCar(build)),
     trial: false,
@@ -162,7 +192,12 @@ export function createRun(save, spec = stock, build = starterBuild) {
     control: controlAt(progress).kind,
     controlEpoch: 0,
     boatYaw: 0,
-    combo: 0,
+    combo:
+      Number.isInteger(save?.combo) &&
+      save.combo > 0 &&
+      save.combo <= save.hearts
+        ? save.combo
+        : 0,
     hearts: save?.hearts || 0,
     routeChoices,
     routePreview: null,
@@ -202,7 +237,8 @@ export function validSave(save) {
     ) &&
     save.score <= Number.MAX_SAFE_INTEGER &&
     save.health <= 100 &&
-    save.hearts <= 1000 &&
+    validDrive(save.drive, save.checkpoint) &&
+    save.hearts <= (save.drive ? 4000 : 1000) &&
     save.elapsed < 86400
   );
 }
@@ -238,19 +274,17 @@ export function snapshot(run) {
   return {
     version: 2,
     driveId: run.driveId,
+    ...(run.drive ? { drive: structuredClone(run.drive) } : {}),
     // Fatal retries also write a save. Keep only the last completed city's chain.
     chain: { ...run.chain.checkpoint },
     ...(run.tuned ? { tuned: true } : {}),
-    ...(run.tank.capacity
-      ? {
-          tank: {
-            tune: run.tank.tune,
-            capacity: run.tank.capacity,
-            charge: run.tank.charge,
-            boost: run.boost,
-          },
-        }
-      : {}),
+    tank: {
+      tune: run.tank.tune,
+      capacity: run.tank.capacity,
+      charge: run.tank.charge,
+      boost: run.boost,
+    },
+    combo: run.combo,
     checkpoint: run.checkpoint,
     crewSeed: run.crewSeed,
     score: Math.floor(run.score),
@@ -285,13 +319,38 @@ export function cityAt(run) {
   return sceneForStage(index, run.routeChoices).name;
 }
 export function visiblePickups(run) {
-  return pickupsFor(run)
-    .filter(
-      (o) =>
-        !run.collected.has(o.id) && o.mode === controlAt(run.progress).kind,
-    )
-    .map((o) => ({ ...o, z: 22 + 170 * (o.time - run.progress) }))
-    .filter((o) => o.z > 12 && o.z < 650);
+  const road = sceneForStage(run.checkpoint, run.routeChoices);
+  const next =
+    road &&
+    road.end - run.progress < 4 &&
+    (run.drive || run.exitSign || run.turn) &&
+    nextRoad(run);
+  const join =
+    next &&
+    (next.crossing ||
+      next.path !== (run.drive?.path ?? 'main') ||
+      next.index !== run.checkpoint + 1);
+  const visible = [];
+  const mode = controlAt(run.progress).kind;
+  function add(heart, offset) {
+    const z = 22 + 170 * (heart.time + offset - run.progress);
+    if (z > 12 && z < 650 && heart.mode === mode) visible.push({ ...heart, z });
+  }
+  for (const heart of pickupsFor(run, road)) {
+    if (join && heart.time >= road.end) break;
+    if (!run.collected.has(heart.id)) add(heart, 0);
+  }
+  // The next city's clock may restart at zero or run through a return road.
+  // Project only its own hearts, and never show them through a sea crossing.
+  if (join && !next.crossing) {
+    const start = SCENES[next.index].start;
+    const line = next.region ? regionalHearts(next.region) : PICKUPS;
+    for (const heart of line) {
+      if (heart.time >= start + 4) break;
+      if (heart.time >= start) add(heart, road.end - start);
+    }
+  }
+  return visible;
 }
 function notify(run, event) {
   run.event = event;
@@ -321,6 +380,7 @@ function rollover(run, cause) {
   run.score = fatal ? 0 : Math.max(0, run.score - 150);
   if (fatal) {
     run.hearts = 0;
+    if (run.drive) for (const row of run.drive.rows) row.score = 0;
     run.ledger.startScore = 0;
     run.ledger.earlierScore = 0;
     run.ledger.cities = run.ledger.cities.map(
@@ -342,7 +402,7 @@ export function step(run, input, dt) {
     const stage = run.checkpoint;
     tick(run, run.controlEpoch === initialEpoch ? frameInput : {}, h);
     // Settle the regional objective before starting the next timed leg.
-    if (run.japan && run.checkpoint !== stage) break;
+    if ((run.japan || run.turn) && run.checkpoint !== stage) break;
     left -= h;
   }
 }
@@ -505,7 +565,10 @@ function tick(run, input, dt) {
       ? advanceBoat(previous, run.speed, dt)
       : previous + dt * (guided ? 1 : (run.speed / 340) * pace),
   );
-  if (!guided && !sailing) NAV.updateRouteChoice(run, previous, steer);
+  if (!guided && !sailing) {
+    NAV.updateRouteChoice(run, previous);
+    updateExit(run, road);
+  }
   run.score += dt * (guided ? 2 : sailing ? run.speed / 14.5 : run.speed / 34);
   // A fixed step may straddle a checkpoint. Never run the old city's
   // activity on the new road while the checkpoint is being settled.
@@ -550,7 +613,7 @@ function tick(run, input, dt) {
     }
   }
   if (!guided && !run.airborne) {
-    for (const o of pickupsFor(run)) {
+    for (const o of pickupsFor(run, road)) {
       if (run.collected.has(o.id) || o.time < previous || o.time > run.progress)
         continue;
       const u = (o.time - previous) / (run.progress - previous || 1);
@@ -583,28 +646,96 @@ function tick(run, input, dt) {
   }
   if (club) club.activity.tick?.(run, frame);
   if (run.japan) run.japan.controls.tick(run, frame);
+  if (run.health <= 0 && !guided && !sailing) {
+    rollover(run, 'impact');
+    return;
+  }
   const checkpoint = cityIndexAt(run.progress);
-  if (checkpoint > run.checkpoint) {
+  const atEnd = run.progress >= (run.japan?.end ?? END);
+  if (!atEnd && checkpoint <= run.checkpoint) return;
+  // Regional finish lines still lead into a new city during a continuous drive.
+  // Only a genuine regional finish earns the bonus, never the return leg.
+  const onward = !atEnd || (run.drive && connection(run, road));
+  if (atEnd) {
+    run.status = 'finished';
+    if (!onward) run.speed = 0;
+  }
+  if (onward) {
     run.health = Math.min(100, run.health + 12);
-    run.score += 300;
-    finishCity(run);
+    notify(run, 'checkpoint');
+  }
+  run.score += atEnd && !run.japan?.connector ? 2000 : 300;
+  finishCity(run);
+  if (!atEnd) {
     while (run.ledger.cities.length < checkpoint) run.ledger.cities.push(null);
     run.checkpoint = checkpoint;
     if (!run.trial) run.chain.event = cityEvent(cityAt(run));
     run.duel = null;
-    notify(run, 'checkpoint');
-    if (run.trial && checkpoint === trialFinish) run.status = 'trialComplete';
-    else if (
-      run.tank.tune === 'touring' &&
-      controlAt(run.progress).kind === 'car'
-    )
-      chargeTank(run.tank);
   }
-  if (run.health <= 0 && !guided && !sailing) rollover(run, 'impact');
-  else if (run.progress >= (run.japan?.end ?? END)) {
-    run.status = 'finished';
-    run.speed = 0;
-    run.score += 2000;
-    finishCity(run);
+  if (run.trial && checkpoint === trialFinish) run.status = 'trialComplete';
+  else if (
+    onward &&
+    run.tank.tune === 'touring' &&
+    controlAt(run.progress).kind === 'car'
+  )
+    chargeTank(run.tank);
+}
+
+// Settle the road we just drove before changing the scenery and stage clock.
+// The same car, input, trip clock and earned resources carry across the join.
+export function advanceDrive(run, japan) {
+  const result = run.checkpointResult;
+  const target = connection(run, result);
+  run.turn = null;
+  run.exitSign = null;
+  if (run.drive) {
+    const { name, score, time } = result;
+    run.drive.meter = journeyProgress(
+      run,
+      result.index,
+      SCENES[result.index].end,
+    );
+    run.drive.completed++;
+    run.drive.rows.push({ name, score, time });
   }
+  if (!target) return;
+  if (!run.drive) {
+    const rows = [];
+    const { earlierTime, earlierScore, cities } = run.ledger;
+    if (earlierTime || earlierScore)
+      rows.push({
+        name: 'EARLIER SAVE',
+        time: earlierTime,
+        score: earlierScore,
+      });
+    for (const row of cities)
+      if (row)
+        rows.push({
+          name: sceneForStage(row.index, run.routeChoices).name,
+          score: row.score,
+          time: row.time,
+        });
+    run.drive = {
+      rows,
+      completed: result.index + 1,
+      meter: SCENES[result.index].end,
+    };
+  }
+  run.drive.path = target.path;
+  run.routeChoices = {};
+  run.routePreview = run.routeEvent = run.duel = null;
+  run.japan = run.japanLeg = null;
+  run.traffic.clear();
+  run.resolved.clear();
+  run.collected.clear();
+  run.checkpoint = target.index;
+  run.progress = SCENES[target.index].start;
+  run.ledger = restoreResults(null, target.index, run.elapsed, run.score);
+  run.chain.event = cityEvent(target.name);
+  run.status = 'running';
+  run.showEndingResults = true;
+  run.endingElapsed = 0;
+  run.control = 'car';
+  attachRoad(run, japan);
+  return target.crossing;
 }

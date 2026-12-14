@@ -126,12 +126,16 @@ test('every mainland show offers a marked ramp and a traffic-free landing away f
 });
 
 test('braking skips the ramp, linked jumps and reduced motion still use real touchdown timing', () => {
-  const { run, mode, state, db, advance } = session({
-    style: 'truck',
-    landings: 2,
-  });
+  const road = SCENES.find((s) => s.name === 'SHIBUYA');
+  const { run, mode, state, db, advance } = session(
+    {
+      style: 'truck',
+      landings: 2,
+    },
+    road,
+  );
   run.reducedMotion = true;
-  advance(0.1);
+  advance(road.start + 0.1);
   const first = state.ramp;
   advance(first.time, first.lane);
   advance(first.time + 1.45, first.lane);
@@ -199,4 +203,17 @@ test('the Shibuya ramp clears Miki in the same lane and returns to normal drivin
     assert.equal(run.airborne, false);
     assert.equal(run.jumpLift, 0);
   }
+});
+
+test('Nakano keeps the early ramp but leaves its exit free of linked jumps and Echo targets', () => {
+  const truck = session({ style: 'truck', landings: 2 });
+  truck.advance(0.1);
+  const first = truck.state.ramp;
+  truck.advance(first.time, first.lane);
+  truck.advance(first.time + 2.91, first.lane);
+  assert.equal(truck.state.hits, 1);
+  assert.ok(!truck.state.ramp);
+  const echo = session({ style: 'echo' });
+  echo.advance(8.5, 0, true);
+  assert.ok(!echo.state.target);
 });

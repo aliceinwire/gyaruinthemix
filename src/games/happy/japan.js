@@ -154,12 +154,19 @@ export function createJapan(storage) {
       run.progress = scenes[start].start;
       run.ledger = restoreResults(null, start, 0, 0);
     }
+    attach(run, region);
+    Object.assign(run.japan, { goal, objective, start });
+    return run;
+  }
+  function attach(run, region, connector = false) {
+    const scenes = JAPAN_SCENES[region];
     run.routeChoices = { japan: region };
     run.japan = {
       region,
-      goal,
-      objective,
-      start,
+      goal: 0,
+      objective: region,
+      start: 0,
+      connector,
       length: scenes.length,
       // Keep the projection on the finishing road at the final time boundary.
       end: scenes.at(-1).end - 1e-6,
@@ -169,7 +176,6 @@ export function createJapan(storage) {
     };
     run.chain.event = cityEvent(scenes[run.checkpoint].name);
     run.tuned = true;
-    return run;
   }
   function save(run) {
     const { region, goal, objective, start } = run.japan;
@@ -184,6 +190,14 @@ export function createJapan(storage) {
   function begin(run, club) {
     const cleared = visited();
     run.japan.cruiseActivity = club.selected();
+    if (run.drive) {
+      const trip = run.japan;
+      const local = controls.options(trip.region, (key) => key, cleared);
+      trip.goal = Math.max(
+        0,
+        local.findIndex((option) => option.activity === trip.cruiseActivity),
+      );
+    }
     run.japan.legAt = run.elapsed;
     controls.prepare(run, cleared);
     club.begin(run);
@@ -193,7 +207,7 @@ export function createJapan(storage) {
     const trip = run.japan;
     if (!result || trip.ending || result.index !== run.japanLeg?.index) return;
     controls.settle(run, result);
-    if (run.status !== 'finished') {
+    if (run.status !== 'finished' || trip.connector) {
       recordPhotos(run);
       return;
     }
@@ -211,9 +225,10 @@ export function createJapan(storage) {
     trip.added = Math.max(0, recordPhotos(run));
     trip.best = Math.max(best(region), Math.floor(run.score));
     db.write('best.' + region, String(trip.best));
-    run.showEndingResults = false;
+    run.showEndingResults = Boolean(run.drive);
   }
   return {
+    attach,
     open,
     saved,
     save,

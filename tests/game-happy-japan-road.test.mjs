@@ -125,3 +125,103 @@ test('reduced motion hides snow and autumn leaves', () => {
     assert.equal(count, 0);
   }
 });
+
+function approach(name, path, turn, preview) {
+  const scene = cities.find((s) => s.name === name);
+  const choices = { japan: scene.region };
+  return motion(scene.end - 0.025, choices, {
+    checkpoint: scene.index,
+    drive: { path: path ?? scene.region },
+    routeChoices: choices,
+    turn,
+    exitSign: { side: preview },
+  });
+}
+
+test('scenery beyond the checkpoint follows the signed exit, committed turn and return direction', () => {
+  for (const [args, city, region] of [
+    [['CHIBA'], 'MITO', 'kanto'],
+    [['WAKKANAI'], 'ASAHIKAWA', 'hokkaido'],
+    [['ASAHIKAWA', 'hakodate'], 'SAPPORO', 'hokkaido'],
+    [['FUKUSHIMA', 'morioka'], 'MAEBASHI', 'kanto'],
+    [['UTSUNOMIYA', 'kanto', null, 1], 'FUKUSHIMA', 'tohoku'],
+    [['UTSUNOMIYA', 'kanto', -1, 1], 'MAEBASHI', 'kanto'],
+    [['OSAKA', 'kansai', -1], 'KOBE', undefined],
+    [['OSAKA', 'kansai', 1], 'OKAYAMA', 'chugoku'],
+    [['NAGOYA', 'fukui', 1], 'TSU', 'kansai'],
+  ]) {
+    const m = approach(...args);
+    const road = m.japan;
+    const next = road.approach.scene;
+    assert.equal(next.name, city);
+    assert.equal(next.region, region);
+    const ahead = road.objects(m.travel).filter((o) => o.world >= road.end);
+    assert.ok(
+      ahead.some((o) => o.type === 'prop'),
+      city,
+    );
+    for (const o of ahead) {
+      close(o.world - m.travel, o.z);
+      if (o.type === 'prop') assert.notEqual(o.side, road.approach.shoreSide);
+    }
+    if (region) {
+      const target = japanRoad(next);
+      const expected = target.objects(target.start - (road.end - m.travel));
+      assert.deepEqual(
+        ahead.map((o) => o.type),
+        expected.map((o) => o.type),
+      );
+      close(
+        road.lateral(road.end - R.PLAYER_Z, 750),
+        target.lateral(target.start - R.PLAYER_Z, 750),
+      );
+    }
+    const p = R.point(R.PLAYER_Z, m);
+    close(p.center, 160);
+    close(p.y, 268);
+    assert.ok(
+      R.geometry(m).nodes.every((n) =>
+        Number.isFinite(n.y + n.center + n.half),
+      ),
+    );
+  }
+});
+
+test('bridge approaches keep towers, cables and road height on the destination deck', () => {
+  for (const [m, towers] of [
+    [approach('ONOMICHI', 'chugoku', 1), 6],
+    [approach('KYOTO'), 2],
+    [approach('NAGANO'), 0],
+  ]) {
+    const road = m.japan;
+    const next = japanRoad(road.approach.scene);
+    const shift = road.end - next.start;
+    const { start, end, kind } = next.deck;
+    const at = (start + end) / 2;
+    close(road.height(at + shift), next.height(at));
+    assert.equal(road.bridgeAt(at + shift).kind, kind);
+    assert.equal(road.bridgeAt(start + shift - 1), null);
+    const objects = road.objects(m.travel).filter((o) => o.world >= road.end);
+    assert.equal(objects.filter((o) => o.type === 'tower').length, towers);
+    for (const o of objects) {
+      if (o.type === 'tower')
+        assert.ok(o.world > start + shift && o.world < end + shift);
+      if (o.type === 'rail') assert.ok(o.start <= o.world && o.world <= o.stop);
+    }
+  }
+});
+
+test('ferries, flights and the last stop never draw another city across the water', () => {
+  for (const args of [
+    ['AOMORI', 'tohoku', 1],
+    ['HAKODATE', 'hakodate'],
+    ['MATSUYAMA'],
+    ['KAGOSHIMA', 'saga'],
+    ['NAHA'],
+    ['ISHIGAKI'],
+  ]) {
+    const m = approach(...args);
+    assert.equal(m.japan, japanRoad(m.scene));
+    assert.ok(m.japan.objects(m.travel).every((o) => o.world < m.japan.end));
+  }
+});

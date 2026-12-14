@@ -25,7 +25,7 @@ export function collection(gallery) {
     if (!goals.has(region)) goals.set(region, new Set());
     goals.get(region).add(goal);
   }
-  // A destination ticks off a set requirement. Only a complete set puts
+  // Finishing a region ticks off a set requirement. Only a complete set puts
   // its recordings on the stereo. The theme starts with its slot filled.
   const songs = [...releases.values()].map((song, index) => ({
     ...song,
@@ -97,7 +97,7 @@ const $ = (id) => document.getElementById('jp-' + id);
 const count = (songs, field) =>
   songs.filter((s) => s[field]).length + '/' + songs.length;
 
-export function recordShelf(sound, t, plan) {
+export function recordShelf(sound, t, showHint) {
   const picker = $('mix');
   const play = $('play-set');
   const note = $('audio-note');
@@ -151,7 +151,7 @@ export function recordShelf(sound, t, plan) {
         button.disabled = true;
       } else {
         action.textContent = t('jpFind');
-        button.onclick = () => plan(song);
+        button.onclick = () => showHint(song);
       }
     }
     return { li, button, title, action, song };

@@ -85,6 +85,11 @@ export function createRally(storage) {
       return true;
     },
     importJourney(run) {
+      if (run.drive) {
+        for (const row of run.drive.rows)
+          if (row.name !== 'EARLIER SAVE') stamp(row.name);
+        return;
+      }
       for (const row of run.ledger.cities) {
         if (row) stamp(sceneForStage(row.index, run.routeChoices).name);
       }

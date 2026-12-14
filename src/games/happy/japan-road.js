@@ -6,10 +6,20 @@ import {
   sceneryNoise,
 } from './building-layout.js';
 import { streetMaterial } from './city-roads.js';
-import { JAPAN_SCENES } from './itinerary.js';
+import { JAPAN_SCENES, SCENES } from './itinerary.js';
+import { nextRoad } from './drive-network.js';
 import { createCanvas } from './canvas.js';
 import { DEFINITIONS } from './weather.js';
-import { japanCourse } from './route.js';
+import {
+  japanCourse,
+  PLAYER_Z,
+  bridgeAt,
+  distanceAt,
+  heightAt,
+  lateralAt,
+  smooth,
+} from './route.js';
+import { objects as highwayObjects } from './world.js';
 import { drawPanorama } from './japan-panorama.js';
 import { KANMON_TOWERS } from './road-structures.js';
 
@@ -68,6 +78,8 @@ const skies = {
   okinawa: ['clear', 'showers', 'clear', 'sunset'],
 };
 
+const towerRange = 5500;
+const backgroundRange = 1900;
 const roads = new WeakMap();
 export function japanRoad(scene) {
   if (roads.has(scene)) return roads.get(scene);
@@ -115,9 +127,9 @@ export function japanRoad(scene) {
         z + (o.length || 0) / 2 > 8 &&
         z <
           (o.type === 'tower'
-            ? 5500
+            ? towerRange
             : o.category === 'background'
-              ? 1900
+              ? backgroundRange
               : 1100)
       )
         visible.push({ ...o, z });
@@ -126,6 +138,72 @@ export function japanRoad(scene) {
   };
   roads.set(scene, route);
   return route;
+}
+
+// Each chapter uses its own distance scale. Project the first stretch of the
+// road ahead in the current coordinate system until the checkpoint takes over.
+export function connectedRoad(scene, travel, run) {
+  const road = japanRoad(scene);
+  if (!run?.drive || road.end - travel > towerRange) return road;
+  const target = nextRoad(run);
+  if (!target || target.crossing) return road;
+  const next = (JAPAN_SCENES[target.region] ?? SCENES)[target.index];
+  const ahead = target.region
+    ? japanRoad(next)
+    : {
+        start: distanceAt(next.start) + PLAYER_Z,
+        mat: streetMaterial({ from: next, to: next, mix: 0 }),
+        bridgeAt,
+        height: heightAt,
+        lateral: lateralAt,
+        objects: highwayObjects,
+      };
+  const shift = road.end - ahead.start;
+  const base = ahead.height(ahead.start);
+  return {
+    ...road,
+    approach: {
+      scene: next,
+      mat: ahead.mat,
+      shoreSide: next.shoreSide ?? (next.shore ? -1 : 0),
+    },
+    bridgeAt(world) {
+      return world < road.end
+        ? road.bridgeAt(world)
+        : ahead.bridgeAt(world - shift);
+    },
+    height(world) {
+      return world < road.end
+        ? road.height(world)
+        : ahead.height(world - shift) - base;
+    },
+    lateral(camera, z) {
+      const until = road.end - camera - PLAYER_Z;
+      const local = road.lateral(camera, z) * smooth(0, 192, until);
+      if (camera + z <= road.end) return local;
+      // Join tangents at the car, keeping the destination's bends at their
+      // own depth even when the next road runs back through an earlier city.
+      const depth = z - until;
+      return local + (ahead.lateral(ahead.start - PLAYER_Z, depth) * depth) / z;
+    },
+    objects(camera) {
+      const visible = road.objects(camera);
+      if (road.end - camera > backgroundRange && next.bridge !== 'suspension')
+        return visible;
+      for (const obj of ahead.objects(camera - shift)) {
+        if (
+          obj.world < ahead.start ||
+          !['prop', 'rail', 'tower', 'japanSign'].includes(obj.type)
+        )
+          continue;
+        obj.world += shift;
+        if (obj.start !== undefined) obj.start += shift;
+        if (obj.stop !== undefined) obj.stop += shift;
+        visible.push(obj);
+      }
+      return visible;
+    },
+  };
 }
 
 // Street furniture, trees and shop fronts are pinned to the road rather than

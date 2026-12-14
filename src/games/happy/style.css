@@ -1004,6 +1004,16 @@ body[data-controls='gestures'][data-screen='running'] #happy-road {
     12px ArcadeMono,
     monospace;
 }
+#checkpoint-card {
+  float: left;
+  width: clamp(38px, 12vw, 54px);
+  height: auto;
+  border: 2px solid #fff2db;
+  border-bottom-width: 5px;
+  margin-right: 8px;
+  transform: rotate(-4deg);
+  image-rendering: pixelated;
+}
 .checkpoint-result strong {
   display: block;
   color: var(--cyan);
@@ -1207,6 +1217,9 @@ body[data-screen='crashed'] .start-actions {
     font-size: 7px;
     padding: 5px;
   }
+  #checkpoint-card {
+    width: 28px;
+  }
   .checkpoint-result strong {
     margin-bottom: 4px;
   }
@@ -1372,10 +1385,8 @@ body[data-screen='crashed'] .start-actions {
   border-top: 1px solid var(--line);
   padding-block: 0.7rem;
 }
-.garage-departures {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
+#garage-drive {
+  width: 100%;
   margin-bottom: 0.7rem;
 }
 #garage-reward {

@@ -1,6 +1,10 @@
-// A cutaway deck keeps the open roadster visible during both sea crossings.
-export function drawTransfer(ctx, region, elapsed = 0, reduced = false) {
-  const south = region === 'okinawa';
+const coasts = ['north', 'south', 'hiroshima', 'motobu', 'flight'];
+
+// Each leg gets a separate view of its destination. The ship, water, car
+// and passengers are composited at the game's native pixel resolution.
+export function drawTransfer(ctx, type, elapsed = 0, reduced = false, art) {
+  const flight = type === 'flight' || type === 'okinawa';
+  const tropical = flight || type === 'motobu';
   const t = reduced ? 1.75 : Math.max(0, Math.min(elapsed, 3.5));
   const { sin, cos, round } = Math;
   const dark = '#1f1737',
@@ -60,13 +64,25 @@ export function drawTransfer(ctx, region, elapsed = 0, reduced = false) {
     }
   }
   function coast() {
+    const cell = coasts.indexOf(type);
+    if (art?.coasts && cell >= 0) {
+      ctx.drawImage(art.coasts, 0, 140 * cell, 320, 140, 0, 0, 320, 140);
+      for (let i = 0; i < 60; i++) {
+        const y = 101 + ((i * 17) % 39);
+        const x = (i * 73 + 3 * sin(2 * t + i)) % 320;
+        const gleam = sin(3.5 * t + i * 13);
+        if (gleam > 0)
+          rect(gleam > 0.92 ? '#fff7cdbb' : '#e6faf855', x, y, 2 + (i % 4));
+      }
+      return;
+    }
     gradient(
       0,
       85,
-      south ? '#3687bd' : '#4d377b',
-      south ? '#ffdfae' : '#ffa27b',
+      tropical ? '#3687bd' : '#4d377b',
+      tropical ? '#ffdfae' : '#ffa27b',
     );
-    const sx = south ? 242 : 187;
+    const sx = tropical ? 242 : 187;
     for (let i = -19; i <= 19; i++) {
       const w = round(Math.sqrt(19 * 19 - i * i));
       rect(white, sx - w, 49 + i, w * 2 + 1);
@@ -77,12 +93,13 @@ export function drawTransfer(ctx, region, elapsed = 0, reduced = false) {
       const h = round(
         15 + sin(x * 0.04) * 7 + sin(0.092 * x) * 4 + cos(0.33 * x),
       );
-      rect(south ? '#64949f' : '#775d91', x, 85 - h, 1, h);
-      if (!south && h > 19) rect('#efd3ec', x, 85 - h, 1, Math.max(1, h - 21));
+      rect(tropical ? '#64949f' : '#775d91', x, 85 - h, 1, h);
+      if (!tropical && h > 19)
+        rect('#efd3ec', x, 85 - h, 1, Math.max(1, h - 21));
       const near = round(7 + 6 * cos(x * 0.05) + sin(0.46 * x));
-      rect(south ? '#357078' : '#493c69', x, 86 - near, 1, near);
+      rect(tropical ? '#357078' : '#493c69', x, 86 - near, 1, near);
     }
-    if (south) {
+    if (tropical) {
       island(16, 76);
       island(275, 76);
     } else {
@@ -109,8 +126,8 @@ export function drawTransfer(ctx, region, elapsed = 0, reduced = false) {
     gradient(
       85,
       55,
-      south ? '#54d2ce' : '#a97aa0',
-      south ? '#215570' : '#32335c',
+      tropical ? '#54d2ce' : '#a97aa0',
+      tropical ? '#215570' : '#32335c',
     );
     for (let i = 0; i < 175; i++) {
       const y = 86 + ((i * 19) % 54),
@@ -129,6 +146,10 @@ export function drawTransfer(ctx, region, elapsed = 0, reduced = false) {
   function crew(x, y) {
     for (let i = 0; i < 2; i++) {
       const px = x + 11 * i;
+      if (art?.portraits) {
+        ctx.drawImage(art.portraits[i], px, y - 1, 10, 10);
+        continue;
+      }
       rect(dark, px, y, 10, 8);
       rect(i ? '#cf8455' : '#ffe88a', px + 2, y + 1, 6, 6);
       rect('#e49c75', px + 3, y + 3, 4, 4);
@@ -162,7 +183,7 @@ export function drawTransfer(ctx, region, elapsed = 0, reduced = false) {
     rect(white, x + 38, y + 15, 7);
   }
   function ship() {
-    const x = round((south ? 32 : 9) + (south ? 35 : 47) * t);
+    const x = round((flight ? 32 : 9) + (flight ? 35 : 47) * t);
     const y = round(113 + sin(3 * t));
     const steel = '#536185';
     // Wake, dark keel and red waterline.
@@ -173,6 +194,16 @@ export function drawTransfer(ctx, region, elapsed = 0, reduced = false) {
         x + 13 - d,
         y - 1 + d * 0.08 + (i % 5),
         3 + (i % 9),
+      );
+    }
+    for (let i = 0; i < 10; i++) {
+      const spread = sin(4 * t + i * 3);
+      rect(
+        i % 3 === 0 ? '#ff68b58a' : '#16153088',
+        x + 13 + spread * 4 + i * 2,
+        y + 2 + 2 * i,
+        102 - i * 6,
+        1,
       );
     }
     rect('#18173977', x + 14, y, 107, 3);
@@ -186,20 +217,25 @@ export function drawTransfer(ctx, region, elapsed = 0, reduced = false) {
     // The car is tied down inside the hold.
     rect(steel, x + 8, y - 32, 117, 16);
     rect(dark, x + 47, y - 31, 45, 15);
-    rect(pink, x + 52, y - 24, 35, 6);
-    rect('#aa2367', x + 54, y - 20, 30, 2);
-    rect(white, x + 54, y - 24, 30);
-    for (let i = 0; i < 5; i++) rect(mint, x + 73 + i, y - 29 + i, 2);
-    for (const dx of [57, 77]) {
-      rect(dark, x + dx, y - 21, 6, 6);
-      rect(white, x + dx + 1, y - 20, 4, 4);
-      rect(steel, x + dx + 2, y - 19, 2, 2);
-      rect('#864257', x + dx - 4, y - 28, 3, 4);
+    if (art?.sideCar) {
+      rect('#9db0c6', x + 47, y - 18, 45, 2);
+      ctx.drawImage(art.sideCar, x + 48, y - 31, 43, 14);
+    } else {
+      rect(pink, x + 52, y - 24, 35, 6);
+      rect('#aa2367', x + 54, y - 20, 30, 2);
+      rect(white, x + 54, y - 24, 30);
+      for (let i = 0; i < 5; i++) rect(mint, x + 73 + i, y - 29 + i, 2);
+      for (const dx of [57, 77]) {
+        rect(dark, x + dx, y - 21, 6, 6);
+        rect(white, x + dx + 1, y - 20, 4, 4);
+        rect(steel, x + dx + 2, y - 19, 2, 2);
+        rect('#864257', x + dx - 4, y - 28, 3, 4);
+      }
     }
     for (const dx of [13, 22, 31, 100, 109, 118])
       rect(dark, x + dx, y - 27, 4, 5);
     rect(white, x + 6, y - 34, 122, 3);
-    if (south) {
+    if (flight) {
       for (let i = 0; i < 4; i++) {
         const left = x + 9 + i * 24;
         rect(dark, left, y - 48, 24, 14);
@@ -213,7 +249,7 @@ export function drawTransfer(ctx, region, elapsed = 0, reduced = false) {
       crew(x + 59, y - 46);
       rect(pink, x + 11, y - 36, 111, 2);
     }
-    const cabin = x + (south ? 101 : 85);
+    const cabin = x + (flight ? 101 : 85);
     rect(white, cabin, y - 56, 26, 20);
     rect(dark, cabin - 1, y - 54, 30, 7);
     for (let j = 0; j < 4; j++) rect(mint, cabin + 2 + j * 6, y - 53, 4, 4);
@@ -230,8 +266,13 @@ export function drawTransfer(ctx, region, elapsed = 0, reduced = false) {
   ctx.beginPath();
   ctx.rect(0, 0, 320, 140);
   ctx.clip();
+  ctx.imageSmoothingEnabled = false;
   coast();
+  if (type === 'south') {
+    ctx.translate(320, 0);
+    ctx.scale(-1, 1);
+  }
   ship();
-  if (south) plane();
+  if (flight) plane();
   ctx.restore();
 }

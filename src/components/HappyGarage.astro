@@ -20,18 +20,7 @@ for (const [name, landmark] of Object.entries(JAPAN_STAMPS))
     <form method="dialog"><button data-copy="shareClose">閉じる</button></form>
   </header>
   <HappyClub />
-  <div class="garage-departures">
-    <button class="primary" id="garage-drive" type="button"></button>
-    <button
-      id="jp-garage"
-      type="button"
-      data-copy="jpTour"
-      aria-haspopup="dialog">全国ツアー</button
-    >
-    <button id="launch-trial" data-copy="driveTrial" type="button"
-      >分岐を走る</button
-    >
-  </div>
+  <button class="primary" id="garage-drive" type="button"></button>
   <fieldset class="garage-bays">
     <legend data-copy="yourCars">愛車</legend>
     {
@@ -183,8 +172,8 @@ for (const [name, landmark] of Object.entries(JAPAN_STAMPS))
     >
   </details>
   <section aria-labelledby="trial-title">
-    <h3 id="trial-title" data-copy="forkTrial">新宿分岐タイムトライアル</h3>
-    <p id="trial-guide"></p>
+    <h3 id="trial-title" data-copy="forkTrial">新宿分岐の走行記録</h3>
+    <p id="trial-guide" data-copy="trialGuide"></p>
     <div id="trial-records" hidden>
       <span data-copy="trialBest">自己ベスト</span>
       <ul>

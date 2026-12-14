@@ -59,14 +59,6 @@
 #jp-album:lang(ja) {
   flex-grow: 1.23;
 }
-#jp-arrival #jp-reward {
-  width: 100%;
-  margin-top: 6px;
-  border-color: #49baac;
-  color: #9affed;
-  background: #15242d;
-  overflow-wrap: anywhere;
-}
 #jp-mix,
 #jp-play-set {
   display: block;

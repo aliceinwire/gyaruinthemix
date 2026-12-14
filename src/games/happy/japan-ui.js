@@ -1,59 +1,25 @@
 import { chapters } from './japan.js';
 import { JAPAN_SCENES } from './itinerary.js';
 import { japanRadio, stations } from './japan-radio.js';
-import {
-  collection,
-  mixLabel,
-  musicRewards,
-  recordShelf,
-  sets,
-} from './japan-records.js';
-import { drawTransfer } from './japan-transfer.js';
+import { collection, mixLabel, recordShelf } from './japan-records.js';
+import { regionGuide } from './drive-network.js';
 
 const $ = (name) => document.getElementById('jp-' + name);
 
-export function japanPlanner({
-  japan,
-  t,
-  sound,
-  rally,
-  renderer,
-  drive,
-  original,
-  reduced,
-}) {
+export function japanPlanner({ japan, t, sound, rally, renderer, reduced }) {
   const radio = japanRadio($('radio'), sound, t, showRecords);
   const dialog = $('dialog');
-  let region = japan.latest();
-  let goal = 0;
-  let objective = region;
-  let hub = 0;
+  const shelf = recordShelf(sound, t, showHint);
+  let region = chapters[0];
   let photo;
   let photoCar;
-  let tab = 'plan';
-  const shelf = recordShelf(sound, t, (song) => {
-    const destination =
-      song.key === 'tokyo'
-        ? japan.onward(region)
-        : song.key === 'secret'
-          ? (song.region ?? region)
-          : song.regions.includes(region)
-            ? region
-            : song.key;
-    choose(destination);
-    if (song.key === 'secret' && song.missing && !japan.saved(destination)) {
-      goal = song.missing;
-      refreshGoals();
-    }
-    dialog.scrollTop = 0;
-    $('region').focus({ preventScroll: true });
-  });
+  let tab = 'log';
 
   function tabs(next, selected) {
     tab = next;
-    for (const key of ['plan', 'album', 'records'])
+    for (const key of ['log', 'album', 'records'])
       $(key).setAttribute('aria-pressed', String(tab === key));
-    $('trips').hidden = tab !== 'plan';
+    $('trips').hidden = tab !== 'log';
     $('photos').hidden = tab !== 'album';
     $('collection').hidden = tab !== 'records';
     const gallery = japan.gallery();
@@ -100,181 +66,128 @@ export function japanPlanner({
     picture();
     dialog.scrollTop = 0;
   }
-  function confirm(active) {
-    $('confirm').hidden = !active;
-    $('actions').hidden = active;
-    if (active) $('back').focus();
+  function goalRow(id, item, index, earned) {
+    const row = document.createElement('li');
+    row.dataset.goal = index;
+    row.classList.toggle('earned', earned);
+    const text = document.createElement('span');
+    const title = document.createElement('strong');
+    title.textContent = [
+      id === 'tokyo' ? '' : t(index ? 'club_' + item.activity : 'jpCruise'),
+      item.title,
+      earned ? '✓' : item.progress,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    const hint = document.createElement('small');
+    hint.textContent = index || id === 'tokyo' ? item.objective : t('jpFinish');
+    text.append(title, hint);
+    const sticker = document.createElement('canvas');
+    sticker.width = sticker.height = 64;
+    sticker.setAttribute('aria-hidden', 'true');
+    renderer().drawJapanSticker(sticker, id, index);
+    row.append(text, sticker);
+    return row;
   }
-  function refreshGoals() {
-    const options = japan.options(region, t);
-    $('goals').replaceChildren(
-      ...options.map((item, i) => {
-        const label = document.createElement('label');
-        const radio = document.createElement('input');
-        radio.type = 'radio';
-        radio.name = 'jp-goal';
-        radio.value = i;
-        radio.checked = objective === region && i === goal;
-        const text = document.createElement('span');
-        const title = document.createElement('strong');
-        title.textContent = [
-          t(i ? 'club_' + item.activity : 'jpCruise'),
-          item.title,
-          japan.available(region, i) ? '✓' : item.progress,
-        ]
-          .filter(Boolean)
-          .join(' · ');
-        const hint = document.createElement('small');
-        hint.textContent = item.objective;
-        text.append(title, hint);
-        const sticker = document.createElement('canvas');
-        sticker.width = sticker.height = 64;
-        sticker.setAttribute('aria-hidden', 'true');
-        renderer().drawJapanSticker(sticker, region, i);
-        label.append(radio, text, sticker);
-        return label;
-      }),
-    );
-    const others = japan
-      .visited()
-      .filter((id) => id !== region)
-      .flatMap((id) =>
-        japan
-          .options(id, t)
-          .flatMap((item, i) =>
-            !i || japan.available(id, i)
-              ? []
-              : [
-                  new Option(
-                    [t('jp_' + id), item.title, item.progress].join(' · '),
-                    id + '-' + i,
-                  ),
-                ],
-          ),
-      );
-    $('away').hidden = !others.length;
-    $('extra').replaceChildren(new Option(t('jpAway'), ''), ...others);
-    $('away-hint').hidden = objective === region;
-    if (objective !== region) {
-      $('extra').value = objective + '-' + goal;
-      const item = japan.options(objective, t)[goal];
-      $('away-hint').textContent =
-        t('club_' + item.activity) + ' · ' + item.objective;
+
+  function chapter(id, gallery) {
+    const details = document.createElement('details');
+    details.dataset.chapter = id;
+    const earned = gallery.filter((e) => e.region === id).map((e) => e.goal);
+    const options = japan.options(id, t);
+    const summary = document.createElement('summary');
+    const banner = document.createElement('img');
+    banner.className = 'jp-banner';
+    banner.src = '/game/art/japan-destinations.png';
+    banner.alt = '';
+    banner.style.objectPosition =
+      'center ' + (100 * chapters.indexOf(id)) / (chapters.length - 1) + '%';
+    const title = document.createElement('strong');
+    title.textContent = t('jp_' + id);
+    const count = document.createElement('span');
+    count.textContent =
+      t('jpArchive') + ' ' + earned.length + '/' + options.length;
+    summary.append(banner, title, count);
+
+    const guide = document.createElement('p');
+    guide.className = 'jp-guide';
+    guide.textContent = t('jpRoute') + ' · ' + regionGuide(id);
+    const stops = document.createElement('ol');
+    stops.className = 'jp-stops';
+    for (const { name, road } of JAPAN_SCENES[id]) {
+      const stop = document.createElement('li');
+      const stamped = rally.stamped(name);
+      stop.classList.toggle('earned', stamped);
+      stop.textContent = (stamped ? '✓ ' : '') + name;
+      stop.setAttribute('aria-label', stop.textContent + ' ' + road);
+      stops.append(stop);
     }
-    $('perk').textContent = [
-      japan.available(region, 0) ? '✓ ' + t('jpRegionGarage') : t('jpBonus'),
-      options[0].perk,
-    ].join(' · ');
-  }
-  function plan() {
-    tabs('plan');
-    confirm(false);
-    const visited = japan.visited();
-    const roads = JAPAN_SCENES[region];
-    const save = japan.saved(region);
-    $('region').replaceChildren(
-      ...chapters.map(
-        (id) =>
-          new Option(
-            (visited.includes(id) ? '✓ ' : '') +
-              t('jp_' + id) +
-              ' · ' +
-              JAPAN_SCENES[id].at(-1).name,
-            id,
-          ),
-      ),
+    const goals = document.createElement('ul');
+    goals.className = 'jp-goals';
+    goals.append(
+      ...options.map((item, i) => goalRow(id, item, i, earned.includes(i))),
     );
-    $('region').value = region;
-    const pref = new Set(
+    const perk = document.createElement('p');
+    perk.className = 'jp-perk';
+    perk.textContent =
+      (earned.includes(0) ? '✓ ' : '') + t('jpBonus') + ' · ' + options[0].perk;
+    details.append(summary, guide, stops, goals, perk);
+    return details;
+  }
+
+  function showLog(id = region) {
+    const gallery = tabs('log');
+    const prefectures = new Set(
       Object.values(JAPAN_SCENES)
         .flat()
         .filter((s) => rally.stamped(s.name))
         .map((s) => s.prefecture),
     );
-    $('progress').textContent = t('jpProgress') + ' ' + pref.size + '/47';
-    $('destination').textContent = roads[hub].name + ' → ' + roads.at(-1).name;
-    const row = chapters.indexOf(region);
-    $('banner').style.objectPosition =
-      'center ' + (100 * row) / (chapters.length - 1) + '%';
-    $('list').replaceChildren(
-      ...roads.map(({ name, road }, index) => {
-        const li = document.createElement('li');
-        li.classList.toggle('earned', rally.stamped(name));
-        li.classList.toggle('skipped', index < hub);
-        li.textContent = (rally.stamped(name) ? '✓ ' : '') + name;
-        li.setAttribute('aria-label', name + ' ' + road);
-        return li;
+    $('progress').textContent =
+      t('jpProgress') + ' ' + prefectures.size + '/47';
+    $('regions').textContent =
+      t('jpLog') + ' ' + japan.visited().length + '/' + chapters.length;
+    const entries = [region, ...chapters.filter((key) => key !== region)];
+    $('chapters').replaceChildren(
+      ...entries.map((key) => {
+        const details = chapter(key, gallery);
+        details.open = key === id;
+        return details;
       }),
     );
-    $('hubs').hidden = !visited.includes(region);
-    $('hub').replaceChildren(
-      ...roads.map((stop, i) => new Option(stop.name + ' · ' + stop.road, i)),
+    $('tokyo').replaceChildren(
+      goalRow(
+        'tokyo',
+        japan.options('tokyo', t)[0],
+        0,
+        japan.available('tokyo', 0),
+      ),
     );
-    $('hub').value = hub;
-    refreshGoals();
-    $('resume').hidden = !save;
-    if (save) {
-      const option = japan.options(save.objective, t)[save.goal];
-      $('resume').textContent =
-        t('jpResume') +
-        ' · ' +
-        roads[save.save.checkpoint].name +
-        ' / ' +
-        t(save.goal ? 'club_' + option.activity : 'jpCruise');
-    }
-    $('start').classList.toggle('primary', !save);
-    $('resume').classList.toggle('primary', !!save);
-    $('start').textContent =
-      t(save ? 'jpNew' : 'jpLaunch') + ' · ' + roads[hub].name;
-    $('original').hidden = false;
+    dialog.scrollTop = 0;
   }
-  function choose(id) {
-    region = id;
-    const save = japan.saved(id);
-    goal = save?.goal ?? 0;
-    objective = save?.objective ?? region;
-    if (objective !== region && japan.available(objective, goal)) {
-      objective = region;
-      goal = 0;
-    }
-    hub = 0;
-    plan();
+
+  function showHint(song) {
+    const id =
+      song.key === 'secret'
+        ? (song.region ?? region)
+        : song.regions.includes(region)
+          ? region
+          : song.key;
+    showLog(id);
+    const page =
+      id === 'tokyo'
+        ? $('tokyo')
+        : $('chapters').querySelector('details[open]');
+    const hint = page.querySelector(
+      '[data-goal="' + (song.missing ?? 0) + '"]',
+    );
+    hint.tabIndex = -1;
+    hint.focus({ preventScroll: true });
+    page.scrollIntoView({ block: 'start' });
+    hint.scrollIntoView({ block: 'nearest' });
   }
-  function launch(resume = false) {
-    dialog.close();
-    drive({ region, goal, objective, start: hub, resume });
-  }
-  $('original').onclick = () => {
-    dialog.close();
-    original();
-  };
-  $('region').onchange = () => choose($('region').value);
-  $('goals').onchange = (event) => {
-    objective = region;
-    goal = Number(event.target.value);
-    $('extra').value = '';
-    $('away-hint').hidden = true;
-    confirm(false);
-  };
-  $('extra').onchange = () => {
-    const [id, index] = $('extra').value.split('-');
-    objective = id || region;
-    goal = Number(index || 0);
-    confirm(false);
-    refreshGoals();
-  };
-  $('hub').onchange = () => {
-    hub = Number($('hub').value);
-    plan();
-  };
-  $('start').onclick = () => (japan.saved(region) ? confirm(true) : launch());
-  $('resume').onclick = () => launch(true);
-  $('back').onclick = () => {
-    confirm(false);
-    $('start').focus();
-  };
-  $('replace').onclick = () => launch();
-  $('plan').onclick = plan;
+
+  $('log').onclick = () => showLog();
   $('records').onclick = () => showRecords();
   $('album').onclick = () => showAlbum(photo);
   $('ending').onchange = () => {
@@ -306,24 +219,8 @@ export function japanPlanner({
   });
   $('album').addEventListener('click', play);
   return {
-    reward(trip) {
-      const button = $('reward');
-      const { songs, mixes, advance } = musicRewards(
-        trip.album,
-        japan.gallery(),
-      );
-      button.hidden = !advance;
-      if (!advance) return;
-      const label = mixes.length
-        ? mixes.map((id) => sets[id][0]).join(' / ')
-        : mixLabel(advance);
-      const added = songs.length ? ' +' + songs.length : '';
-      button.textContent = t('jpRecords') + added + ' · ' + label + ' ›';
-      button.onclick = () => {
-        choose(trip.region);
-        dialog.showModal();
-        showRecords(mixes[0] || advance.mix);
-      };
+    remember(ending) {
+      photo = ending;
     },
     showRadio() {
       if (!renderer()) return;
@@ -332,49 +229,62 @@ export function japanPlanner({
     },
     show(id, ending) {
       if (!renderer()) return;
-      choose(id ?? japan.latest());
+      region = chapters.includes(id) ? id : chapters[0];
       dialog.showModal();
       dialog.scrollTop = 0;
       if (ending) {
         showAlbum(ending);
         play();
-      }
+      } else showLog();
     },
     refresh() {
       if (dialog.open) {
         if (tab === 'album') showAlbum(photo);
         else if (tab === 'records') tabs('records');
-        else plan();
+        else showLog();
       }
     },
   };
 }
 
-export function crossingControls() {
+export function crossingControls(renderer) {
   const canvas = $('crossing');
-  const ctx = canvas.getContext('2d');
+  const overlay = $('transfer');
   let age = 0;
+  let scene;
   function stop() {
-    $('transfer').hidden = true;
+    scene = null;
+    overlay.hidden = true;
+  }
+  function refresh(run, t) {
+    if (!scene) return;
+    $('crossing-name').textContent = t('jpCrossing_' + scene);
+    renderer().drawCrossing(canvas, scene, age, run);
   }
   $('skip').onclick = stop;
   return {
-    start(run, t) {
-      const region = run.japan?.region;
+    start(run, t, type) {
       age = 0;
-      $('crossing-name').textContent = t(
-        region === 'hokkaido' ? 'jpCoast' : 'jpFlight',
-      );
-      drawTransfer(ctx, region, age, run.reducedMotion);
-      $('transfer').hidden = false;
+      scene = type;
+      refresh(run, t);
+      overlay.hidden = false;
     },
     stop,
-    active: () => !$('transfer').hidden,
+    refresh,
+    pause() {
+      overlay.hidden = true;
+    },
+    resume(run, t) {
+      if (!scene) return;
+      refresh(run, t);
+      overlay.hidden = false;
+    },
+    active: () => !overlay.hidden,
     tick(run, dt) {
       age += dt;
       if (age >= 3.5) stop();
       else if (!run.reducedMotion)
-        drawTransfer(ctx, run.japan.region, age, false);
+        renderer().drawCrossing(canvas, scene, age, run);
     },
   };
 }

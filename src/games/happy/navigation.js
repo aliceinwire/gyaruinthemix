@@ -212,7 +212,10 @@ export function routeChoicesAt(run) {
     ? { ...run.routeChoices, [run.routePreview.id]: run.routePreview.side }
     : run.routeChoices;
 }
-export function updateRouteChoice(run, previous, steer) {
+export function exitSide(lane) {
+  return lane >= 0.55 ? 1 : lane <= -0.55 ? -1 : 0;
+}
+export function updateRouteChoice(run, previous) {
   if (run.japan) return;
   const f = FORKS.find(
     (f) =>
@@ -224,14 +227,7 @@ export function updateRouteChoice(run, previous, steer) {
     run.routePreview = null;
     return;
   }
-  const side =
-    Math.abs(steer) > 0.15
-      ? Math.sign(steer)
-      : Math.abs(run.lane) > 0.24
-        ? Math.sign(run.lane)
-        : run.routePreview?.id === f.id
-          ? run.routePreview.side
-          : 0;
+  const side = exitSide(run.lane);
   run.routePreview = side ? { id: f.id, side } : null;
   if (run.progress >= f.time) {
     run.routeChoices[f.id] = side || f.choose;

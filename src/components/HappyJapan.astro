@@ -1,54 +1,25 @@
 <dialog id="jp-dialog" aria-labelledby="jp-title">
-  <header class="share-header">
-    <h2 id="jp-title" data-copy="jpTour">全国ツアー</h2>
-    <form method="dialog"><button data-copy="shareClose">閉じる</button></form>
-  </header>
-  <nav class="jp-tabs" aria-labelledby="jp-title">
-    <button id="jp-plan" type="button" data-copy="jpChoose">行き先</button>
-    <button id="jp-album" type="button"></button>
-    <button id="jp-records" type="button"></button>
-  </nav>
+  <div class="jp-head">
+    <header class="share-header">
+      <h2 id="jp-title" data-copy="jpTour">旅の記録</h2>
+      <form method="dialog">
+        <button data-copy="shareClose">閉じる</button>
+      </form>
+    </header>
+    <nav class="jp-tabs" aria-labelledby="jp-title">
+      <button id="jp-log" type="button" data-copy="jpLog">エリア</button>
+      <button id="jp-album" type="button"></button>
+      <button id="jp-records" type="button"></button>
+    </nav>
+  </div>
   <section id="jp-trips">
-    <label class="jp-picker">
+    <div class="jp-counts">
       <span id="jp-progress"></span>
-      <select id="jp-region" data-copy-label="jpChoose"></select>
-    </label>
-    <div class="jp-landscape">
-      <img
-        id="jp-banner"
-        width="480"
-        height="972"
-        src="/game/art/japan-destinations.png"
-        loading="lazy"
-        alt=""
-      />
-      <strong id="jp-destination"></strong>
+      <span id="jp-regions"></span>
     </div>
-    <ol id="jp-list" data-copy-label="jpChoose"></ol>
-    <label id="jp-hubs" class="jp-picker" hidden>
-      <span data-copy="jpHub"></span><select id="jp-hub"></select>
-    </label>
-    <fieldset>
-      <legend data-copy="jpGoal">目標を選ぼ</legend>
-      <div id="jp-goals"></div>
-      <label id="jp-away" class="jp-picker" hidden>
-        <select id="jp-extra" data-copy-label="jpAway"></select>
-      </label>
-      <small id="jp-away-hint" hidden></small>
-    </fieldset>
-    <div id="jp-actions">
-      <button id="jp-resume" type="button" hidden></button>
-      <button id="jp-start" type="button" class="primary"></button>
-    </div>
-    <div id="jp-confirm" hidden>
-      <span data-copy="jpReplace"></span>
-      <button id="jp-back" data-copy="jpNo" type="button"></button>
-      <button id="jp-replace" data-copy="jpNew" type="button" class="primary"
-      ></button>
-    </div>
-    <p id="jp-perk"></p>
-    <p data-copy="jpPrefHint"></p>
-    <button type="button" id="jp-original" data-copy="jpClassic"></button>
+    <p data-copy="jpHint"></p>
+    <div id="jp-chapters"></div>
+    <ul id="jp-tokyo" class="jp-goals"></ul>
   </section>
   <section id="jp-collection" hidden>
     <select id="jp-mix" data-copy-label="jpMix"></select>

@@ -27,3 +27,10 @@ condition = "AND"
 paths = ['''^src/games/happy/simulation\.js$''']
 regexTarget = "secret"
 regexes = ['''^gyaruinthemix\.happy\.journey\.v1$''']
+
+[[allowlists]]
+description = "Public localStorage prefix for the Japan browser fixture"
+condition = "AND"
+paths = ['''^tests/browser/happy-japan\.mjs$''']
+regexTarget = "secret"
+regexes = ['''^gyaruinthemix\.happy\.japan\.v1\.$''']
