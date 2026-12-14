@@ -67,6 +67,7 @@ for (const [name, landmark] of Object.entries(JAPAN_STAMPS))
               </span>
               <span data-part-progress={part} />
               <small data-copy={part + 'Effect'} />
+              {part === 'steering' && <small id="heart-reach" />}
             </>
           </button>
         ))
@@ -98,9 +99,31 @@ for (const [name, landmark] of Object.entries(JAPAN_STAMPS))
           <select id="rebuild-specialty"></select></label
         >
         <p id="rebuild-effect"></p>
+        <table id="rebuild-preview">
+          <thead>
+            <tr>
+              <th scope="col" data-copy="workshop"></th>
+              <th scope="col" data-copy="buildNow"></th>
+              <th scope="col" data-copy="buildAfter"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {
+              [...PARTS, 'reach', 'repeatPoints', 'stampPoints'].map((key) => (
+                <tr data-compare={key}>
+                  <th scope="row" data-copy={key} />
+                  <td />
+                  <td />
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+        <p data-copy="rebuildKeeps"></p>
         <button type="button" id="garage-rebuild" data-copy="confirmBuild"
           >この車を組み直す</button
         >
+        <p id="rebuild-error" role="alert" hidden></p>
       </div>
     </div>
   </section>

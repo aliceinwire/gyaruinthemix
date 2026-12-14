@@ -1459,6 +1459,30 @@ body[data-screen='crashed'] .start-actions {
   background: var(--pink);
   font-weight: bold;
 }
+#rebuild-preview {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+  background: #1e1226;
+}
+#rebuild-preview :is(td, th) {
+  padding: 0.35rem;
+  text-align: center;
+  border-bottom: 1px solid #57334e;
+}
+#rebuild-preview th:first-child {
+  text-align: start;
+  font-weight: normal;
+}
+#rebuild-preview tr > :last-child,
+#heart-reach {
+  color: var(--cyan);
+}
+#rebuild-error {
+  color: #ffcc80;
+  font-weight: bold;
+}
 #chain-strip {
   display: flex;
   flex-wrap: wrap;

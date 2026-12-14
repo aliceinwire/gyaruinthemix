@@ -10,14 +10,22 @@ export function profileStorage(storage, prefix) {
     } catch {}
     return values.get(key);
   }
-  function write(key, value) {
-    values.set(key, value);
+  // Irreversible actions must not become visible only in this tab's cache.
+  function commit(key, value) {
+    if (!storage) return false;
     try {
-      storage?.setItem(prefix + key, value);
-      unsaved.delete(key);
+      storage.setItem(prefix + key, value);
     } catch {
-      unsaved.add(key);
+      return false;
     }
+    values.set(key, value);
+    unsaved.delete(key);
+    return true;
+  }
+  function write(key, value) {
+    if (commit(key, value)) return;
+    values.set(key, value);
+    unsaved.add(key);
   }
   function keys(start) {
     const result = new Set(
@@ -32,5 +40,5 @@ export function profileStorage(storage, prefix) {
     } catch {}
     return [...result];
   }
-  return { read, write, keys };
+  return { read, write, commit, keys };
 }

@@ -6,9 +6,28 @@ import {
   PARTS,
   THRESHOLDS,
   finishPoints,
+  heartReach,
 } from './garage.js';
 
 const $ = (id) => document.getElementById(id);
+const reach = (level) => Math.round(100 * heartReach(level)) + '%';
+
+function compareBuild(build) {
+  const values = {
+    steering: ['Lv ' + build.steering, 'Lv 0'],
+    acceleration: ['Lv ' + build.acceleration, 'Lv 0'],
+    reach: [reach(build.steering), reach(0)],
+    repeatPoints: [0, 1].map((n) => '+' + finishPoints(build.generation + n)),
+    stampPoints: [0, 1].map(
+      (n) => '+' + finishPoints(build.generation + n, true),
+    ),
+  };
+  for (const row of $('rebuild-preview').tBodies[0].rows) {
+    const [now, after] = values[row.dataset.compare];
+    row.cells[1].textContent = now;
+    row.cells[2].textContent = after;
+  }
+}
 
 export function tuningGoal({ target, build, progress }, t) {
   if (!target) return t('fullTune');
@@ -27,6 +46,7 @@ export function garageControls({ garage, tour, rally, t, changed, locks }) {
   }
   function showRebuild() {
     const perk = $('rebuild-specialty').value;
+    $('rebuild-error').hidden = true;
     $('rebuild-effect').textContent = perk
       ? t(perk + 'Effect') + ' ' + t(CHAIN_PERKS[perk] + 'Burst')
       : '';
@@ -76,6 +96,7 @@ export function garageControls({ garage, tour, rally, t, changed, locks }) {
       ).textContent = t('partRank').replace('{rank}', shown[part]);
     }
     $('garage-next').textContent = tuningGoal(state, t);
+    $('heart-reach').textContent = t('reach') + ' · ' + reach(shown.steering);
     const parked = garage.trainingBay(car);
     $('training-guide').hidden = !parked;
     if (parked)
@@ -177,6 +198,7 @@ export function garageControls({ garage, tour, rally, t, changed, locks }) {
       ? t(state.chainPerk + 'Burst')
       : '';
     $('rebuild-choices').hidden = locked || !remaining.length;
+    if (remaining.length) compareBuild(shown);
     const rebuild = $('rebuild-specialty');
     options(rebuild, remaining, rebuild.value);
     showRebuild();
@@ -233,19 +255,35 @@ export function garageControls({ garage, tour, rally, t, changed, locks }) {
     }
   });
   $('rebuild-specialty').addEventListener('change', showRebuild);
-  $('garage-rebuild').addEventListener('click', async () => {
-    if (locked) return;
+  const confirm = $('garage-rebuild');
+  const choice = $('rebuild-specialty');
+  confirm.addEventListener('click', async () => {
+    if (locked || confirm.disabled || !choice.value) return;
     const { id, generation } = shown;
-    const perk = $('rebuild-specialty').value;
-    const rebuild = () => garage.rebuild(id, generation, perk);
-    if (locks) {
-      try {
-        await locks.request('gyaruinthemix.happy.rebuild.' + id, rebuild);
-      } catch {
-        rebuild();
-      }
-    } else rebuild();
-    changed();
+    const perk = choice.value;
+    const rebuild = () =>
+      !locked && shown.id === id && garage.rebuild(id, generation, perk);
+    confirm.disabled = choice.disabled = true;
+    let saved = false;
+    try {
+      saved = locks
+        ? await locks.request('gyaruinthemix.happy.rebuild.' + id, rebuild)
+        : rebuild();
+    } catch {
+      // Never retry outside a failed cross-tab lock.
+    } finally {
+      confirm.disabled = choice.disabled = false;
+    }
+    if (
+      saved ||
+      shown.id !== id ||
+      garage.state(id).build.generation !== generation
+    ) {
+      changed();
+      return;
+    }
+    $('rebuild-error').textContent = t('rebuildFailed');
+    $('rebuild-error').hidden = false;
   });
   return refresh;
 }

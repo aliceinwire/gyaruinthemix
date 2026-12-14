@@ -169,6 +169,26 @@ export async function checkHappyRally(page) {
   await page.locator('[name="garage-car"][value="roadster"]').check();
   await page.locator('#rebuild-specialty').selectOption('launch');
   assert.match(await page.locator('#rebuild-effect').innerText(), /Brake/);
+  const comparison = (key) =>
+    page.locator('[data-compare="' + key + '"] td').allTextContents();
+  assert.deepEqual(await comparison('steering'), ['Lv 3', 'Lv 0']);
+  assert.deepEqual(await comparison('reach'), ['72%', '48%']);
+  assert.deepEqual(await comparison('repeatPoints'), ['+1', '+2']);
+  assert.deepEqual(await comparison('stampPoints'), ['+2', '+3']);
+  await page.evaluate(() => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key.endsWith('roadster.rebuild.0')) {
+        Storage.prototype.setItem = set;
+        throw new DOMException('Full', 'QuotaExceededError');
+      }
+      return set.call(this, key, value);
+    };
+  });
+  await page.locator('#garage-rebuild').click();
+  await page.locator('#rebuild-error').waitFor();
+  assert.equal(await page.locator('#rebuild-specialty').inputValue(), 'launch');
+  assert.equal(await page.locator('.tune-meter .earned').count(), 12);
   await page.locator('#garage-rebuild').click();
   await page.waitForFunction(
     () => document.querySelector('#garage-specialty').value === 'launch',
@@ -178,6 +198,8 @@ export async function checkHappyRally(page) {
     /0\/3/,
   );
   assert.match(await page.locator('#garage-rate').innerText(), /\+2/);
+  assert.ok(await page.locator('#rebuild-error').isHidden());
+  assert.match(await page.locator('#heart-reach').innerText(), /48%/);
   assert.equal(await page.locator('#garage-chain').inputValue(), 'overdrive');
   await page.locator('#garage-auto').check();
   assert.equal(

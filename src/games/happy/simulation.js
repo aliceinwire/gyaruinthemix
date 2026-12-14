@@ -11,7 +11,7 @@ import {
 import { createChain, breakChain, chargeChain, advanceChain } from './chain.js';
 import { cityEvent } from './chain-events.js';
 import { tourRivals, stepRival } from './rivals.js';
-import { starterBuild } from './garage.js';
+import { heartReach, starterBuild } from './garage.js';
 import { clamp, SCENES, NAV } from './route.js';
 import {
   TRAFFIC,
@@ -617,7 +617,7 @@ function tick(run, input, dt) {
       if (run.collected.has(o.id) || o.time < previous || o.time > run.progress)
         continue;
       const u = (o.time - previous) / (run.progress - previous || 1);
-      const reach = driving ? 0.48 + 0.08 * run.build.steering : 0.48;
+      const reach = heartReach(driving ? run.build.steering : 0);
       if (Math.abs(oldLane + (run.lane - oldLane) * u - o.lane) < reach) {
         run.collected.add(o.id);
         if (frame) frame.heart = true;
