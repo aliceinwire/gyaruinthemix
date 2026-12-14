@@ -182,6 +182,15 @@ export function installGestureInput(
   canvas.addEventListener('lostpointercapture', (event) =>
     controller.cancel(event.pointerId),
   );
+  // A touch still ends on its original canvas after pause releases capture.
+  // Suppress the click that would otherwise land on the newly visible menu.
+  canvas.addEventListener(
+    'touchend',
+    (event) => {
+      if (event.cancelable && !enabled()) event.preventDefault();
+    },
+    { passive: false },
+  );
   canvas.addEventListener('contextmenu', (event) => {
     if (enabled()) event.preventDefault();
   });
