@@ -1,3 +1,4 @@
+import { drawCrown } from './car-evolution.js';
 // Three sky bands, a reflection colour and the position of the sun or moon.
 const skies = {
   hokkaido: ['#263863', '#8fa3cb', '#ffcdaf', '#67889e', 206],
@@ -55,6 +56,7 @@ export function drawJapanEnding(
   elapsed = 0,
   reduced = false,
   sideCar = assets.sideCar,
+  crownedCar,
 ) {
   const t = reduced ? 3 : elapsed;
   const moment = region === 'tokyo' ? 'home' : moments[region][goal - 1];
@@ -620,5 +622,6 @@ export function drawJapanEnding(
   // Leave the door, guests and the two paper keepsakes clear.
   const left = moment === 'cover' || moment === 'invitation' ? 88 : 8;
   drawSouvenir(ctx, assets.souvenirs, region, goal, left, 267, 50);
+  if (crownedCar) drawCrown(ctx, crownedCar, 252, 10, 2);
   ctx.restore();
 }

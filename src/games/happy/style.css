@@ -1355,7 +1355,7 @@ body[data-screen='crashed'] .start-actions {
   right: 0.3rem;
   accent-color: var(--pink);
 }
-.garage-bay canvas {
+.garage-bay [data-car-art] {
   width: 72%;
   max-width: 152px;
   height: auto;
@@ -1457,6 +1457,33 @@ body[data-screen='crashed'] .start-actions {
 #garage-rebuild {
   color: #210d22;
   background: var(--pink);
+  font-weight: bold;
+}
+#rebuild-preview {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+  background: #1e1226;
+}
+#rebuild-preview :is(td, th) {
+  padding: 0.35rem;
+  text-align: center;
+  border-bottom: 1px solid #57334e;
+}
+#rebuild-preview th:first-child {
+  text-align: start;
+  font-weight: normal;
+}
+#rebuild-preview tr > :not(:first-child) {
+  white-space: nowrap;
+}
+#rebuild-preview tr > :last-child,
+#heart-reach {
+  color: var(--cyan);
+}
+#rebuild-error {
+  color: #ffcc80;
   font-weight: bold;
 }
 #chain-strip {
@@ -1589,6 +1616,18 @@ body[data-screen='crashed'] .start-actions {
 }
 #tour-title {
   color: var(--cyan);
+}
+.bay-crown {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  color: #ffda80;
+}
+.bay-crown canvas {
+  width: 29px;
+  height: auto;
+  image-rendering: pixelated;
 }
 .bay-details {
   display: grid;

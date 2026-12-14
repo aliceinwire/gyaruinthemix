@@ -13,6 +13,7 @@ export const CHAIN_PERKS = {
 export const THRESHOLDS = [0, 1, 3, 6];
 export const finishPoints = (generation, newStamp = false) =>
   1 + generation + Number(newStamp);
+export const heartReach = (level) => (48 + 8 * level) / 100;
 export const starterBuild = Object.freeze({
   id: 'roadster',
   steering: 0,
@@ -56,7 +57,9 @@ export function createGarage(storage, rally, tour) {
         }
       }
     }
-    const selected = db.read(car + '.specialty');
+    // Earlier builds stored preferences without a generation prefix.
+    const selected =
+      db.read(group + 'specialty') ?? db.read(car + '.specialty');
     const build = {
       id: car,
       ...(draftKit ? { draftKit: true } : {}),
@@ -70,6 +73,8 @@ export function createGarage(storage, rally, tour) {
     const unfinished = PARTS.filter(
       (part) => build[part] < THRESHOLDS.length - 1,
     );
+    // Earn once per car, including existing maxed-out saves and parked training.
+    if (generation === 3 && !unfinished.length) build.crown = true;
     const preference = db.read(car + '.target');
     const auto = generation > 0 && preference === 'auto';
     const target = auto
@@ -78,7 +83,7 @@ export function createGarage(storage, rally, tour) {
         ? preference
         : unfinished[0];
     const perks = rebuilds.map((perk) => CHAIN_PERKS[perk]);
-    const chosen = db.read(car + '.chain');
+    const chosen = db.read(group + 'chain') ?? db.read(car + '.chain');
     const chainPerk = perks.includes(chosen) ? chosen : perks.at(-1);
     const choices = target
       ? []
@@ -155,8 +160,10 @@ export function createGarage(storage, rally, tour) {
         db.write(car + '.target', part);
     },
     equipChain(car, perk) {
-      if (owns(car) && state(car).perks.includes(perk))
-        db.write(car + '.chain', perk);
+      if (!owns(car)) return;
+      const { build, perks } = state(car);
+      if (perks.includes(perk))
+        db.write(car + '.' + build.generation + '.chain', perk);
     },
     // A city can train one other car once, even after swapping cars or rebuilding.
     trainParked(car, city) {
@@ -170,8 +177,10 @@ export function createGarage(storage, rally, tour) {
       return build.id;
     },
     specialize(car, perk) {
-      if (owns(car) && state(car).unlocks.includes(perk))
-        db.write(car + '.specialty', perk);
+      if (!owns(car)) return;
+      const { build, unlocks } = state(car);
+      if (unlocks.includes(perk))
+        db.write(car + '.' + build.generation + '.specialty', perk);
     },
     clear(build, driveId, index, newStamp = false) {
       if (!owns(build.id)) return null;
@@ -219,10 +228,15 @@ export function createGarage(storage, rally, tour) {
         !current.choices.includes(perk)
       )
         return false;
-      db.write(car + '.rebuild.' + generation, perk);
-      db.write(car + '.chain', CHAIN_PERKS[perk]);
-      if (perk !== 'draftKit') db.write(car + '.specialty', perk);
-      return true;
+      // Stage both preferences out of sight. Only the final receipt activates
+      // the next generation. A retry overwrites any interrupted staging.
+      const group = car + '.' + (generation + 1) + '.';
+      const specialty = perk === 'draftKit' ? current.build.specialty : perk;
+      return (
+        db.commit(group + 'chain', CHAIN_PERKS[perk]) &&
+        db.commit(group + 'specialty', specialty) &&
+        db.commit(car + '.rebuild.' + generation, perk)
+      );
     },
   };
 }

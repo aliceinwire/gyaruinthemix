@@ -21,7 +21,13 @@ import { createTour } from './tour.js';
 import { forkEvents } from './chain-events.js';
 import { chainDisplay } from './chain-ui.js';
 import { createGarage } from './garage.js';
-import { attachRoad, nextStop, journeyProgress } from './drive-network.js';
+import {
+  attachRoad,
+  nextStop,
+  journeyProgress,
+  exitCue,
+  connectorCue,
+} from './drive-network.js';
 import { createJapan } from './japan.js';
 import { unlockedIds } from './japan-records.js';
 import { drawJapanStamp } from './japan-stamps.js';
@@ -235,7 +241,7 @@ function refreshObjective() {
   if (!run.japan) return;
   const j = run.japan;
   if (j.connector) {
-    j.hint = j.label = t('next') + ' · ' + nextStop(run);
+    j.hint = j.label = connectorCue(run, t);
     return;
   }
   const item = japan.options(j.objective, t)[j.goal];
@@ -437,6 +443,7 @@ function updateControlMode() {
   else canvas.removeAttribute('aria-describedby');
 }
 function rewardText(result) {
+  if (result?.crown) return t('crownWon');
   if (result?.sprintUnlocked) return t('sprintUnlocked');
   if (result?.rebuildReady) return t('rebuildReady');
   if (!result?.awards) return '';
@@ -629,16 +636,6 @@ function updateUI() {
         : `${t('next')} / ${fork.selected.join(' ')}`;
   $('road-message').hidden =
     !!run.exitSign || (!$('checkpoint-result').hidden && !fork?.alternate);
-  if (run.exitSign) {
-    const { left, right, committed, side } = run.exitSign;
-    const cue = left + right + committed;
-    if (cue !== previousForkCue) {
-      previousForkCue = cue;
-      $('live-status').textContent = committed
-        ? t('next') + ' ' + (side === 1 ? right : left)
-        : t('left') + ' ' + left + ' / ' + t('right') + ' ' + right;
-    }
-  }
   if (city !== previousCity) {
     previousCity = city;
     const trip = run.japan;
@@ -660,7 +657,13 @@ function updateUI() {
   if (run.event === 'checkpoint' && run.event !== previousEvent)
     $('live-status').textContent =
       `${city} / ${t(checkpoint?.tankUnlocked ? 'tankUnlocked' : 'event_checkpoint')}`;
-  if (fork?.alternate && playable) {
+  if (run.exitSign) {
+    const cue = exitCue(run.exitSign, t);
+    if (cue !== previousForkCue) {
+      previousForkCue = cue;
+      $('live-status').textContent = cue;
+    }
+  } else if (fork?.alternate && playable) {
     const side = run.routeChoices[fork.id];
     const cue = fork.id + (side || 0);
     if (cue !== previousForkCue) {
@@ -1160,6 +1163,8 @@ function loop(now) {
         result.awards = reward.awards;
         const state = garage.state(run.build.id);
         result.rebuildReady = !state.target && state.choices.length > 0;
+        // This finish can also be the instant a postcard is taken.
+        if (state.build.crown) result.crown = run.build.crown = true;
       }
       result.tankUnlocked = result.newStamp && rally.cities.length === 3;
       club.finish(run, result);

@@ -169,6 +169,26 @@ export async function checkHappyRally(page) {
   await page.locator('[name="garage-car"][value="roadster"]').check();
   await page.locator('#rebuild-specialty').selectOption('launch');
   assert.match(await page.locator('#rebuild-effect').innerText(), /Brake/);
+  const comparison = (key) =>
+    page.locator('[data-compare="' + key + '"] td').allTextContents();
+  assert.deepEqual(await comparison('steering'), ['Lv 3', 'Lv 0']);
+  assert.deepEqual(await comparison('reach'), ['72%', '48%']);
+  assert.deepEqual(await comparison('repeatPoints'), ['+1', '+2']);
+  assert.deepEqual(await comparison('stampPoints'), ['+2', '+3']);
+  await page.evaluate(() => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key.endsWith('roadster.rebuild.0')) {
+        Storage.prototype.setItem = set;
+        throw new DOMException('Full', 'QuotaExceededError');
+      }
+      return set.call(this, key, value);
+    };
+  });
+  await page.locator('#garage-rebuild').click();
+  await page.locator('#rebuild-error').waitFor();
+  assert.equal(await page.locator('#rebuild-specialty').inputValue(), 'launch');
+  assert.equal(await page.locator('.tune-meter .earned').count(), 12);
   await page.locator('#garage-rebuild').click();
   await page.waitForFunction(
     () => document.querySelector('#garage-specialty').value === 'launch',
@@ -178,6 +198,8 @@ export async function checkHappyRally(page) {
     /0\/3/,
   );
   assert.match(await page.locator('#garage-rate').innerText(), /\+2/);
+  assert.ok(await page.locator('#rebuild-error').isHidden());
+  assert.match(await page.locator('#heart-reach').innerText(), /48%/);
   assert.equal(await page.locator('#garage-chain').inputValue(), 'overdrive');
   await page.locator('#garage-auto').check();
   assert.equal(
@@ -203,16 +225,32 @@ export async function checkHappyRally(page) {
   );
   assert.equal(await checkpoint(), original);
   assert.ok(await page.locator('#tank-rebuild').isHidden());
+  assert.equal(await page.locator('[data-crown]:visible').count(), 0);
 
   // Regional stamps earned in previous sessions appear alongside classic stamps.
   await page.locator('#garage-dialog form button').click();
-  await page.evaluate((cities) => {
-    for (const name of cities)
-      localStorage.setItem('gyaruinthemix.happy.rally.v1.stamp.' + name, '1');
-  }, Object.keys(JAPAN_STAMPS));
+  for (const city of ['SHINJUKU', 'CHOFU', 'KAWASAKI'])
+    garage.winRival('roadster', city, 'miki');
+  for (const [round, perk] of ['launch', 'slalom', 'draftKit'].entries()) {
+    assert.ok(garage.rebuild('roadster', round, perk));
+    for (let i = 0; i < 6; i++)
+      garage.clear(garage.state().build, 'tuning' + round, i);
+  }
+  await page.evaluate(
+    ({ cities, pairs }) => {
+      for (const name of cities)
+        localStorage.setItem('gyaruinthemix.happy.rally.v1.stamp.' + name, '1');
+      for (const [key, value] of pairs) localStorage.setItem(key, value);
+    },
+    { cities: Object.keys(JAPAN_STAMPS), pairs: [...entries] },
+  );
   await page.reload();
   await page.locator('#start:enabled').waitFor();
   await page.locator('#open-garage').click();
+  assert.equal(await page.locator('[data-crown]:visible').count(), 1);
+  const crown = page.locator('[data-crown="roadster"] canvas');
+  const box = await crown.boundingBox();
+  assert.ok(Math.abs(box.width / box.height - 29 / 16) < 0.05);
   await page.locator('.garage-album summary').click();
   const stamps = page.locator('[data-stamp] canvas:not([data-sprite])');
   assert.equal(await stamps.count(), Object.keys(JAPAN_STAMPS).length);

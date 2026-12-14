@@ -6,12 +6,22 @@ import { createRally } from '../src/games/happy/rally.js';
 import { createTour } from '../src/games/happy/tour.js';
 import {
   attachRoad,
+  connectorCue,
+  exitCue,
+  updateExit,
   journeyProgress,
   nextRoad,
   nextStop,
   regionGuide,
 } from '../src/games/happy/drive-network.js';
-import { JAPAN_SCENES, sceneForStage } from '../src/games/happy/itinerary.js';
+import { COPY } from '../src/games/happy/i18n.js';
+import { NAV } from '../src/games/happy/route.js';
+import {
+  CITY_JUNCTIONS,
+  cityNamed,
+  JAPAN_SCENES,
+  sceneForStage,
+} from '../src/games/happy/itinerary.js';
 import { chapters, createJapan } from '../src/games/happy/japan.js';
 import { resultsRows } from '../src/games/happy/results.js';
 import {
@@ -319,4 +329,81 @@ test('the same pickup moves away from a live Osaka exit for drawing and collecti
   run.lane = heart.lane;
   step(run, {}, 1 / 120);
   assert.ok(run.collected.has(heart.id));
+});
+
+test('regional signs and city junctions commit at the right lane boundary', () => {
+  for (const lane of [0.549, 0.55]) {
+    const right = lane === 0.55;
+    for (const [path, city, straight, turn] of [
+      ['main', 'NAKANO', 'SHINJUKU', 'CHIBA'],
+      ['main', 'MISHIMA', 'NUMAZU', 'SHIZUOKA'],
+      ['main', 'TOYOHASHI', 'NAGOYA', 'TSU'],
+      ['main', 'OSAKA', 'KOBE', 'OKAYAMA'],
+      ['main', 'ONOMICHI', 'HIROSHIMA', 'IMABARI'],
+      ['main', 'SHIMONOSEKI', 'KITAKYUSHU', 'FUKUOKA'],
+      ['main', 'KURUME', 'KUMAMOTO', 'KUMAMOTO'],
+      ['kanto', 'UTSUNOMIYA', 'MAEBASHI', 'FUKUSHIMA'],
+      ['kansai', 'OSAKA', 'KOBE', 'OKAYAMA'],
+      ['tohoku', 'AOMORI', 'MORIOKA', 'HAKODATE'],
+      ['chugoku', 'ONOMICHI', 'HIROSHIMA', 'IMABARI'],
+      ['fukui', 'NAGOYA', 'OTSU', 'TSU'],
+    ]) {
+      const run = createRun();
+      const region = path === 'fukui' ? 'chubu' : path;
+      const scene =
+        path === 'main'
+          ? cityNamed(city)
+          : JAPAN_SCENES[region].find((s) => s.name === city);
+      if (path !== 'main') {
+        run.drive = { path };
+        run.routeChoices.japan = region;
+      } else if (city === 'ONOMICHI') run.routeChoices['okayama-cities'] = 1;
+      run.checkpoint = scene.index;
+      run.progress = scene.end - 2;
+      run.lane = lane;
+      updateExit(run, scene);
+      const expected = right ? turn : straight;
+      assert.equal(run.exitSign.committed, true);
+      assert.equal(run.exitSign.side, right ? 1 : -1);
+      assert.equal(nextStop(run), expected);
+      for (const copy of Object.values(COPY)) {
+        const cue = exitCue(run.exitSign, (key) => copy[key]);
+        assert.ok(cue.startsWith(copy.next + ' ' + expected), cue);
+        if (city === 'KURUME')
+          assert.ok(cue.includes(right ? 'MOTOBU' : 'NAHA'));
+      }
+    }
+    for (const junction of CITY_JUNCTIONS) {
+      const run = createRun();
+      run.checkpoint = cityNamed(junction.city).index;
+      run.lane = lane;
+      run.progress = junction.time;
+      NAV.updateRouteChoice(run, junction.time - 0.01);
+      assert.equal(nextStop(run), (right ? junction.right : junction.left)[1]);
+    }
+  }
+});
+
+test('Kurume keeps the selected port through Kumamoto and a checkpoint reload', () => {
+  for (const right of [false, true]) {
+    const { run, drive, japan, crossings } = roadTrip();
+    while (cityAt(run) !== 'KURUME' && run.status === 'running') drive();
+    assert.equal(cityAt(run), 'KURUME');
+    drive(right);
+    const resumed = createRun(snapshot(run));
+    attachRoad(resumed, japan);
+    assert.equal(cityAt(resumed), 'KUMAMOTO');
+    assert.equal(nextStop(resumed), 'KAGOSHIMA');
+    assert.equal(resumed.drive?.path ?? 'main', right ? 'kumamoto' : 'main');
+    if (right)
+      assert.match(
+        connectorCue(resumed, (key) => COPY.ja[key]),
+        /KAGOSHIMA.*MOTOBU方面/,
+      );
+    drive();
+    assert.equal(cityAt(run), 'KAGOSHIMA');
+    drive();
+    assert.equal(cityAt(run), right ? 'NAGO' : 'NAHA');
+    assert.deepEqual(crossings, right ? ['motobu'] : []);
+  }
 });

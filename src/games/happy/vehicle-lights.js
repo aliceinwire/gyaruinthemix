@@ -213,3 +213,40 @@ export function drawImpactLights(ctx, model, width, height) {
     ctx.fillRect(x - radius + 1, y, radius * 2 - 1, 1);
   }
 }
+
+// Steady red brake lamps follow the individual tail clusters. A collision
+// takes precedence and uses the brighter, short-lived contact flash.
+export function drawTrafficBrakes(ctx, model, width, height) {
+  if (width < 10) return;
+  const [u, v] = CONTACT_LAMPS[model];
+  const at = (ratio) => Math.round((ratio - 0.5) * width);
+  const y = Math.round((v - 0.5) * height);
+  function lamp(x, y, w, h) {
+    const left = x - Math.floor(w / 2);
+    const top = y - Math.floor(h / 2);
+    ctx.fillStyle = '#ff143c';
+    ctx.fillRect(left, top, w, h);
+    if (w >= 3 || h >= 3) {
+      ctx.fillStyle = '#ff9894';
+      ctx.fillRect(left + (w > 2 ? 1 : 0), y, Math.max(1, w - 2), 1);
+    }
+  }
+  for (const side of [-1, 1]) {
+    const x = side * at(u);
+    if (model === 'miki' && width >= 22) {
+      const size = Math.round(width * 0.078);
+      for (const offset of [-1, 1])
+        lamp(x + offset * Math.round(width * 0.06), y, size, size);
+    } else if (model === 'aya') {
+      lamp(
+        x,
+        y,
+        Math.max(1, Math.round(width * 0.07)),
+        Math.max(2, Math.round(height * 0.17)),
+      );
+    } else {
+      const w = Math.round(width * (model === 'rin' ? 0.24 : 0.13));
+      lamp(x, y, w, Math.max(1, Math.round(height * 0.06)));
+    }
+  }
+}

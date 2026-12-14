@@ -44,8 +44,34 @@ const widths = [49, 50, 55, 52, 54, 52],
   byId = new Map(TRAFFIC.map((car) => [car.id, car]));
 export const CONTACT_DEPTH = 4.8;
 export const IMPACT_GRACE = 0.55;
+const FOLLOW_GAP = CONTACT_DEPTH * 2;
+const HORIZON = 1800;
+const PASS_Z = 22;
+
+// The slowest approach covers 110 depth units per second. Include displaced
+// vehicles even after they have left their original time window.
+const horizonSeconds = Math.ceil(HORIZON / 110);
+const windows = Array.from({ length: 630 }, (_, second) =>
+  TRAFFIC.filter(
+    (car) =>
+      car.passTime >= second - 3 && car.passTime < second + 1 + horizonSeconds,
+  ),
+);
+function nearby(t, bodies) {
+  const scheduled = windows[Math.floor(t)] ?? TRAFFIC;
+  if (!bodies?.size) return scheduled;
+  let cars = scheduled;
+  for (const id of bodies.keys()) {
+    const car = byId.get(id);
+    if (!car || scheduled.includes(car)) continue;
+    if (cars === scheduled) cars = scheduled.slice();
+    cars.push(car);
+  }
+  return cars;
+}
+
 function trafficDepth(car, t, offset = 0) {
-  return 22 + car.relative * (car.passTime - t) + offset;
+  return PASS_Z + car.relative * (car.passTime - t) + offset;
 }
 export function trafficPosition(o, t, bodies) {
   const body = bodies?.get(o.id);
@@ -54,29 +80,41 @@ export function trafficPosition(o, t, bodies) {
     lane: o.lane + (body?.lateral || 0),
     z: trafficDepth(o, t, body?.depth),
     impact: body?.impact || 0,
+    braking: body?.braking > 0,
     yaw: clamp((body?.velocity || 0) * 0.07, -0.18, 0.18),
     hidden: body?.hidden || false,
   };
 }
 export function trafficAt(t, bodies) {
   if (t >= 630) return [];
-  return TRAFFIC.map((o) => trafficPosition(o, t, bodies)).filter(
-    (o) => !o.hidden && o.z > 10 && o.z < 1800,
-  );
+  const visible = [];
+  for (const car of nearby(t, bodies)) {
+    const body = bodies?.get(car.id);
+    if (body?.hidden) continue;
+    const z = trafficDepth(car, t, body?.depth);
+    if (z > 10 && z < HORIZON) visible.push(trafficPosition(car, t, bodies));
+  }
+  return visible;
 }
 export function passingLaneClear(run, lane, lookahead, depth = 0) {
   if (run.progress >= 630) return true;
   // Depth covers a fixed gap to a rival. Lookahead covers travel during a pass.
   const until = run.progress + lookahead + depth / 110 + 1;
-  for (const car of TRAFFIC) {
-    if (car.passTime > until) break;
-    if (car.passTime < run.progress - 1 && !run.traffic.has(car.id)) continue;
+  const cars =
+    until - run.progress > horizonSeconds
+      ? TRAFFIC
+      : nearby(run.progress, run.traffic);
+  for (const car of cars) {
     const p = trafficPosition(car, run.progress, run.traffic);
     if (
       !p.hidden &&
       Math.abs(p.lane - lane) < 0.8 &&
       p.z > PLAYER_Z - CONTACT_DEPTH * 2 &&
-      p.z < PLAYER_Z + CONTACT_DEPTH + depth + car.relative * lookahead
+      p.z <
+        PLAYER_Z +
+          CONTACT_DEPTH +
+          depth +
+          (run.traffic.get(car.id)?.approach ?? car.relative) * lookahead
     )
       return false;
   }
@@ -100,7 +138,7 @@ function bodyFor(run, id) {
 // Different roads share the same clock, so clear only this drive's approach.
 // Apply the same visibility flag to rendering, collisions and passing cues.
 const trafficRoad = new WeakMap();
-export function advanceTraffic(run, dt) {
+export function advanceTraffic(run, dt, previous = run.progress) {
   const scene = sceneForStage(run.checkpoint, run.routeChoices);
   if (scene && trafficRoad.get(run.traffic) !== scene) {
     trafficRoad.set(run.traffic, scene);
@@ -114,12 +152,15 @@ export function advanceTraffic(run, dt) {
     const car = byId.get(id);
     if (
       !car ||
-      trafficDepth(car, run.progress, b.depth) < -120 ||
+      // Keep an early pass displaced until its scheduled body is gone too.
+      trafficDepth(car, run.progress, Math.max(0, b.depth)) < -120 ||
       run.progress >= 630
     ) {
       run.traffic.delete(id);
       continue;
     }
+    if (b.hidden) continue;
+    b.approach = undefined;
     b.lateral += (b.velocity * (1 - Math.exp(-1.8 * dt))) / 1.8;
     b.previousDepth = b.depth;
     b.depth += (b.push * (1 - Math.exp(-1.4 * dt))) / 1.4;
@@ -127,18 +168,64 @@ export function advanceTraffic(run, dt) {
     b.push *= Math.exp(-1.4 * dt);
     b.impact = Math.max(0, b.impact - dt);
     b.cooldown = Math.max(0, b.cooldown - dt);
+    b.braking = Math.max(0, (b.braking || 0) - dt);
     const lane = clamp(car.lane + b.lateral, -1.32, 1.32);
     if (lane !== car.lane + b.lateral) b.velocity = 0;
     b.lateral = lane - car.lane;
   }
+  followTraffic(run, previous);
+}
+
+function previousZ(car, previous, bodies) {
+  const body = bodies.get(car.id);
+  return trafficDepth(car, previous, body?.previousDepth ?? body?.depth);
+}
+
+function followTraffic(run, previous) {
+  const cars = trafficAt(run.progress, run.traffic);
+  if (cars.length < 2) return;
+  // Resolve from front to back, in the order before this step. A ripple of
+  // braking can reach several cars, including one pushed into another lane.
+  for (const car of cars) car.before = previousZ(car, previous, run.traffic);
+  cars.sort((a, b) => b.before - a.before);
+  const roadWidth = profileAtTime(run.progress, run.routeChoices).width;
+  function separate(car, lead, pushed) {
+    const gap = lead.z - car.z;
+    if (gap >= FOLLOW_GAP) return;
+    const width = ((widths[car.kind] + widths[lead.kind]) * 0.75) / roadWidth;
+    if (Math.abs(lead.lane - car.lane) >= width) return;
+    const moving = pushed ? lead : car;
+    const body = bodyFor(run, moving.id);
+    const shift = pushed ? FOLLOW_GAP - gap : gap - FOLLOW_GAP;
+    body.previousDepth ??= body.depth;
+    body.depth += shift;
+    moving.z += shift;
+    if (!pushed) {
+      body.braking = 0.25;
+      body.approach = run.traffic.get(lead.id)?.approach ?? lead.relative;
+    }
+    if (gap < CONTACT_DEPTH) body.impact = 0.45;
+  }
+  let pushed = false;
+  for (let i = 1; i < cars.length; i++) {
+    if (run.traffic.get(cars[i].id)?.push > 0) {
+      pushed = true;
+      continue;
+    }
+    for (let j = i - 1; j >= 0; j--) separate(cars[i], cars[j], false);
+  }
+  // A car driven forward by an impact pushes the queue ahead of it. Never
+  // bounce it straight back through the bumper that just struck it.
+  if (pushed)
+    for (let i = cars.length - 1; i > 0; i--)
+      for (let j = i - 1; j >= 0; j--) separate(cars[i], cars[j], true);
 }
 
 // Use the same moving traffic bodies for both the player and the rival.
 // A rear impact pushes the slower car ahead while it slides out of the lane.
 export function resolveRivalTraffic(run, duel, z, roadWidth) {
   if (run.progress >= 630 || z < 10) return;
-  for (const car of TRAFFIC) {
-    if (car.passTime > run.progress + z / 110 + 1) break;
+  for (const car of nearby(run.progress, run.traffic)) {
     const depth = trafficDepth(car, run.progress);
     if (Math.abs(depth - z) >= CONTACT_DEPTH && !run.traffic.has(car.id))
       continue;
@@ -174,9 +261,8 @@ export function resolveRivalTraffic(run, duel, z, roadWidth) {
 export function resolveTraffic(run, previous) {
   let event = '';
   const roadWidth = profileAtTime(run.progress, run.routeChoices).width;
-  for (const o of TRAFFIC) {
-    if (o.passTime > run.progress + 3) break;
-    if (o.passTime < previous - 3 && !run.traffic.has(o.id)) continue;
+  for (const o of nearby(run.progress, run.traffic)) {
+    if (o.passTime > run.progress + 3 && !run.traffic.has(o.id)) continue;
     const p = trafficPosition(o, run.progress, run.traffic);
     if (p.hidden) continue;
     const dx = run.lane - p.lane,
@@ -214,12 +300,12 @@ export function resolveTraffic(run, previous) {
     }
     // Wait until the rear clears the other car before crediting a clean pass.
     const body = run.traffic.get(o.id);
+    const before = previousZ(o, previous, run.traffic);
     if (
       !run.trial &&
       !body?.passed &&
       dz <= -CONTACT_DEPTH &&
-      trafficDepth(o, previous, body?.previousDepth ?? body?.depth) >
-        PLAYER_Z - CONTACT_DEPTH &&
+      before > PLAYER_Z - CONTACT_DEPTH &&
       Math.abs(dx) >= halfWidth &&
       Math.abs(dx) <= 1.1
     ) {
@@ -230,11 +316,7 @@ export function resolveTraffic(run, previous) {
       }
       chargeChain(run, 'pass');
     }
-    if (
-      !run.resolved.has(o.id) &&
-      o.passTime >= previous &&
-      o.passTime <= run.progress
-    ) {
+    if (!run.resolved.has(o.id) && before >= PASS_Z && p.z <= PASS_Z) {
       run.resolved.add(o.id);
       if (Math.abs(dx) >= halfWidth && Math.abs(dx) < 0.95) {
         run.score += 75;

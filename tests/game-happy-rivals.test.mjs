@@ -496,6 +496,27 @@ for (const rival of RIVALS) {
     },
   );
 
+  test(rival.name + ' keeps the braking cue when motion is reduced', () => {
+    const run = encounter();
+    const direction = rival.lane > 0 ? -1 : 1;
+    run.duel.trafficHit = {
+      at: run.elapsed,
+      lane: rival.lane + direction * 0.7,
+      side: 0,
+    };
+    assert.equal(rivalSprite(run).contactSide, 0);
+    step(run, {}, 0.2);
+    step(run, {}, 0.06);
+    const sprite = rivalSprite(run);
+    assert.equal(sprite.contactSide, null);
+    assert.equal(sprite.braking, true);
+    assert.equal(Math.sign(sprite.sway), -direction);
+    run.reducedMotion = true;
+    assert.deepEqual(rivalSprite(run), { ...sprite, sway: 0 });
+    step(run, {}, 0.25);
+    assert.equal(rivalSprite(run).braking, false);
+  });
+
   test(
     rival.name + ' has solid bumpers and sides in a player encounter',
     () => {

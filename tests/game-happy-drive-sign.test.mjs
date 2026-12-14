@@ -105,3 +105,35 @@ test('arrows follow all three lanes of the classic and regional roads', () => {
     );
   }
 });
+
+test('the port is a second line under Kumamoto before and after taking the exit', () => {
+  for (const committed of [false, true]) {
+    for (const side of [-1, 1]) {
+      const ctx = paint();
+      const labels = [];
+      drawDriveSign(
+        ctx,
+        {
+          left: 'KUMAMOTO',
+          right: 'KUMAMOTO',
+          directions: ['NAHA', 'MOTOBU'],
+          side,
+          remaining: 1,
+          committed,
+        },
+        (_, name, x, y, color, scale) => labels.push({ name, x, y, scale }),
+        PALETTE,
+      );
+      assert.deepEqual(
+        labels.map((l) => l.name),
+        committed
+          ? ['KUMAMOTO', side === 1 ? 'TO MOTOBU' : 'TO NAHA']
+          : ['KUMAMOTO', 'TO NAHA', 'KUMAMOTO', 'TO MOTOBU'],
+      );
+      for (const { name, x, y, scale } of labels) {
+        assert.ok(x > 0 && x + name.length * 6 * scale < 320);
+        assert.ok(y >= 32 && y + 7 * scale <= 64);
+      }
+    }
+  }
+});

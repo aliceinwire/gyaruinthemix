@@ -219,6 +219,7 @@ test('new stamps and each permanent rebuild shorten tuning without restarting th
   ].entries()) {
     const start = index;
     while (garage.state().target) {
+      assert.equal(garage.state().build.crown, undefined);
       const { build } = garage.state();
       const receipt = garage.clear(build, drive, index, true);
       assert.equal(garage.clear(build, drive, index, true), null);
@@ -229,13 +230,21 @@ test('new stamps and each permanent rebuild shorten tuning without restarting th
       index++;
     }
     assert.equal(index - start, [6, 4, 3, 3][generation]);
+    assert.equal(Boolean(garage.state().build.crown), generation === 3);
     if (perk === 'draftKit') {
       for (const city of ['SHINJUKU', 'SHIBUYA', 'KAWASAKI'])
         garage.winRival('roadster', city, 'miki');
     }
     if (perk) assert.ok(garage.rebuild('roadster', generation, perk));
   }
-  assert.deepEqual(createGarage(db, rally).state().choices, []);
+  rally.stamp('SHIBUYA');
+  rally.stamp('CHOFU');
+  garage.select('sprint');
+  const reopened = createGarage(db, rally);
+  assert.equal(reopened.state().build.crown, undefined);
+  assert.equal(reopened.state('roadster').build.crown, true);
+  reopened.select('roadster');
+  assert.deepEqual(reopened.state().choices, []);
   assert.equal(garage.clear(garage.state().build, drive, index, true), null);
 });
 
@@ -395,4 +404,67 @@ test('parked training shares progress and skips a full or locked car', () => {
     steering: 0,
     acceleration: 0,
   });
+});
+
+test('a failed rebuild leaves the current generation intact and can be retried once', () => {
+  for (const key of ['1.chain', '1.specialty', 'rebuild.0']) {
+    const db = storage();
+    const open = () => createGarage(db, createRally(db));
+    const garage = open();
+    for (let i = 0; i < 6; i++) garage.clear(starterBuild, 'first', i, true);
+    const before = garage.state();
+    const set = db.setItem;
+    db.setItem = (name, value) => {
+      if (name.endsWith('roadster.' + key))
+        throw new DOMException('Full', 'QuotaExceededError');
+      set(name, value);
+    };
+    assert.equal(garage.rebuild('roadster', 0, 'launch'), false);
+    assert.deepEqual(garage.state(), before);
+    assert.deepEqual(open().state(), before);
+
+    db.setItem = set;
+    const other = open();
+    assert.ok(garage.rebuild('roadster', 0, 'launch'));
+    assert.equal(other.rebuild('roadster', 0, 'slalom'), false);
+    assert.deepEqual(open().state().build, {
+      ...starterBuild,
+      generation: 1,
+      specialty: 'launch',
+    });
+    assert.equal(other.state().chainPerk, 'overdrive');
+    assert.deepEqual(other.state().progress, { steering: 0, acceleration: 0 });
+  }
+});
+
+test('legacy equipment and an early draft kit survive a partial write and reload', () => {
+  const db = storage();
+  const prefix = 'gyaruinthemix.happy.garage.v1.roadster.';
+  for (const [key, value] of Object.entries({
+    'rebuild.0': 'slalom',
+    'rebuild.1': 'launch',
+    specialty: 'slalom',
+    chain: 'reserve',
+  }))
+    db.setItem(prefix + key, value);
+  const garage = createGarage(db, createRally(db));
+  for (const city of ['SHINJUKU', 'CHOFU', 'KAWASAKI'])
+    garage.winRival('roadster', city, 'miki');
+  const before = garage.state();
+  assert.equal(before.build.specialty, 'slalom');
+  assert.equal(before.chainPerk, 'reserve');
+  const set = db.setItem;
+  db.setItem = (key, value) => {
+    if (key === prefix + 'rebuild.2') throw new Error('interrupted');
+    set(key, value);
+  };
+  assert.equal(garage.rebuild('roadster', 2, 'draftKit'), false);
+  assert.deepEqual(garage.state(), before);
+  db.setItem = set;
+  assert.ok(garage.rebuild('roadster', 2, 'draftKit'));
+  const restored = createGarage(db, createRally(db)).state();
+  assert.equal(restored.build.generation, 3);
+  assert.equal(restored.build.specialty, 'slalom');
+  assert.equal(restored.chainPerk, 'recovery');
+  assert.equal(restored.build.draftKit, true);
 });

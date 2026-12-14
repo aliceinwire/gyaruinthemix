@@ -41,7 +41,10 @@ const exits = {
     OSAKA: to('chugoku'),
     ONOMICHI: to('shikoku'),
     SHIMONOSEKI: to('kyushu'),
-    KURUME: { ...to('kumamoto', 'KUMAMOTO'), sign: 'MOTOBU' },
+    KURUME: {
+      ...to('kumamoto', 'KUMAMOTO'),
+      directions: ['NAHA', 'MOTOBU'],
+    },
   },
   kanto: { UTSUNOMIYA: to('tohoku') },
   kansai: { OSAKA: to('chugoku') },
@@ -162,11 +165,32 @@ export function updateExit(run, scene) {
       ? null
       : {
           left: straight,
-          right: exit.sign ?? exit.name,
+          right: exit.name,
+          directions: exit.directions,
           remaining,
           side: run.turn ?? side,
           committed: !!run.turn,
         };
+}
+
+function routeLabel(city, direction, t) {
+  return direction
+    ? t('cityToward').replace('{city}', city).replace('{direction}', direction)
+    : city;
+}
+
+export function exitCue(sign, t) {
+  const left = routeLabel(sign.left, sign.directions?.[0], t);
+  const right = routeLabel(sign.right, sign.directions?.[1], t);
+  return sign.committed
+    ? t('next') + ' ' + (sign.side === 1 ? right : left)
+    : t('left') + ' ' + left + ' / ' + t('right') + ' ' + right;
+}
+
+export function connectorCue(run, t) {
+  const direction =
+    run.drive?.path === 'kumamoto' ? exits.main.KURUME.directions[1] : null;
+  return t('next') + ' · ' + routeLabel(nextStop(run), direction, t);
 }
 
 export function connection(run, result) {

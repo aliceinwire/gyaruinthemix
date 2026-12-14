@@ -11,7 +11,7 @@ import {
 import { createChain, breakChain, chargeChain, advanceChain } from './chain.js';
 import { cityEvent } from './chain-events.js';
 import { tourRivals, stepRival } from './rivals.js';
-import { starterBuild } from './garage.js';
+import { heartReach, starterBuild } from './garage.js';
 import { clamp, SCENES, NAV } from './route.js';
 import {
   TRAFFIC,
@@ -418,9 +418,9 @@ function tick(run, input, dt) {
   run.invulnerable = Math.max(0, run.invulnerable - dt);
   run.collision = Math.max(0, run.collision - dt);
   run.eventTime = Math.max(0, run.eventTime - dt);
-  advanceTraffic(run, dt);
   run.cameraLane += (run.lane - run.cameraLane) * (1 - Math.exp(-7 * dt));
   if (run.crash) {
+    advanceTraffic(run, dt);
     run.boosting = false;
     run.brakingTime = run.exitTime = 0;
     run.crash.age += dt;
@@ -565,6 +565,7 @@ function tick(run, input, dt) {
       ? advanceBoat(previous, run.speed, dt)
       : previous + dt * (guided ? 1 : (run.speed / 340) * pace),
   );
+  advanceTraffic(run, dt, previous);
   if (!guided && !sailing) {
     NAV.updateRouteChoice(run, previous);
     updateExit(run, road);
@@ -617,7 +618,7 @@ function tick(run, input, dt) {
       if (run.collected.has(o.id) || o.time < previous || o.time > run.progress)
         continue;
       const u = (o.time - previous) / (run.progress - previous || 1);
-      const reach = driving ? 0.48 + 0.08 * run.build.steering : 0.48;
+      const reach = heartReach(driving ? run.build.steering : 0);
       if (Math.abs(oldLane + (run.lane - oldLane) * u - o.lane) < reach) {
         run.collected.add(o.id);
         if (frame) frame.heart = true;

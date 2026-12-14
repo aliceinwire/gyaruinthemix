@@ -44,6 +44,7 @@ import {
 import { crewMotion, drawCockpitCrew } from './crew.js';
 import { shinjuku } from './tokyo-roads.js';
 import { rivalSprite } from './rivals.js';
+import { rivalFrames } from './rival-art.js';
 import { trafficAt } from './traffic.js';
 import { visiblePickups } from './simulation.js';
 import { crashPose } from './crash.js';
@@ -386,6 +387,7 @@ async function makeRenderer(canvas) {
   a.japanCrowd = crowdSprites();
   a.cityBackdrops = createCityBackdrops(a.cityBuildings, PALETTE);
   const lights = dep8.createVehicleLights(ctx, PALETTE, a.cars);
+  const rivalCar = rivalFrames(a.rivalCars);
   const carArt = createCarArt({
     roadster: { cars: a.cars, sideCar: a.sideCar },
     sprint: sprintArt(a),
@@ -891,7 +893,7 @@ async function makeRenderer(canvas) {
     return { x, y: Math.round(p.y) - h, w, h };
   }
   function trafficSprite(o) {
-    return o.rival ? a.rivalCars[o.rival.id] : a.traffic[o.kind];
+    return o.rival ? rivalCar(o.rival.id, o.sway) : a.traffic[o.kind];
   }
   function roadObjectBounds(o, m) {
     if (o.type === 'player') {
@@ -1139,6 +1141,8 @@ async function makeRenderer(canvas) {
     ctx.drawImage(sprite, -Math.floor(w / 2), -h / 2, w, h);
     if (o.impact > 0 || o.contactSide != null)
       dep8.drawImpactLights(ctx, o.rival?.id ?? o.kind, w, h);
+    else if (o.braking)
+      dep8.drawTrafficBrakes(ctx, o.rival?.id ?? o.kind, w, h);
     if (o.contactSide != null) {
       const sx = Math.round(o.contactSide * (w / 2 - 2));
       const sy = Math.round(h * (o.contactSide ? 0.2 : 0.38));
@@ -2051,6 +2055,7 @@ async function makeRenderer(canvas) {
           game.endingElapsed,
           game.reducedMotion,
           currentBody().sideCar,
+          game.build.crown && game.build.id,
         );
         endingBackground = ctx.getImageData(0, 0, SIZE, SIZE);
         drawEndingResults(ctx, game, text);
@@ -2096,7 +2101,16 @@ async function makeRenderer(canvas) {
       g.imageSmoothingEnabled = false;
       g.scale(target.width / SIZE, target.height / SIZE);
       const { sideCar } = projectBody(carArt(car), car?.project);
-      drawJapanEnding(g, a, region, goal, elapsed, reduced, sideCar);
+      drawJapanEnding(
+        g,
+        a,
+        region,
+        goal,
+        elapsed,
+        reduced,
+        sideCar,
+        car?.crown && car.id,
+      );
       g.restore();
     },
     drawGarageCar(target, id, generation = 0, livery, project) {

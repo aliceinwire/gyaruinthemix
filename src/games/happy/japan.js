@@ -76,7 +76,7 @@ export function createJapan(storage) {
   // Old postcards predate the car snapshot and use the original roadster.
   function photoCar(ending) {
     try {
-      const { id, generation, livery, project } = JSON.parse(
+      const { id, generation, livery, project, crown } = JSON.parse(
         db.read(photoKey(ending)),
       );
       if (
@@ -87,7 +87,13 @@ export function createJapan(storage) {
           ([0, 1, 2].includes(project.model) &&
             [0, 1, 2].includes(project.stage)))
       )
-        return { id, generation, livery, project };
+        return {
+          id,
+          generation,
+          livery,
+          project,
+          ...(generation === 3 && crown === true ? { crown } : {}),
+        };
     } catch {}
   }
   function recordPhotos(run) {
@@ -98,6 +104,7 @@ export function createJapan(storage) {
       id,
       generation,
       livery,
+      ...(run.build.crown ? { crown: true } : {}),
       project: project && {
         model: project.model,
         stage: Math.min(2, project.stage),
