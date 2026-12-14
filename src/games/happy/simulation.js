@@ -418,9 +418,9 @@ function tick(run, input, dt) {
   run.invulnerable = Math.max(0, run.invulnerable - dt);
   run.collision = Math.max(0, run.collision - dt);
   run.eventTime = Math.max(0, run.eventTime - dt);
-  advanceTraffic(run, dt);
   run.cameraLane += (run.lane - run.cameraLane) * (1 - Math.exp(-7 * dt));
   if (run.crash) {
+    advanceTraffic(run, dt);
     run.boosting = false;
     run.brakingTime = run.exitTime = 0;
     run.crash.age += dt;
@@ -565,6 +565,7 @@ function tick(run, input, dt) {
       ? advanceBoat(previous, run.speed, dt)
       : previous + dt * (guided ? 1 : (run.speed / 340) * pace),
   );
+  advanceTraffic(run, dt, previous);
   if (!guided && !sailing) {
     NAV.updateRouteChoice(run, previous);
     updateExit(run, road);
