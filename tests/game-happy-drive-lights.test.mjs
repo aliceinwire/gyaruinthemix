@@ -8,8 +8,10 @@ import {
 import {
   drawDriveLights,
   drawImpactLights,
+  drawTrafficBrakes,
   rebuildColor,
 } from '../src/games/happy/vehicle-lights.js';
+import { drawLooseHair } from '../src/games/happy/rival-art.js';
 import { CARS } from '../src/games/happy/garage.js';
 import { RIVALS } from '../src/games/happy/rivals.js';
 
@@ -114,5 +116,46 @@ test('water highlights stay offshore and never alter the alpha of later road pai
     assert.ok(ctx.pixels.every(({ x, w }) => x >= 215 && x + w <= 320));
     assert.equal(ctx.globalAlpha, 1);
     ctx.pixels.length = 0;
+  }
+});
+
+test('braking follows each lamp cluster and stays distinct from the impact flash', () => {
+  const clusters = new Set();
+  for (const model of [0, 1, 2, 3, 4, 5, ...RIVALS.map((r) => r.id)]) {
+    const brake = paint();
+    const impact = paint();
+    drawTrafficBrakes(brake, model, 8, 6);
+    assert.deepEqual(brake.pixels, []);
+    drawTrafficBrakes(brake, model, 48, 40);
+    drawImpactLights(impact, model, 48, 40);
+    assert.notDeepEqual(brake.pixels, impact.pixels);
+    assert.ok(brake.pixels.some(({ x }) => x < 0));
+    assert.ok(brake.pixels.some(({ x }) => x > 0));
+    assert.ok(
+      brake.pixels.every(
+        ({ x, y, w, h }) => x >= -24 && x + w <= 24 && y >= 0 && y + h <= 20,
+      ),
+    );
+    if (typeof model === 'string') clusters.add(JSON.stringify(brake.pixels));
+  }
+  assert.equal(clusters.size, RIVALS.length);
+});
+
+test('loose hair stays above the bodywork and inside the open cockpit', () => {
+  for (const { id, width } of RIVALS) {
+    const frames = new Set();
+    for (const sway of [-2, -1, 0, 1, 2]) {
+      const ctx = paint();
+      drawLooseHair(ctx, id, sway);
+      assert.equal(ctx.pixels.length === 0, sway === 0);
+      assert.ok(
+        ctx.pixels.every(
+          ({ x, y, w, h }) =>
+            x > width / 4 && x + w < width - 3 && y >= 0 && y + h <= 22,
+        ),
+      );
+      frames.add(JSON.stringify(ctx.pixels));
+    }
+    assert.equal(frames.size, 5);
   }
 });

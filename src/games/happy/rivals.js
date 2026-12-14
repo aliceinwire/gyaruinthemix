@@ -308,7 +308,10 @@ export function stepRival(run, road, control, pace, dt) {
   )
     targetLane = clamp(targetLane, duel.draftLane - 0.2, duel.draftLane + 0.2);
   const laneStep = recovering ? 2.5 * dt : dt;
-  duel.lane += clamp(targetLane - duel.lane, -laneStep, laneStep);
+  const travel = clamp(targetLane - duel.lane, -laneStep, laneStep);
+  duel.lane += travel;
+  // Loose curls and ribbons trail the turn, then settle as the car straightens.
+  duel.sway = clamp((duel.sway || 0) * Math.exp(-9 * dt) - travel * 10, -1, 1);
   if (duel.phase === 'won') {
     duel.position = Math.min(
       run.progress - BUMPER,
@@ -358,6 +361,8 @@ export function rivalSprite(run) {
     lane: duel.lane,
     z,
     rival: duel.rival,
+    sway: run.reducedMotion ? 0 : Math.round(2 * (duel.sway || 0)),
+    braking: Boolean(recoveringFromTraffic(run, duel)),
     contactSide:
       duel.impactAt != null && run.elapsed - duel.impactAt < 0.25
         ? duel.impactSide
