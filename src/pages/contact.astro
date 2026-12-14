@@ -1,6 +1,5 @@
 ---
 import Layout from '../layouts/Layout.astro';
-import DuoRoles from '../components/DuoRoles.astro';
 import SoundIdentity from '../components/SoundIdentity.astro';
 import { getSite } from '../data/site.mjs';
 import { getLocale, translator } from '../data/i18n.mjs';
@@ -17,10 +16,14 @@ const site = getSite(locale);
 >
   <section class="page-heading">
     <p class="eyebrow">
-      GYARUINTHEMIX
-      <DuoRoles />
+      {
+        t(
+          'GYARUINTHEMIX / DJありねぇ ＋ DJちゃな',
+          'GYARUINTHEMIX / DJ Arinee + DJ Chana',
+        )
+      }
     </p>
-    <h1 class="contact-title">
+    <h1>
       {t('出演依頼・', 'Bookings & ')}<em>{t('お問い合わせ', 'contact')}</em>
     </h1>
     <p>

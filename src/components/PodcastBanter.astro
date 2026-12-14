@@ -1,0 +1,13 @@
+---
+import { getLocale, translator } from '../data/i18n.mjs';
+const t = translator(getLocale(Astro.url.pathname));
+---
+
+<p>
+  {
+    t(
+      'ポッドキャストでは、ちゃなが思いもよらんことを言い出して、ありねぇが低い声でツッコむ',
+      'On the podcast, Chana says the last thing you’d expect, and Arinee comes back with a quip in her low voice.',
+    )
+  }
+</p>
