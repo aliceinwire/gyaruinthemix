@@ -157,7 +157,7 @@ test('actual teammates and relay drivers must pass before checkpoint settlement'
   ]) {
     const { club, japan, enter } = setup();
     const run = enter(region, goal, 3);
-    for (let i = 0; i < 1700 && run.checkpoint === 3; i++) {
+    for (let i = 0; i < 3200 && run.checkpoint === 3; i++) {
       const d = run.duel;
       const lane =
         d?.phase === 'ready'

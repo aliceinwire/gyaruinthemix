@@ -37,7 +37,7 @@ export function drawDriveSign(ctx, sign, text, palette) {
   );
   const start = sign.committed ? 160 - width / 2 : 158 - width;
   const span = 320 - start * 2;
-  // The Kurume branches share a next stop. Keep the through destination
+  // Branches can share a next stop. Keep the through destination
   // on a separate line, without extending the board into the road.
   const extra = sign.directions ? 4 : 0;
   const y = 38 - extra;

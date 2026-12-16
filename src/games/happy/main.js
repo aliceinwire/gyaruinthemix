@@ -1,3 +1,4 @@
+import { roadLink, roadPosition } from './road-links.js';
 import { makeRenderer } from './renderer.js';
 import {
   createRun,
@@ -494,13 +495,14 @@ function updateUI() {
       !crossing.active() &&
       !run.crash &&
       control.kind !== 'automatic';
+  const scene = sceneForStage(index, run.routeChoices);
+  const position = roadPosition(roadLink(run, scene), run.progress);
   const place =
     ['running', 'paused'].includes(run.status) &&
     !run.crash &&
     control.kind === 'car'
-      ? run.japan
-        ? sceneForStage(index, run.routeChoices).place
-        : cityPlaceAt(sceneForStage(index, run.routeChoices), run.progress)
+      ? (position?.label ??
+        (run.japan ? scene.place : cityPlaceAt(scene, run.progress)))
       : '';
   if ($('city-place').textContent !== place)
     $('city-place').textContent = place;

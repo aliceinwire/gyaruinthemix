@@ -8,6 +8,7 @@ import {
   updateExit,
   validDrive,
 } from './drive-network.js';
+import { roadLink, roadTime, stageTime } from './road-links.js';
 import { createChain, breakChain, chargeChain, advanceChain } from './chain.js';
 import { cityEvent } from './chain-events.js';
 import { tourRivals, stepRival } from './rivals.js';
@@ -110,7 +111,35 @@ function regionalHearts(region) {
 // Keep the final second before the split free of lane-changing incentives.
 // Both collection and drawing use this approach, including on a retry.
 const approaches = new WeakMap();
-function pickupsFor(run, road) {
+const linkHearts = new WeakMap();
+function pickupsFor(run, road, link) {
+  const line = cityPickups(run, road);
+  if (!link) return line;
+  if (!linkHearts.has(link)) {
+    const hearts = [];
+    for (let offset = 2; offset < link.seconds - 1; offset += 2.5) {
+      const clock = link.start + offset;
+      const lane = [0, -1, 0, 1][hearts.length % 4];
+      if (
+        TRAFFIC.some(
+          (car) =>
+            car.lane === lane &&
+            Math.abs(roadTime(car.passTime, link) - clock) < 0.85,
+        ) ||
+        line.some((heart) => Math.abs(roadTime(heart.time, link) - clock) < 1)
+      )
+        continue;
+      const id = road.name + '/' + link.destination + '/' + offset;
+      hearts.push({ id, time: stageTime(clock, link), lane, mode: 'car' });
+    }
+    linkHearts.set(
+      link,
+      [...line, ...hearts].sort((a, b) => a.time - b.time),
+    );
+  }
+  return linkHearts.get(link);
+}
+function cityPickups(run, road) {
   const line = run.japan
     ? regionalHearts(run.japan.region)
     : run.routeChoices?.[shinjukuFork.id] === 1
@@ -152,7 +181,7 @@ export function createRun(save, spec = stock, build = starterBuild) {
   chain.event = cityEvent(sceneForStage(checkpoint, routeChoices).name);
   const tank = makeTank(spec, save?.tank);
   if (!save && spec.tune === 'touring') chargeTank(tank);
-  return {
+  const run = {
     status: 'ready',
     drive,
     driveId:
@@ -214,6 +243,10 @@ export function createRun(save, spec = stock, build = starterBuild) {
     eventTime: 0,
     reducedMotion: false,
   };
+  // A reload starts stationary in the centre, sometimes directly under a
+  // passing car. Keep the normal traffic when driving through the same gate.
+  if (save) clearRecoveryLane(run);
+  return run;
 }
 export function createForkTrial(spec = stock, build = starterBuild) {
   const run = createRun(undefined, spec, build);
@@ -328,15 +361,17 @@ export function visiblePickups(run) {
   const join =
     next &&
     (next.crossing ||
-      next.path !== (run.drive?.path ?? 'main') ||
+      next.region !== (run.routeChoices.japan ?? null) ||
       next.index !== run.checkpoint + 1);
+  const link = roadLink(run, road);
+  const clock = roadTime(run.progress, link);
   const visible = [];
   const mode = controlAt(run.progress).kind;
   function add(heart, offset) {
-    const z = 22 + 170 * (heart.time + offset - run.progress);
+    const z = 22 + 170 * (roadTime(heart.time + offset, link) - clock);
     if (z > 12 && z < 650 && heart.mode === mode) visible.push({ ...heart, z });
   }
-  for (const heart of pickupsFor(run, road)) {
+  for (const heart of pickupsFor(run, road, link)) {
     if (join && heart.time >= road.end) break;
     if (!run.collected.has(heart.id)) add(heart, 0);
   }
@@ -402,7 +437,7 @@ export function step(run, input, dt) {
     const stage = run.checkpoint;
     tick(run, run.controlEpoch === initialEpoch ? frameInput : {}, h);
     // Settle the regional objective before starting the next timed leg.
-    if ((run.japan || run.turn) && run.checkpoint !== stage) break;
+    if ((run.japan || run.turn || run.drive) && run.checkpoint !== stage) break;
     left -= h;
   }
 }
@@ -559,11 +594,16 @@ function tick(run, input, dt) {
     run.velocity *= Math.exp(-dt * 4);
   }
   const pace = driving ? NAV.routePace(previous, run.routeChoices) : 1;
+  const link = driving ? roadLink(run, road, previous) : undefined;
   run.progress = Math.min(
     run.japan?.end ?? END,
     sailing
       ? advanceBoat(previous, run.speed, dt)
-      : previous + dt * (guided ? 1 : (run.speed / 340) * pace),
+      : stageTime(
+          roadTime(previous, link) +
+            dt * (guided ? 1 : (run.speed / 340) * pace),
+          link,
+        ),
   );
   advanceTraffic(run, dt, previous);
   if (!guided && !sailing) {
@@ -614,7 +654,7 @@ function tick(run, input, dt) {
     }
   }
   if (!guided && !run.airborne) {
-    for (const o of pickupsFor(run, road)) {
+    for (const o of pickupsFor(run, road, link)) {
       if (run.collected.has(o.id) || o.time < previous || o.time > run.progress)
         continue;
       const u = (o.time - previous) / (run.progress - previous || 1);
@@ -723,10 +763,13 @@ export function advanceDrive(run, japan) {
     };
   }
   run.drive.path = target.path;
+  // A shared stretch still uses the same road clock and traffic. Only
+  // switch maps at the actual connection, not at its direction sign.
+  if (!target.region && !run.japan && target.index === result.index + 1) return;
   run.routeChoices = {};
   run.routePreview = run.routeEvent = run.duel = null;
   run.japan = run.japanLeg = null;
-  run.traffic.clear();
+  run.traffic = new Map();
   run.resolved.clear();
   run.collected.clear();
   run.checkpoint = target.index;

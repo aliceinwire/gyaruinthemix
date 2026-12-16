@@ -40,5 +40,7 @@ export function projectRoad(p, here, ahead, z) {
   const across =
     (p(ahead, 0) - p(here, 0)) * north - (p(ahead, 1) - p(here, 1)) * east;
   // Exaggerate the actual bearing changes for the 320px arcade view.
-  return 145 * Math.tanh((110 * across) / (Math.hypot(east, north) * z * 145));
+  return (
+    145 * Math.tanh((110 * across) / ((Math.hypot(east, north) || 1) * z * 145))
+  );
 }

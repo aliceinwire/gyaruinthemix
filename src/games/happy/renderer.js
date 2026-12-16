@@ -1,3 +1,5 @@
+import { roadLink, roadPosition, roadTime } from './road-links.js';
+import { drawRoadMap } from './road-map.js';
 import { drawDriveSign, drawExitRow } from './drive-sign.js';
 import { createLandmarkSprites } from './landmarks.js';
 import { createCityBuildings } from './city-art.js';
@@ -45,7 +47,7 @@ import { crewMotion, drawCockpitCrew } from './crew.js';
 import { shinjuku } from './tokyo-roads.js';
 import { rivalSprite } from './rivals.js';
 import { rivalFrames } from './rival-art.js';
-import { trafficAt } from './traffic.js';
+import { trafficOnRoad } from './traffic.js';
 import { visiblePickups } from './simulation.js';
 import { crashPose } from './crash.js';
 import { CRASH_ART } from './crash-characters.js';
@@ -296,26 +298,66 @@ const displayKmh = (original) => Math.round(original / 2);
 function motion(t, routeChoices, run) {
   const sync = music(t),
     b = sync.beat,
-    travel = distanceAt(t),
     profile = R.profileAtTime(t, routeChoices),
     scene = profile.scene,
     port = PORTS.viewAt(t),
     ship = R.shipAt(t),
     brake = smooth(708, 712, t),
     park = 0;
-  const japan = routeChoices?.japan && connectedRoad(scene, travel, run);
-  if (japan?.approach) {
-    const gap = japan.end - travel - R.PLAYER_Z;
-    profile.width = R.mix(
-      japan.approach.scene.width,
-      profile.width,
-      smooth(0, 220, gap),
-    );
+  const link = roadLink(run, scene, t);
+  const position = roadPosition(link, t);
+  const onRoad = link && (!link.inbound || position);
+  const clock = onRoad ? roadTime(t, link) : t;
+  const travel = position
+    ? distanceAt(link.start) + R.RATE * (clock - link.start)
+    : distanceAt(clock);
+  const japan = connectedRoad(scene, travel, run, onRoad ? link : undefined);
+  let weather = japan?.weather ?? weatherAt(t);
+  // The city approach has already finished blending. Do not bring back the
+  // previous skyline on the first frame after the checkpoint.
+  const entering =
+    run &&
+    !run.trial &&
+    profile.from !== scene &&
+    profile.from.name !== 'SHINJUKU' &&
+    t < 630;
+  if (entering) {
+    profile.from = scene;
+    profile.mix = 0;
+    for (const prop of ['urban', 'width', 'shore', 'grade'])
+      profile[prop] = scene[prop];
+  }
+  if (onRoad) {
+    const next = link.crossing ? scene : link.next;
+    const mix = smooth(0, 1, position?.fraction ?? 0);
+    profile.from = scene;
+    profile.to = next;
+    profile.mix = mix;
+    for (const prop of ['urban', 'width', 'shore', 'grade'])
+      profile[prop] = R.mix(scene[prop], next[prop], mix);
+    if (scene !== next && position) {
+      const from = japan.weather ?? weatherAt(scene.end - 2);
+      const to = japan.approach.road.weather ?? weatherAt(next.start);
+      weather = {
+        ...dep7.blendWeather(from.to, to.to, mix),
+        finale: from.finale || to.finale,
+        sunDrop: 0,
+        sunAlpha: R.mix(
+          from.finale ? from.sunAlpha : 0,
+          to.finale ? to.sunAlpha : 0,
+          mix,
+        ),
+      };
+    }
   }
   const lateral = japan?.lateral ?? R.lateralAt;
   const bend = lateral(travel, 2600, routeChoices) * (1 - ship),
     curve =
-      (lateral(distanceAt(Math.min(718, t + 0.02)), 750, routeChoices) -
+      (lateral(
+        onRoad ? travel + R.RATE * 0.02 : distanceAt(Math.min(718, t + 0.02)),
+        750,
+        routeChoices,
+      ) -
         lateral(travel, 750, routeChoices)) /
       0.02;
   const originalKmh = Math.round(
@@ -324,14 +366,27 @@ function motion(t, routeChoices, run) {
     speed = port
       ? Math.round(Math.min(362, (port.velocity * 340) / 175))
       : Math.round(displayKmh(originalKmh) * (1 - brake));
-  const camera = R.camera(travel, bend, routeChoices);
+  const camera = R.camera(onRoad ? distanceAt(t) : travel, bend, routeChoices);
+  if (onRoad) {
+    const next = link.next;
+    const target =
+      next.region || link.crossing
+        ? HORIZON
+        : R.camera(distanceAt(next.start), 0, scene.region ? {} : routeChoices)
+            .horizon;
+    camera.horizon = R.mix(camera.horizon, target, profile.mix);
+  }
   camera.horizon =
     camera.horizon * (1 - ship) + (105 + Math.sin(t * 2.1) * 0.4) * ship;
   camera.camHeight =
-    R.heightAt(travel + R.PLAYER_Z, routeChoices) +
+    (japan?.height(travel + R.PLAYER_Z) ??
+      R.heightAt(travel + R.PLAYER_Z, routeChoices)) +
     ((268 - camera.horizon) * R.PLAYER_Z) / 22;
   return {
     ...sync,
+    entering,
+    link,
+    position,
     t,
     travel,
     bend,
@@ -349,7 +404,7 @@ function motion(t, routeChoices, run) {
     brake,
     park,
     city: profile.urban,
-    weather: japan?.weather ?? weatherAt(t),
+    weather,
     ...camera,
   };
 }
@@ -576,8 +631,8 @@ async function makeRenderer(canvas) {
         height,
       );
     };
-    paint(m.profile.from, 1 - m.profile.mix);
-    paint(m.profile.to, m.profile.mix);
+    if (!m.profile.from.region) paint(m.profile.from, 1 - m.profile.mix);
+    if (!m.profile.to.region) paint(m.profile.to, m.profile.mix);
     ctx.globalAlpha = 1;
     ctx.restore();
   }
@@ -670,7 +725,8 @@ async function makeRenderer(canvas) {
       ctx.fillRect(0, y, 320, 1);
       const overWater = bridge && bridge.kind !== 'flyover';
       const shoreSide = m.japan
-        ? (approach?.shoreSide ?? m.scene.shoreSide)
+        ? (approach?.shoreSide ??
+          (m.position ? 0 : (m.scene.shoreSide ?? (m.scene.shore ? -1 : 0))))
         : shore > 0.5
           ? -1
           : 0;
@@ -1631,12 +1687,15 @@ async function makeRenderer(canvas) {
       controlAt(t).kind === 'car';
     if (driving && activeGame.exitSign)
       drawDriveSign(ctx, activeGame.exitSign, text, PALETTE);
+    if (driving && m.position) drawRoadMap(ctx, m.link, m.position);
     text(
       ctx,
       driving
-        ? m.japan
-          ? m.scene.road + ' / ' + m.scene.place
-          : WORLD.cityPlaceAt(m.scene, t)
+        ? m.position
+          ? m.position.label
+          : m.scene.region
+            ? m.scene.road + ' / ' + m.scene.place
+            : WORLD.cityPlaceAt(m.scene, t)
         : 'HAPPY RETRO BOUNCE REACTOR',
       8,
       17,
@@ -1701,7 +1760,7 @@ async function makeRenderer(canvas) {
     ctx.fillStyle = PALETTE[19];
     const progress = activeGame?.drive ? journeyProgress(activeGame) : t;
     const duration =
-      m.japan && !activeGame?.drive
+      m.scene.region && !activeGame?.drive
         ? JAPAN_SCENES[m.scene.region].at(-1).end
         : JOURNEY.fullDurationSeconds;
     ctx.fillRect(
@@ -1792,7 +1851,10 @@ async function makeRenderer(canvas) {
     { noSmoke = false, noIndicators = false, noOpenDoor = false } = {},
   ) {
     a.cars = currentBody().cars;
-    const t = Math.min(SECONDS - 0.02, Math.max(0, n / FPS)),
+    const t = Math.min(
+        SECONDS - 0.02,
+        Math.max(0, activeGame?.progress ?? n / FPS),
+      ),
       m = motion(t, activeGame?.routeChoices, activeGame);
     if (activeGame) {
       Object.assign(m, music(activeGame.musicTime ?? activeGame.elapsed));
@@ -1826,8 +1888,23 @@ async function makeRenderer(canvas) {
     ctx.rect(0, 32, 320, 250);
     ctx.clip();
     skyline(m);
-    if (m.japan) drawJapanHorizon(ctx, m);
-    else distant(m);
+    if (m.scene.region) {
+      ctx.save();
+      if (m.profile.to !== m.scene) ctx.globalAlpha = 1 - m.profile.mix;
+      drawJapanHorizon(ctx, m);
+      ctx.restore();
+    }
+    if (!m.scene.region || !m.profile.to.region) distant(m);
+    if (m.profile.to.region && m.profile.to !== m.scene && m.profile.mix > 0) {
+      ctx.save();
+      ctx.globalAlpha = m.profile.mix;
+      drawJapanHorizon(ctx, {
+        ...m,
+        scene: m.profile.to,
+        japan: m.japan.approach.road,
+      });
+      ctx.restore();
+    }
     if (m.port) {
       sea(m);
       if (activeGame?.crash) {
@@ -1850,12 +1927,15 @@ async function makeRenderer(canvas) {
         ? m.japan.objects(m.travel)
         : WORLD.objects(m.travel, m.routeChoices);
       objects.push(
-        ...trafficAt(activeGame?.progress ?? t, activeGame?.traffic).map(
-          (o) => ({
-            ...o,
-            type: 'traffic',
-          }),
-        ),
+        ...trafficOnRoad(
+          activeGame?.progress ?? t,
+          activeGame?.traffic,
+          m.scene,
+          m.link && !m.link.inbound ? m.link.next : undefined,
+        ).map((o) => ({
+          ...o,
+          type: 'traffic',
+        })),
         ...(m.japan
           ? []
           : NAV.objects(m.travel, m.routeChoices, activeGame?.routePreview)),
@@ -2034,12 +2114,7 @@ async function makeRenderer(canvas) {
       // Rounding up on the last frame would show the next atlas entry
       // before we know which road the player is actually entering.
       const frameNumber = game.progress * FPS;
-      const n = Math.min(
-        SECONDS * FPS - 1,
-        game.routeChoices?.japan
-          ? Math.floor(frameNumber)
-          : Math.round(frameNumber),
-      );
+      const n = Math.min(SECONDS * FPS - 1, Math.floor(frameNumber));
       if (game.status !== 'finished') {
         endingBackground = null;
         endingRun = null;

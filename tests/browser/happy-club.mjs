@@ -109,7 +109,7 @@ export async function checkHappyClub(page) {
   ]) {
     for (
       let i = 0;
-      i < 100 && (await page.locator('#city').innerText()) !== city;
+      i < 250 && (await page.locator('#city').innerText()) !== city;
       i++
     )
       await page.clock.runFor(200);

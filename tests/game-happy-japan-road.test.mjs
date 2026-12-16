@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { JAPAN_SCENES } from '../src/games/happy/itinerary.js';
+import { cityNamed, JAPAN_SCENES } from '../src/games/happy/itinerary.js';
 import { japanRoad, drawJapanFlurries } from '../src/games/happy/japan-road.js';
 import { motion } from '../src/games/happy/renderer.js';
 import * as R from '../src/games/happy/route.js';
@@ -138,6 +138,67 @@ function approach(name, path, turn, preview) {
   });
 }
 
+test('main road exits project the selected city before the clock changes', () => {
+  for (const [name, path, destination] of [
+    ['NAKANO', null, 'TOKYO'],
+    ['NUMAZU', 'suruga', 'SHIZUOKA'],
+    ['NAGOYA', 'ise', 'TSU'],
+    ['HIMEJI', 'sanyo', 'OKAYAMA'],
+    ['KITAKYUSHU', 'kanmon', 'FUKUOKA'],
+    ['KURUME', null, 'KUMAMOTO'],
+  ]) {
+    const scene = cityNamed(name);
+    const run = {
+      checkpoint: scene.index,
+      routeChoices: {},
+      turn: path ? null : 1,
+      drive: path && { path },
+    };
+    const m = motion(scene.end - 0.001, run.routeChoices, run);
+    assert.equal(m.scene, scene);
+    const road = m.japan;
+    const next = road.approach.scene;
+    assert.equal(next.name, destination);
+    assert.equal(m.profile.to, next);
+    const target = japanRoad(next);
+    assert.equal(m.weather.to, target.weather.to);
+    const after = motion(next.start, { japan: next.region });
+    for (const z of [R.PLAYER_Z, 85, 320, 750]) {
+      const before = R.point(z, m);
+      const point = R.point(z, after);
+      assert.ok(Math.abs(before.y - point.y) < 1, name);
+      assert.ok(Math.abs(before.center - point.center) < 1, name);
+      assert.ok(Math.abs(before.half - point.half) < 1, name);
+    }
+    const ahead = road.objects(m.travel).filter((obj) => obj.world >= road.end);
+    assert.deepEqual(
+      ahead.map((obj) => obj.type),
+      target
+        .objects(target.start - (road.end - m.travel))
+        .map((obj) => obj.type),
+    );
+  }
+});
+
+test('a cancelled right exit and a shared road keep their normal scenery', () => {
+  for (const [name, turn] of [
+    ['NAKANO', -1],
+    ['OSAKA', 1],
+  ]) {
+    const scene = cityNamed(name);
+    const run = {
+      checkpoint: scene.index,
+      routeChoices: {},
+      turn,
+      exitSign: { side: 1 },
+    };
+    const m = motion(scene.end - 0.005, run.routeChoices, run);
+    assert.equal(m.japan.approach.scene, R.SCENES[scene.index + 1]);
+    assert.equal(m.link.next.region, undefined);
+    assert.equal(m.profile.to, R.SCENES[scene.index + 1]);
+  }
+});
+
 test('scenery beyond the checkpoint follows the signed exit, committed turn and return direction', () => {
   for (const [args, city, region] of [
     [['CHIBA'], 'MITO', 'kanto'],
@@ -147,7 +208,8 @@ test('scenery beyond the checkpoint follows the signed exit, committed turn and 
     [['UTSUNOMIYA', 'kanto', null, 1], 'FUKUSHIMA', 'tohoku'],
     [['UTSUNOMIYA', 'kanto', -1, 1], 'MAEBASHI', 'kanto'],
     [['OSAKA', 'kansai', -1], 'KOBE', undefined],
-    [['OSAKA', 'kansai', 1], 'OKAYAMA', 'chugoku'],
+    [['OSAKA', 'kansai', 1], 'KOBE', undefined],
+    [['TOKYO', 'tokyoBay'], 'CHIBA', 'kanto'],
     [['NAGOYA', 'fukui', 1], 'TSU', 'kansai'],
   ]) {
     const m = approach(...args);
@@ -221,7 +283,13 @@ test('ferries, flights and the last stop never draw another city across the wate
     ['ISHIGAKI'],
   ]) {
     const m = approach(...args);
-    assert.equal(m.japan, japanRoad(m.scene));
+    assert.equal(m.japan.approach, undefined);
+    if (m.scene.name === 'ISHIGAKI') assert.equal(m.japan, japanRoad(m.scene));
+    else
+      assert.equal(
+        m.link.destination,
+        m.scene.name === 'NAHA' ? 'AIRPORT' : 'PORT',
+      );
     assert.ok(m.japan.objects(m.travel).every((o) => o.world < m.japan.end));
   }
 });

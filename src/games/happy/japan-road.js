@@ -6,17 +6,19 @@ import {
   sceneryNoise,
 } from './building-layout.js';
 import { streetMaterial } from './city-roads.js';
-import { JAPAN_SCENES, SCENES } from './itinerary.js';
-import { nextRoad } from './drive-network.js';
+import { JAPAN_SCENES } from './itinerary.js';
 import { createCanvas } from './canvas.js';
 import { DEFINITIONS } from './weather.js';
 import {
   japanCourse,
+  drivingCourse,
+  RATE,
   PLAYER_Z,
   bridgeAt,
   distanceAt,
   heightAt,
   lateralAt,
+  mix,
   smooth,
 } from './route.js';
 import { objects as highwayObjects } from './world.js';
@@ -118,6 +120,11 @@ export function japanRoad(scene) {
     0,
   );
   const route = { ...course, skin, mat, weather, seed };
+  roads.set(scene, route);
+  return withScenery(scene, route);
+}
+
+function withScenery(scene, route) {
   const props = scenery(scene, route);
   route.objects = (travel) => {
     const visible = [];
@@ -136,36 +143,105 @@ export function japanRoad(scene) {
     }
     return visible;
   };
-  roads.set(scene, route);
   return route;
 }
 
-// Each chapter uses its own distance scale. Project the first stretch of the
-// road ahead in the current coordinate system until the checkpoint takes over.
-export function connectedRoad(scene, travel, run) {
-  const road = japanRoad(scene);
-  if (!run?.drive || road.end - travel > towerRange) return road;
-  const target = nextRoad(run);
-  if (!target || target.crossing) return road;
-  const next = (JAPAN_SCENES[target.region] ?? SCENES)[target.index];
-  const ahead = target.region
-    ? japanRoad(next)
-    : {
-        start: distanceAt(next.start) + PLAYER_Z,
-        mat: streetMaterial({ from: next, to: next, mix: 0 }),
-        bridgeAt,
-        height: heightAt,
-        lateral: lateralAt,
-        objects: highwayObjects,
-      };
+function mainRoad(scene, choices) {
+  const end = distanceAt(scene.end) + PLAYER_Z;
+  return {
+    start: distanceAt(scene.start) + PLAYER_Z,
+    end,
+    mat: streetMaterial({ from: scene, to: scene, mix: 0 }),
+    bridgeAt: (world) => bridgeAt(world, choices),
+    height: (world) => heightAt(world, choices),
+    lateral: (camera, z) => lateralAt(camera, z, choices),
+    objects: (camera) =>
+      highwayObjects(camera, choices).filter((obj) => obj.world < end),
+  };
+}
+
+function highwayRoad(scene, link) {
+  if (roads.has(link)) return roads.get(link);
+  const start = distanceAt(link.start) + PLAYER_Z;
+  const end = start + RATE * link.seconds;
+  const at = (meters) => start + RATE * link.timeAt(meters);
+  const decks = (link.bridges ?? []).map(([a, b, kind]) => ({
+    start: at(a),
+    end: at(b),
+    kind,
+  }));
+  const urban = Math.min(0.75, (scene.urban + link.next.urban) / 2);
+  const skin = cityProfile(urban > 0.6 ? 'KAWASAKI' : 'TOYOHASHI');
+  const route = {
+    start,
+    end,
+    decks,
+    link,
+    skin,
+    weather: scene.region ? japanRoad(scene).weather : undefined,
+    seed: link.meters,
+    mat: streetMaterial({ from: skin, to: skin, mix: 0 }),
+    lateral: drivingCourse(link.points, start, end, link.times),
+    bridgeAt: (w) => decks.find((deck) => w >= deck.start && w <= deck.end),
+    height(w) {
+      const u = (w - start) / (end - start);
+      return u > 0 && u < 1
+        ? Math.min(50, link.seconds * 3) *
+            Math.sin(u * Math.PI * 3) *
+            Math.sin(u * Math.PI) ** 2
+        : 0;
+    },
+  };
+  roads.set(link, route);
+  return withScenery(
+    {
+      name: link.destination,
+      region: scene.region,
+      urban,
+      road: link.signs.find(([, ref]) => ref)?.[1] || scene.road,
+    },
+    route,
+  );
+}
+
+// The measured road sits between the two city clocks. Only project objects
+// from the next stretch once they are in sight of the car.
+export function connectedRoad(scene, travel, run, link) {
+  const road = scene.region ? japanRoad(scene) : undefined;
+  if (!link) return road;
+  const highway = highwayRoad(scene, link);
+  let route = highway;
+  if (!link.crossing) {
+    const next = link.next;
+    const ahead = next.region
+      ? japanRoad(next)
+      : mainRoad(next, scene.region ? {} : run.routeChoices);
+    route = joinRoad(highway, ahead, next);
+  }
+  if (travel + PLAYER_Z >= highway.start) return route;
+  const blend = smooth(
+    distanceAt(scene.end - 2),
+    distanceAt(scene.end - 1),
+    travel,
+  );
+  return joinRoad(
+    road ?? mainRoad(scene, run.routeChoices),
+    route,
+    undefined,
+    blend,
+  );
+}
+
+function joinRoad(road, ahead, next, blend = 1) {
   const shift = road.end - ahead.start;
-  const base = ahead.height(ahead.start);
+  const rise = road.height(road.end) - ahead.height(ahead.start);
   return {
     ...road,
     approach: {
       scene: next,
+      road: ahead,
       mat: ahead.mat,
-      shoreSide: next.shoreSide ?? (next.shore ? -1 : 0),
+      shoreSide: next?.shoreSide ?? (next?.shore ? -1 : 0),
     },
     bridgeAt(world) {
       return world < road.end
@@ -173,9 +249,9 @@ export function connectedRoad(scene, travel, run) {
         : ahead.bridgeAt(world - shift);
     },
     height(world) {
-      return world < road.end
-        ? road.height(world)
-        : ahead.height(world - shift) - base;
+      if (world < road.end) return road.height(world);
+      const h = ahead.height(world - shift) + rise;
+      return blend === 1 ? h : mix(road.height(world), h, blend);
     },
     lateral(camera, z) {
       const until = road.end - camera - PLAYER_Z;
@@ -184,11 +260,18 @@ export function connectedRoad(scene, travel, run) {
       // Join tangents at the car, keeping the destination's bends at their
       // own depth even when the next road runs back through an earlier city.
       const depth = z - until;
-      return local + (ahead.lateral(ahead.start - PLAYER_Z, depth) * depth) / z;
+      return (
+        local +
+        (blend * (ahead.lateral(ahead.start - PLAYER_Z, depth) * depth)) / z
+      );
     },
     objects(camera) {
       const visible = road.objects(camera);
-      if (road.end - camera > backgroundRange && next.bridge !== 'suspension')
+      if (
+        road.end - camera > backgroundRange &&
+        next?.bridge !== 'suspension' &&
+        !ahead.decks?.length
+      )
         return visible;
       for (const obj of ahead.objects(camera - shift)) {
         if (
@@ -208,7 +291,10 @@ export function connectedRoad(scene, travel, run) {
 
 // Street furniture, trees and shop fronts are pinned to the road rather than
 // to the viewport. Their shared depth buffer also clips traffic behind crests.
-function scenery(scene, { start, end, bridgeAt, skin, seed, deck }) {
+function scenery(
+  scene,
+  { start, end, bridgeAt, skin, seed, deck, decks, link },
+) {
   const objects = [];
   const trees = ['hokkaido', 'tohoku', 'shikoku', 'okinawa'].indexOf(
     scene.region,
@@ -284,36 +370,41 @@ function scenery(scene, { start, end, bridgeAt, skin, seed, deck }) {
       });
     }
   }
-  if (deck?.kind === 'suspension') {
-    // Fit each approach, main span and exit to the mapped crossing, in
-    // driving order. Kurushima is a chain of three suspension bridges.
-    const spans =
-      scene.name === 'IMABARI'
-        ? [190, 600, 170, 250, 1020, 245, 260, 1030, 280]
-        : [960, 1991, 960];
-    const profile = [0, ...KANMON_TOWERS, 1];
-    const meters = spans.reduce((sum, n) => sum + n, 0);
-    let before = deck.start;
-    for (const [i, length] of spans.entries()) {
-      const part = i % 3;
-      const after = before + ((deck.end - deck.start) * length) / meters;
-      rails(before, after, deck.kind, [profile[part], profile[part + 1]]);
-      if (part !== 2)
-        objects.push({ world: after, type: 'tower', kind: deck.kind });
-      before = after;
-    }
-  } else if (deck) rails(deck.start, deck.end, deck.kind);
+  for (const span of decks ?? (deck ? [deck] : [])) {
+    if (span.kind === 'suspension') {
+      // Fit each approach, main span and exit to the mapped crossing, in
+      // driving order. Kurushima is a chain of three suspension bridges.
+      const spans =
+        scene.name === 'IMABARI' && !decks
+          ? [190, 600, 170, 250, 1020, 245, 260, 1030, 280]
+          : [960, 1991, 960];
+      const profile = [0, ...KANMON_TOWERS, 1];
+      const meters = spans.reduce((sum, n) => sum + n, 0);
+      let before = span.start;
+      for (const [i, length] of spans.entries()) {
+        const part = i % 3;
+        const after = before + ((span.end - span.start) * length) / meters;
+        rails(before, after, span.kind, [profile[part], profile[part + 1]]);
+        if (part !== 2)
+          objects.push({ world: after, type: 'tower', kind: span.kind });
+        before = after;
+      }
+    } else rails(span.start, span.end, span.kind);
+  }
   if (scene.shore || scene.type === 'mountain') {
     rails(start, deck?.start ?? end, 'guard');
     if (deck) rails(deck.end, end, 'guard');
   }
   for (const f of [0.23, 0.72]) {
     const world = start + f * (end - start);
+    const ref = link?.signs.findLast(
+      ([at]) => link.timeAt(at) <= f * link.seconds,
+    )?.[1];
     if (!bridgeAt(world))
       objects.push({
         world,
         type: 'japanSign',
-        route: [scene.road, scene.name],
+        route: [ref ?? scene.road, scene.name],
       });
   }
   return objects;

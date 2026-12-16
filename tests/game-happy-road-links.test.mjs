@@ -1,0 +1,259 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  CITY_JUNCTIONS,
+  JAPAN_SCENES,
+  SCENES,
+  sceneForStage,
+} from '../src/games/happy/itinerary.js';
+import { roadKey, roads, localRoad } from '../src/games/happy/road-atlas.js';
+import {
+  roadLink,
+  roadPosition,
+  roadTime,
+  stageTime,
+} from '../src/games/happy/road-links.js';
+import { nextRoad } from '../src/games/happy/drive-network.js';
+import { motion } from '../src/games/happy/renderer.js';
+import { PLAYER_Z, point } from '../src/games/happy/route.js';
+import {
+  createRun,
+  step,
+  visiblePickups,
+} from '../src/games/happy/simulation.js';
+import { trafficOnRoad } from '../src/games/happy/traffic.js';
+import tokyo from '../src/games/happy/tokyo-routes.json' with { type: 'json' };
+import shonan from '../src/games/happy/shonan-routes.json' with { type: 'json' };
+import tokai from '../src/games/happy/tokai-routes.json' with { type: 'json' };
+import kansai from '../src/games/happy/kansai-routes.json' with { type: 'json' };
+
+const lines = new Map();
+for (const data of [shonan, tokai, kansai]) {
+  for (const { properties, geometry } of data.features)
+    if (properties.kind === 'road')
+      lines.set(properties.city, geometry.coordinates);
+}
+for (const { id, geometry } of tokyo.features)
+  lines.set(
+    id === 'approach' ? 'SHINJUKU' : id.toUpperCase(),
+    geometry.coordinates,
+  );
+const line = (scene) =>
+  scene.points ?? lines.get(scene.name) ?? localRoad(scene.name);
+function samePoint(actual, expected, key) {
+  for (const axis of [0, 1])
+    assert.ok(Math.abs(actual[axis] - expected[axis]) <= 0.00000051, key);
+}
+
+test('every reachable exit, shared approach, return and terminal connects to its city streets', () => {
+  const checked = new Set();
+  const visited = new Set();
+  function check(link, from, to) {
+    const key = from + '>' + to;
+    assert.ok(link, key);
+    assert.equal(link.line, roads[key].line, key);
+    checked.add(key);
+    for (let i = 1; i < link.points.length; i++)
+      assert.ok(link.length[i] > link.length[i - 1], key);
+    for (const f of [0.01, 0.25, 0.5, 0.75, 0.99]) {
+      const time = stageTime(link.start + link.timeAt(f * link.meters), link);
+      const p = roadPosition(link, time);
+      assert.ok(Math.abs(p.remaining - (1 - f) * link.meters) < 0.001, key);
+      assert.ok(p.lon > 120 && p.lon < 150 && p.lat > 23 && p.lat < 47, key);
+    }
+  }
+  function continuous(a, b, key) {
+    for (const depth of [PLAYER_Z, 80, 240, 550, 1260]) {
+      const before = point(depth, a);
+      const after = point(depth, b);
+      for (const field of ['center', 'half', 'y'])
+        assert.ok(
+          Math.abs(after[field] - before[field]) < 1,
+          key + ' ' + field,
+        );
+    }
+  }
+  const terminals = {
+    north: ['AOMORI_PORT', 'HAKODATE_PORT'],
+    south: ['HAKODATE_PORT', 'AOMORI_PORT'],
+    hiroshima: ['MATSUYAMA_PORT', 'HIROSHIMA_PORT'],
+    motobu: ['KAGOSHIMA_PORT', 'MOTOBU_PORT'],
+    flight: ['NAHA_AIRPORT', 'ISHIGAKI_AIRPORT'],
+  };
+  function visit(path, scene) {
+    const from = roadKey(scene);
+    if (visited.has(path + from)) return;
+    visited.add(path + from);
+    const current = CITY_JUNCTIONS.find((f) => f.alternate === scene);
+    const fork =
+      !scene.region && CITY_JUNCTIONS.find((f) => f.city === scene.name);
+    for (const turn of [-1, 1]) {
+      const routeChoices = scene.region ? { japan: scene.region } : {};
+      if (current) routeChoices[current.id] = 1;
+      if (fork) routeChoices[fork.id] = turn;
+      const run = {
+        checkpoint: scene.index,
+        progress: scene.end - 0.5,
+        drive: { path },
+        routeChoices,
+        turn,
+      };
+      const target = nextRoad(run);
+      const link = roadLink(run, scene);
+      if (!target) {
+        assert.equal(scene.name, 'ISHIGAKI');
+        assert.equal(link, undefined);
+        continue;
+      }
+      const next = sceneForStage(
+        target.index,
+        target.region
+          ? { japan: target.region }
+          : routeChoices.japan
+            ? {}
+            : routeChoices,
+      );
+      const to = roadKey(next);
+      const start = line(scene).at(-1),
+        end = line(next)[0];
+      if (target.crossing) {
+        const [outbound, inbound] = terminals[target.crossing];
+        check(link, from, outbound);
+        samePoint(link.points[0], start, from);
+        const arrival = roadLink(
+          {
+            checkpoint: next.index,
+            progress: next.start,
+            drive: { path: target.path, rows: [{ name: scene.name }] },
+            routeChoices: next.region ? { japan: next.region } : {},
+          },
+          next,
+        );
+        check(arrival, inbound, to);
+        samePoint(arrival.points.at(-1), end, to);
+      } else if (scene === SCENES.at(-3) || scene === SCENES.at(-2)) {
+        assert.equal(link, undefined);
+      } else if (start.every((p, i) => p === end[i])) {
+        assert.equal(link, undefined);
+      } else {
+        check(link, from, to);
+        samePoint(link.points[0], start, from);
+        samePoint(link.points.at(-1), end, to);
+        assert.equal(link.next, next);
+        const view = (t) => motion(t, routeChoices, run);
+        const gate = scene.end - 2;
+        const key = from + '>' + to;
+        continuous(view(gate - 0.0001), view(gate + 0.0001), key);
+        continuous(
+          view(stageTime(scene.end - 0.0001, link)),
+          view(stageTime(scene.end + 0.0001, link)),
+          key,
+        );
+        const choices = next.region
+          ? { japan: next.region }
+          : scene.region
+            ? {}
+            : routeChoices;
+        continuous(
+          view(scene.end - 0.0001),
+          motion(next.start, choices, {
+            routeChoices: choices,
+            checkpoint: next.index,
+            drive: { path: target.path },
+          }),
+          key,
+        );
+      }
+      visit(target.path, next);
+    }
+  }
+  visit('main', SCENES[0]);
+  assert.deepEqual(
+    [...Object.keys(roads).filter((key) => !checked.has(key))],
+    [],
+  );
+});
+
+test('right at Nakano passes Shinjuku 4 and keeps the car on the route until the Tokyo checkpoint', () => {
+  const scene = SCENES[0];
+  const run = Object.assign(createRun(), {
+    status: 'running',
+    speed: 340,
+    lane: 1,
+    progress: scene.end - 2.01,
+  });
+  step(run, {}, 0.04);
+  assert.equal(run.turn, 1);
+  const link = roadLink(run, scene);
+  assert.equal(link.destination, 'TOKYO');
+  assert.ok(
+    link.points.some(
+      ([x, y]) => Math.hypot(x - 139.70415, y - 35.68971) < 0.00018,
+    ),
+  );
+  run.lane = 0;
+  let remaining = Infinity,
+    shinjuku = false,
+    foundHeart = false,
+    frames = 0;
+  while (run.checkpoint === 0 && frames++ < 800) {
+    const p = roadPosition(link, run.progress);
+    if (p) {
+      assert.ok(p.remaining < remaining);
+      remaining = p.remaining;
+      shinjuku ||= p.label.includes('SHINJUKU');
+      foundHeart ||= visiblePickups(run).some((h) => h.z < 200);
+      assert.equal(run.checkpointResult, null);
+      assert.equal(run.turn, 1);
+    }
+    step(run, {}, 1 / 60);
+  }
+  assert.equal(run.checkpoint, 1);
+  assert.ok(shinjuku && foundHeart);
+  assert.ok(remaining < 75);
+  assert.ok(run.elapsed >= 2 + link.seconds);
+});
+
+test('Tokyo Bay bends and Rainbow Bridge move with the car between Tokyo and Chiba', () => {
+  const scene = JAPAN_SCENES.kanto.find((s) => s.name === 'TOKYO');
+  const run = Object.assign(createRun(), {
+    status: 'running',
+    drive: { path: 'tokyoBay' },
+    routeChoices: { japan: 'kanto' },
+    speed: 340,
+    checkpoint: scene.index,
+    progress: scene.end - 0.5,
+  });
+  const link = roadLink(run, scene);
+  assert.equal(link.next.name, 'CHIBA');
+  assert.ok(link.meters > 40000 && link.meters < 43000);
+  const timeAt = (meters) => stageTime(scene.end + link.timeAt(meters), link);
+  const m = motion(timeAt(5000), run.routeChoices, run);
+  assert.ok(Math.abs(m.position.lon - 139.763) < 0.002);
+  assert.ok(Math.abs(m.position.lat - 35.6365) < 0.002);
+  assert.equal(m.japan.bridgeAt(m.travel + PLAYER_Z).kind, 'suspension');
+  assert.equal(point(PLAYER_Z, m).y, 268);
+  assert.match(m.position.label, /RAINBOW BRIDGE/);
+  assert.match(roadPosition(link, timeAt(19000)).label, /URAYASU/);
+  assert.match(roadPosition(link, timeAt(28000)).label, /FUNABASHI/);
+  const initial = timeAt(14000);
+  run.progress = initial;
+  run.status = 'paused';
+  step(run, {}, 0.25);
+  assert.equal(run.progress, initial);
+  run.status = 'running';
+  const normal = structuredClone(run);
+  for (let i = 0; i < 20; i++) {
+    step(run, { brake: true }, 0.04);
+    step(normal, {}, 0.04);
+  }
+  assert.ok(roadTime(normal.progress, link) > roadTime(run.progress, link));
+  assert.ok(
+    roadPosition(link, initial).remaining >
+      roadPosition(link, run.progress).remaining,
+  );
+  assert.equal(run.checkpoint, scene.index);
+  const cars = trafficOnRoad(run.progress, run.traffic, scene, link.next);
+  assert.ok(cars.length > 0);
+  assert.ok(cars.every((car) => car.z > PLAYER_Z));
+});
