@@ -224,6 +224,12 @@ canvas {
   color: #b2a4bc;
   margin: 14px 0 0;
 }
+#load-status.road-saved {
+  color: var(--cyan);
+  font-size: clamp(10px, 1.5vw, 13px);
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
 .start-panel p.result {
   font-family: ArcadeMono, monospace;
   font-size: 16px;
