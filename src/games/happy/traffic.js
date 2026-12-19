@@ -1,4 +1,6 @@
 import { breakChain, chargeChain } from './chain.js';
+import { applyRebuildBonus } from './rebuild.js';
+import { impactDamage } from './tuning.js';
 import { chargeTank } from './rally.js';
 import { shipAt, NAV, PLAYER_Z, profileAtTime, clamp } from './route.js';
 import { cityNamed, sceneForStage } from './itinerary.js';
@@ -330,7 +332,10 @@ export function resolveTraffic(run, previous) {
         run.combo = 0;
         run.resolved.add(o.id);
         if (run.invulnerable <= 0) {
-          run.health = Math.max(0, run.health - 18);
+          run.health = Math.max(
+            0,
+            run.health - impactDamage(18, run.build.armor),
+          );
           run.invulnerable = IMPACT_GRACE;
           run.collision = 0.5;
           event = 'impact';
@@ -350,6 +355,7 @@ export function resolveTraffic(run, previous) {
     ) {
       bodyFor(run, o.id).passed = true;
       if (Math.abs(run.lane) <= 1.32) {
+        applyRebuildBonus(run, 'passTune');
         if (run.club) run.club.passes++;
         else if (run.japanLeg) run.japanLeg.passes++;
       }

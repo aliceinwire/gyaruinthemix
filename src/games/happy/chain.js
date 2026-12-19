@@ -1,4 +1,5 @@
 import { applyRebuildBonus } from './rebuild.js';
+import { linkSeconds } from './tuning.js';
 
 export const CHAIN_GOAL = 5;
 
@@ -71,7 +72,7 @@ export function chargeChain(run, kind) {
     if (
       chain.pending &&
       chain.pending.kind !== kind &&
-      elapsed - chain.pending.at <= 1
+      elapsed - chain.pending.at <= linkSeconds(build.chainWindow)
     ) {
       gain += 2;
       chain.linked = true;

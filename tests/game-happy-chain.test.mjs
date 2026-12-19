@@ -86,6 +86,57 @@ test('centered adjacent passes need a recent lane change or boost, and both bump
   assert.equal(run.chain.points, 4);
 });
 
+test('pass bonuses pay once after clearing an adjacent vehicle, never for contact, distant passes or trials', () => {
+  const car = TRAFFIC[0];
+  function pass(rank, lane, trial, seconds) {
+    const run = drive({ ranks: { passTune: rank } });
+    place(run, car.passTime - 0.01, lane);
+    Object.assign(run, { boost: 25, trial });
+    step(run, {}, seconds);
+    return run;
+  }
+  for (const [lane, trial, duration, pays] of [
+    [0, false, 0.015, false],
+    [0, false, 0.12, true],
+    [0, false, 0.5, true],
+    [car.lane, false, 0.5, false],
+    [-car.lane, false, 0.5, false],
+    [0, true, 0.5, false],
+  ]) {
+    const base = pass(0, lane, trial, duration);
+    const tuned = pass(3, lane, trial, duration);
+    near(tuned.score - base.score, pays ? 150 : 0);
+    near(tuned.boost - base.boost, pays ? 3 : 0);
+  }
+});
+
+test('armor absorbs one HP per level without cancelling traffic impacts', () => {
+  const car = TRAFFIC[0];
+  for (let armor = 0; armor <= 3; armor++) {
+    const run = drive({ armor });
+    place(run, car.passTime - 0.01, car.lane);
+    step(run, {}, 0.02);
+    assert.equal(run.health, 82 + armor);
+    assert.ok(run.collision > 0 && run.speed < 200);
+  }
+});
+
+test('each chain timing level adds 200 ms for linking hearts and passes in either order', () => {
+  for (const first of ['pass', 'heart']) {
+    for (let level = 0; level <= 3; level++) {
+      for (const delay of [0, dt]) {
+        const run = drive({ chainWindow: level });
+        run.boosting = true;
+        chargeChain(run, first);
+        run.elapsed = 1 + level / 5 + delay;
+        chargeChain(run, first === 'heart' ? 'pass' : 'heart');
+        assert.equal(run.chain.linked, delay === 0);
+        assert.equal(run.chain.points, delay === 0 ? 4 : 2);
+      }
+    }
+  }
+});
+
 test('a heart and pass link in either order for one second, once per pair', () => {
   for (const [first, second] of [
     ['heart', 'pass'],

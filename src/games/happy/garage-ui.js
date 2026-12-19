@@ -3,6 +3,12 @@ import { LIVERY_WINS, REGION_GOAL } from './tour.js';
 import { RIVALS, TITLE_WINS } from './rivals.js';
 import { REWARDS, tuningThresholds } from './rebuild.js';
 import {
+  brakeBonus,
+  boostDrain,
+  boostRecovery,
+  linkSeconds,
+} from './tuning.js';
+import {
   CARS,
   CHAIN_PERKS,
   PARTS,
@@ -12,11 +18,20 @@ import {
 
 const $ = (id) => document.getElementById(id);
 const reach = (level) => Math.round(100 * heartReach(level)) + '%';
+const partValue = {
+  steering: reach,
+  acceleration: (level) => boostDrain(level) + '/s',
+  brakes: (level) => '+' + brakeBonus(level) + '%',
+  armor: (level) => level + ' HP',
+  recharge: (level) => '+' + boostRecovery(level) + '/s',
+  chainWindow: (level) => linkSeconds(level).toFixed(1) + ' s',
+};
 
 function compareBuild(build, perk) {
   const values = {
-    steering: ['Lv ' + build.steering, 'Lv 0'],
-    acceleration: ['Lv ' + build.acceleration, 'Lv 0'],
+    ...Object.fromEntries(
+      PARTS.map((part) => [part, ['Lv ' + build[part], 'Lv 0']]),
+    ),
     reach: [reach(build.steering), reach(0)],
     partCost: [0, 1].map((n) => tuningThresholds(build.generation + n).at(-1)),
     repeatPoints: [0, 1].map((n) => '+' + finishPoints(build.generation + n)),
@@ -105,9 +120,33 @@ export function garageControls({ garage, tour, rally, t, changed, locks }) {
       : t('sprintUnlocked');
     const rate = finishPoints(shown.generation);
     $('garage-rate').textContent = t('workshopGuide').replace('{rate}', rate);
+    const hasPointGoal = shown.draftKit || state.unlocks.length < 2;
+    const rivalGoal = t('rivalTitle')
+      .replace('{wins}', Math.min(state.wins, TITLE_WINS))
+      .replace('{goal}', TITLE_WINS);
+    const progressLabel =
+      hasPointGoal && state.total < state.rebuildCost
+        ? 'tuningTotal'
+        : 'tuningReady';
+    $('tuning-total').textContent =
+      !hasPointGoal && !state.choices.length
+        ? rivalGoal
+        : t(progressLabel)
+            .replace('{total}', state.total)
+            .replace('{goal}', state.rebuildCost);
+    $('chain-guide').textContent = t('chainGuide').replace(
+      '{seconds}',
+      linkSeconds(shown.chainWindow),
+    );
     for (const part of PARTS) {
       const button = document.querySelector('[data-target="' + part + '"]');
-      button.disabled = locked || shown[part] === state.thresholds.length - 1;
+      const level = shown[part];
+      const done = level === state.thresholds.length - 1;
+      button.disabled = locked || done;
+      const value = partValue[part];
+      button.querySelector('.part-value').textContent = done
+        ? value(level)
+        : value(level) + ' → ' + value(level + 1);
       const max = state.thresholds.at(-1);
       const ticks = button.querySelectorAll('i');
       const filled = Math.floor((state.progress[part] * ticks.length) / max);
@@ -118,11 +157,12 @@ export function garageControls({ garage, tour, rally, t, changed, locks }) {
       document.querySelector(
         '[data-part-progress="' + part + '"]',
       ).textContent =
-        t('partRank').replace('{rank}', shown[part]) +
-        (shown.ranks ? ' · ' + state.progress[part] + '/' + max : '');
+        t('partRank').replace('{rank}', level) +
+        ' · ' +
+        state.progress[part] +
+        ' pt';
     }
     $('garage-next').textContent = tuningGoal(state, t);
-    $('heart-reach').textContent = t('reach') + ' · ' + reach(shown.steering);
     const parked = garage.trainingBay(car);
     $('training-guide').hidden = !parked;
     if (parked)
@@ -191,9 +231,7 @@ export function garageControls({ garage, tour, rally, t, changed, locks }) {
     opponent.disabled = locked || lineup.invited.length === 1;
     $('rival-title').textContent = shown.draftKit
       ? t('kitInstalled')
-      : t('rivalTitle')
-          .replace('{wins}', Math.min(state.wins, TITLE_WINS))
-          .replace('{goal}', TITLE_WINS);
+      : rivalGoal;
     const remaining = state.choices;
     const guide = remaining.length
       ? 'prestigeReady'

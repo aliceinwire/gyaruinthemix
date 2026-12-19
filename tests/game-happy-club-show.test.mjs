@@ -158,6 +158,25 @@ test('braking skips the ramp, linked jumps and reduced motion still use real tou
   assert.equal(db.getItem(prefix + 'signature'), 'boost');
 });
 
+test('landing ranks repair and score only once on a clean touchdown', () => {
+  for (const miss of [true, false]) {
+    const { run, state, advance } = session();
+    run.build = { ...run.build, ranks: { landingTune: 3, heartTune: 1 } };
+    run.health = 98;
+    run.boost = 10;
+    advance(1);
+    const { time, lane } = state.ramp;
+    advance(time, lane);
+    advance(time + 1.45, lane);
+    assert.equal(run.health, 98);
+    advance(time + 2.91, miss ? 0 : lane);
+    advance(time + 3, lane);
+    assert.equal(run.health, miss ? 98 : 100);
+    assert.equal(run.boost, miss ? 10 : 21);
+    assert.equal(run.score, miss ? 0 : 150 + 25 + 3 * 150);
+  }
+});
+
 test('the permanent boost pays only for a clean landing and the ramp stays on the road', () => {
   for (const miss of [false, true]) {
     const { run, state, advance } = session({

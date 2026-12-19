@@ -323,6 +323,20 @@ test('boosting into Miki costs speed and health and a held contact cannot deal r
   assert.equal(run.health, 80);
 });
 
+test('armor softens direct rival hits and scrapes but never erases contact', () => {
+  for (const scrape of [false, true]) {
+    const run = rivalAt(19);
+    run.build = { ...run.build, armor: 3 };
+    const width = contactWidth(
+      run.duel.rival.width,
+      profileAtTime(run.progress, run.routeChoices).width,
+    );
+    placeRival(run, 0, scrape ? 1 - width * 0.92 : 1);
+    assert.equal(run.health, scrape ? 99 : 93);
+    assert.equal(run.rivalVictory, undefined);
+  }
+});
+
 test('a sideswipe separates the bodies and a clean pass only counts after the rear clears', () => {
   const run = rivalAt(19);
   const width = contactWidth(

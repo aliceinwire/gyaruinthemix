@@ -1,4 +1,5 @@
 import { controlAt } from './controls.js';
+import { impactDamage } from './tuning.js';
 import { clamp, NAV, PLAYER_Z, profileAtTime } from './route.js';
 import {
   contactWidth,
@@ -105,7 +106,10 @@ function rivalContact(run, duel, gap, width) {
     if (sideContact) run.velocity = side * 0.65;
     run.combo = 0;
     if (run.invulnerable <= 0) {
-      run.health = Math.max(0, run.health - (sideContact ? 4 : 10));
+      run.health = Math.max(
+        0,
+        run.health - impactDamage(sideContact ? 4 : 10, run.build.armor),
+      );
       run.invulnerable = IMPACT_GRACE;
       run.collision = sideContact ? 0.16 : 0.28;
     }

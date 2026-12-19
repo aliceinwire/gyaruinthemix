@@ -12,6 +12,16 @@ import {
 } from '../src/games/happy/simulation.js';
 import { CONTROL_WINDOWS } from '../src/games/happy/controls.js';
 
+const levels = (steering = 0, acceleration = 0) => ({
+  steering,
+  acceleration,
+  brakes: 0,
+  armor: 0,
+  recharge: 0,
+  chainWindow: 0,
+});
+const bonuses = ['heartTune', 'burstTune', 'passTune', 'landingTune'];
+
 function storage() {
   const map = new Map();
   return {
@@ -89,7 +99,7 @@ test('both rebuilds reset just the chosen car, preserve the album and records, a
   await rally.finishTrial('CHOFU', stock, 30, null, stale);
   assert.equal(g.rebuild('roadster', 0, 'slalom'), false);
   for (let i = 0; i < 12; i++) finish(g, 'roadster', 'first' + i);
-  assert.deepEqual(g.state().progress, { steering: 6, acceleration: 6 });
+  assert.deepEqual(g.state().progress, levels(6, 6));
   assert.ok(g.rebuild('roadster', 0, 'slalom'));
   assert.equal(g.rebuild('roadster', 0, 'launch'), false);
   assert.equal(g.clear(stale, 'older', 2), null);
@@ -161,6 +171,88 @@ test('cars, tuning levels and both permanent specialties change road driving on 
   assert.equal(tuned.speed, standard.speed);
 });
 
+test('a mixed build reaches the same rebuild goal and can keep tuning all six parts', () => {
+  const db = storage();
+  const rally = createRally(db);
+  const garage = createGarage(db, rally);
+  const parts = Object.keys(levels());
+  for (const [i, part] of parts.entries()) {
+    garage.target('roadster', part);
+    const before = garage.state();
+    assert.equal(before.target, part);
+    assert.deepEqual(before.choices, []);
+    const result = garage.clear(before.build, 'mix', i, true);
+    assert.equal(result.reachedGoal, i === parts.length - 1);
+    assert.equal(createGarage(db, rally).state().build[part], 1);
+    assert.equal(garage.clear(before.build, 'mix', i, true), null);
+  }
+  assert.equal(garage.state().total, 12);
+  assert.deepEqual(garage.state().choices, ['slalom', 'launch']);
+  for (let i = 0; i < 12; i++)
+    garage.clear(garage.state().build, 'extra', i, true);
+  const full = garage.state();
+  assert.equal(full.total, 36);
+  assert.equal(full.target, undefined);
+  assert.equal(garage.clear(full.build, 'extra', 12), null);
+  for (const part of parts) assert.equal(full.build[part], 3);
+  assert.ok(garage.rebuild('roadster', 0, 'launch'));
+  assert.deepEqual(garage.state().progress, levels());
+  assert.equal(garage.clear(full.build, 'stale', 0), null);
+});
+
+test('brakes and recharge improve every level on the road without changing the ferry', () => {
+  const sea = {
+    progress: CONTROL_WINDOWS[0].leg.helm + 2,
+    control: 'boat',
+    speed: 30,
+    boost: 20,
+  };
+  const brake = { brake: true };
+  const boat = drive({}, brake, 0.25, sea);
+  const spending = drive({}, { boost: true }, 0.5).boost;
+  let previous = Infinity;
+  for (let level = 0; level <= 3; level++) {
+    const build = { brakes: level, recharge: level };
+    const car = drive(build, brake, 0.25, { boost: 20 });
+    assert.ok(car.speed < previous && car.speed > 125);
+    previous = car.speed;
+    assert.ok(Math.abs(car.boost - 20 - (9 + level * 2) * 0.25) < 1e-6);
+    assert.equal(drive(build, {}, 0.5, { boost: 99 }).boost, 100);
+    assert.equal(drive(build, { boost: true }, 0.5).boost, spending);
+    const tunedBoat = drive(build, brake, 0.25, sea);
+    assert.equal(tunedBoat.speed, boat.speed);
+    assert.equal(tunedBoat.boost, boat.boost);
+  }
+});
+
+test('every new part separates tuned scores and split times without changing historical keys', async () => {
+  const db = storage();
+  const rally = createRally(db);
+  db.setItem(
+    'gyaruinthemix.happy.rally.v1.trial.CHOFU.stock.0.roadster.1.0.standard',
+    '39',
+  );
+  assert.equal(
+    rally.trialBest('CHOFU', stock, { ...starterBuild, steering: 1 }),
+    39,
+  );
+  await rally.finishTrial('CHOFU', stock, 40, null, starterBuild);
+  for (const [i, part] of [
+    'brakes',
+    'armor',
+    'recharge',
+    'chainWindow',
+  ].entries()) {
+    const build = { ...starterBuild, [part]: 1 };
+    assert.ok(createRun(null, stock, build).tuned);
+    assert.equal(rally.trialBest('CHOFU', stock, build), 0);
+    await rally.finishTrial('CHOFU', stock, 38 - i, null, build);
+    assert.equal(rally.trialBest('CHOFU', stock, build), 38 - i);
+  }
+  assert.equal(rally.trialBest('CHOFU', stock, starterBuild), 40);
+  assert.equal(rally.carBest('CHOFU', 'roadster'), 35);
+});
+
 test('wins in distinct cities qualify only the winning car for its permanent draft kit', () => {
   const db = storage(),
     rally = createRally(db),
@@ -218,15 +310,16 @@ test('new stamps and each permanent rebuild shorten tuning without restarting th
     null,
   ].entries()) {
     const start = index;
-    while (garage.state().target) {
+    while (garage.state().total < 12) {
       assert.equal(garage.state().build.crown, undefined);
       const { build } = garage.state();
       const receipt = garage.clear(build, drive, index, true);
       assert.equal(garage.clear(build, drive, index, true), null);
       assert.equal(
         receipt.awards.reduce((sum, award) => sum + award.points, 0),
-        Math.min(12 - (index - start) * (generation + 2), generation + 2),
+        generation + 2,
       );
+      assert.equal(receipt.reachedGoal, garage.state().total >= 12);
       index++;
     }
     assert.equal(index - start, [6, 4, 3, 3][generation]);
@@ -244,8 +337,13 @@ test('new stamps and each permanent rebuild shorten tuning without restarting th
   assert.equal(reopened.state().build.crown, undefined);
   assert.equal(reopened.state('roadster').build.crown, true);
   reopened.select('roadster');
-  assert.deepEqual(reopened.state().choices, ['heartTune', 'burstTune']);
-  assert.equal(garage.clear(garage.state().build, drive, index, true), null);
+  assert.deepEqual(reopened.state().choices, bonuses);
+  assert.equal(
+    garage.clear(garage.state().build, drive, index, true).reachedGoal,
+    false,
+  );
+  assert.equal(reopened.state().build.crown, true);
+  assert.deepEqual(reopened.state().choices, bonuses);
 });
 
 function crowned(db) {
@@ -262,7 +360,7 @@ function crowned(db) {
   return createGarage(db, createRally(db));
 }
 
-test('a crowned save can rebuild repeatedly, stack both rewards and keep the other cars intact', () => {
+test('a crowned save can rebuild repeatedly, stack all four rewards and keep the other cars intact', () => {
   const db = storage();
   const garage = crowned(db);
   const rally = createRally(db);
@@ -271,14 +369,14 @@ test('a crowned save can rebuild repeatedly, stack both rewards and keep the oth
   finish(garage, 'sprint', 'sprint');
   const other = garage.state('sprint');
   garage.target('roadster', 'auto');
-  const ranks = { heartTune: 0, burstTune: 0 };
+  const ranks = { heartTune: 0, burstTune: 0, passTune: 0, landingTune: 0 };
   let index = 0;
   for (let gen = 3; gen < 20; gen++) {
     const before = garage.state();
     assert.equal(before.build.crown, true);
-    assert.deepEqual(before.choices, ['heartTune', 'burstTune']);
+    assert.deepEqual(before.choices, bonuses);
     assert.equal(garage.rebuild('roadster', gen, 'launch'), false);
-    const perk = gen % 3 ? 'heartTune' : 'burstTune';
+    const perk = bonuses[gen % bonuses.length];
     assert.ok(garage.rebuild('roadster', gen, perk));
     ranks[perk]++;
     assert.equal(garage.clear(before.build, 'road', index), null);
@@ -288,7 +386,7 @@ test('a crowned save can rebuild repeatedly, stack both rewards and keep the oth
     const { build, chainPerk, progress, thresholds, auto } = reopened.state();
     assert.equal(build.generation, gen + 1);
     assert.deepEqual(build.ranks, ranks);
-    assert.deepEqual(progress, { steering: 0, acceleration: 0 });
+    assert.deepEqual(progress, levels());
     assert.equal(build.crown, true);
     assert.equal(build.draftKit, true);
     assert.equal(build.specialty, gen === 3 ? 'slalom' : 'launch');
@@ -305,16 +403,46 @@ test('a crowned save can rebuild repeatedly, stack both rewards and keep the oth
     const cities = Math.ceil(cost / rate);
     assert.ok(cities >= 2 && cities <= 3);
     for (let n = 0; n < cities; n++, index++) {
-      const { awards } = garage.clear(build, 'road', index, firstStamp);
+      const { awards, reachedGoal } = garage.clear(
+        build,
+        'road',
+        index,
+        firstStamp,
+      );
       assert.equal(reopened.clear(build, 'road', index, firstStamp), null);
+      assert.equal(reachedGoal, n === cities - 1);
       assert.equal(
         awards.reduce((sum, a) => sum + a.points, 0),
-        Math.min(rate, cost - n * rate),
+        rate,
       );
     }
-    assert.equal(garage.state().build.steering, 3);
-    assert.equal(garage.state().build.acceleration, 3);
+    assert.equal(garage.state().total, cities * rate);
+    assert.deepEqual(garage.state().choices, bonuses);
   }
+});
+
+test('older rank saves keep their generation and progress when adding a new bonus', () => {
+  const db = storage();
+  const garage = crowned(db);
+  const prefix = 'gyaruinthemix.happy.garage.v1.';
+  const old = { heartTune: 2, burstTune: 1 };
+  db.setItem(prefix + 'roadster.ranks', JSON.stringify(old));
+  db.setItem(prefix + 'clear.saved.0', 'roadster.6.steering:7');
+  const { build, total } = garage.state();
+  assert.equal(build.generation, 6);
+  assert.deepEqual(build.ranks, { ...old, passTune: 0, landingTune: 0 });
+  assert.equal(total, 7);
+  garage.target('roadster', 'brakes');
+  assert.ok(garage.clear(build, 'saved', 1).reachedGoal);
+  assert.ok(garage.rebuild('roadster', 6, 'passTune'));
+  const reopened = createGarage(db, createRally(db)).state();
+  assert.equal(reopened.build.generation, 7);
+  assert.deepEqual(reopened.build.ranks, {
+    ...old,
+    passTune: 1,
+    landingTune: 0,
+  });
+  assert.equal(reopened.total, 0);
 });
 
 test('a failed bonus save can be retried once without losing the crown or duplicating ranks', () => {
@@ -333,7 +461,12 @@ test('a failed bonus save can be retried once without losing the crown or duplic
   db.setItem = set;
   assert.ok(garage.rebuild('roadster', 3, 'burstTune'));
   assert.equal(other.rebuild('roadster', 3, 'heartTune'), false);
-  assert.deepEqual(other.state().build.ranks, { heartTune: 0, burstTune: 1 });
+  assert.deepEqual(other.state().build.ranks, {
+    heartTune: 0,
+    burstTune: 1,
+    passTune: 0,
+    landingTune: 0,
+  });
 });
 
 test('rank data cannot bypass a missing perk and late tuning receipts stay compact', () => {
@@ -351,10 +484,7 @@ test('rank data cannot bypass a missing perk and late tuning receipts stay compa
   assert.ok(
     db.getItem('gyaruinthemix.happy.garage.v1.clear.long.0').length < 60,
   );
-  assert.deepEqual(garage.state().progress, {
-    steering: 5006,
-    acceleration: 4998,
-  });
+  assert.deepEqual(garage.state().progress, levels(5006, 4998));
   for (const invalid of [
     '{',
     'null',
@@ -362,6 +492,8 @@ test('rank data cannot bypass a missing perk and late tuning receipts stay compa
     '{"heartTune":-1,"burstTune":4}',
     '{"heartTune":1.5,"burstTune":0}',
     '{"heartTune":1e30,"burstTune":0}',
+    '{"heartTune":1,"burstTune":2,"passTune":-1}',
+    '{"heartTune":1,"burstTune":2,"landingTune":"3"}',
   ]) {
     db.setItem(key, invalid);
     assert.equal(garage.state().build.generation, 3);
@@ -385,7 +517,7 @@ test('legacy receipts stack with a new city and overflow goes to the other part 
   const reopened = createGarage(db, rally);
   assert.equal(reopened.clear(reopened.state().build, 'new', 0, true), null);
   assert.equal(reopened.state().target, 'acceleration');
-  assert.deepEqual(reopened.state().progress, { steering: 6, acceleration: 1 });
+  assert.deepEqual(reopened.state().progress, levels(6, 1));
 });
 
 test('tuning helps without manual steering and the same perks leave boat controls alone', () => {
@@ -431,7 +563,9 @@ test('a chain can tune the other car just once per city across swaps and rebuild
   assert.equal(other.state('sprint').progress.acceleration, 1);
   assert.equal(other.trainParked('roadster', 'UJI'), null);
   assert.equal(other.state('roadster').progress.steering, 0);
-  for (let i = 0; i < 11; i++) finish(g, 'sprint', 'drive' + i);
+  for (let i = 0; i < 35; i++) finish(g, 'sprint', 'drive' + i);
+  assert.equal(other.state('sprint').total, 36);
+  assert.equal(other.state('sprint').target, undefined);
   assert.equal(other.trainParked('roadster', 'AKASHI'), null);
   assert.ok(g.rebuild('sprint', 0, 'launch'));
   assert.equal(other.trainParked('roadster', 'UJI'), null);
@@ -455,7 +589,8 @@ test('rebuilds unlock individual burst choices and optional tuning by Chana', ()
   g.clear(g.state().build, 'next', 1, true);
   assert.equal(g.state().target, 'acceleration');
   g.clear(g.state().build, 'next', 2, true);
-  assert.deepEqual(g.state().progress, { steering: 3, acceleration: 3 });
+  assert.deepEqual(g.state().progress, levels(3, 3));
+  assert.equal(g.state().target, 'brakes');
   for (let i = 3; i <= 4; i++) g.clear(g.state().build, 'next', i, true);
   assert.ok(g.rebuild(id, 1, 'launch'));
   assert.equal(g.state().chainPerk, 'overdrive');
@@ -516,15 +651,12 @@ test('parked training shares progress and skips a full or locked car', () => {
   assert.equal(g.trainParked('sprint', 'KOBE'), null);
   assert.equal(g.trainParked('roadster', 'AKASHI'), 'sprint');
   assert.equal(g.trainParked('roadster', 'OKAYAMA'), 'comet');
-  for (let i = 0; i < 10; i++) finish(g, 'sprint', 'full' + i);
+  for (let i = 0; i < 34; i++) finish(g, 'sprint', 'full' + i);
   assert.equal(g.trainParked('roadster', 'HIROSHIMA'), 'comet');
   assert.equal(g.trainParked('roadster', 'IWAKUNI'), 'comet');
   assert.ok(g.rebuild('sprint', 0, 'launch'));
   assert.equal(g.trainParked('roadster', 'FUKUOKA'), 'comet');
-  assert.deepEqual(g.state('roadster').progress, {
-    steering: 0,
-    acceleration: 0,
-  });
+  assert.deepEqual(g.state('roadster').progress, levels());
 });
 
 test('a failed rebuild leaves the current generation intact and can be retried once', () => {
@@ -554,7 +686,7 @@ test('a failed rebuild leaves the current generation intact and can be retried o
       specialty: 'launch',
     });
     assert.equal(other.state().chainPerk, 'overdrive');
-    assert.deepEqual(other.state().progress, { steering: 0, acceleration: 0 });
+    assert.deepEqual(other.state().progress, levels());
   }
 });
 

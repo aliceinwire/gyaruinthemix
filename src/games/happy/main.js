@@ -1220,7 +1220,7 @@ function loop(now) {
       if (reward) {
         result.awards = reward.awards;
         const state = garage.state(run.build.id);
-        result.rebuildReady = !state.target && state.choices.length > 0;
+        result.rebuildReady = reward.reachedGoal && state.choices.length > 0;
         // This finish can also be the instant a postcard is taken.
         if (state.build.crown && !run.build.crown)
           result.crown = run.build.crown = true;
