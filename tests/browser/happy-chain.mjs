@@ -72,14 +72,24 @@ export async function checkHappyChain(page) {
   );
   const paint = page.locator('#garage-paint');
   assert.equal(await paint.inputValue(), 'miki');
+  const preview = page.locator('#paint-preview');
+  assert.ok(await preview.isVisible());
+  const finish = () => preview.evaluate((canvas) => canvas.toDataURL());
+  const hibiscus = await finish();
   const image = () =>
     page
       .locator('[data-car-art="roadster"]')
       .evaluate((art) => art.toDataURL());
   const previous = await image();
   await paint.selectOption('stock');
+  const original = await finish();
+  assert.notEqual(original, hibiscus);
   assert.notEqual(await image(), previous);
+  await paint.selectOption('miki');
+  assert.equal(await finish(), hibiscus);
+  await paint.selectOption('stock');
   await page.locator('[name="garage-car"][value="sprint"]').check();
+  assert.notEqual(await finish(), original);
   assert.equal(
     await page.locator('[data-target="steering"] .earned').count(),
     1,
@@ -115,6 +125,7 @@ export async function checkHappyChain(page) {
   await page.locator('#pause').click();
   assert.match(await strip.innerText(), /Kansai Comet unlocked/);
   await page.locator('#open-garage').click();
+  assert.ok(await preview.isHidden());
   assert.ok(
     await page.locator('[name="garage-car"][value="sprint"]').isDisabled(),
   );

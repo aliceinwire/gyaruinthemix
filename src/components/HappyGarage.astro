@@ -50,6 +50,12 @@ for (const [name, landmark] of Object.entries(JAPAN_STAMPS))
       ))
     }
   </fieldset>
+  <div id="paint-label" hidden>
+    <label for="garage-paint" data-copy="paint"></label>
+    <select id="garage-paint"></select>
+    <canvas id="paint-preview" width="368" height="106" aria-hidden="true"
+    ></canvas>
+  </div>
   <p id="garage-exits"></p>
   <details class="garage-accessory">
     <summary data-copy="chainHeading">バウンスチェイン</summary>
@@ -177,10 +183,6 @@ for (const [name, landmark] of Object.entries(JAPAN_STAMPS))
       <select id="garage-opponent"></select>
     </label>
     <p id="rival-title"></p>
-    <label id="paint-label" hidden
-      ><span data-copy="paint"></span>
-      <select id="garage-paint"></select>
-    </label>
   </section>
   <section aria-labelledby="championship-title">
     <h3 id="championship-title" data-copy="championship"></h3>

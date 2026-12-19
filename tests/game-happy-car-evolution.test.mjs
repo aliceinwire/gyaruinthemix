@@ -3,6 +3,7 @@ import test from 'node:test';
 import sharp from 'sharp';
 import { fileURLToPath } from 'node:url';
 import { createCarArt } from '../src/games/happy/car-evolution.js';
+import { paintDoor } from '../src/games/happy/car-door-art.js';
 import { PARKED_CREW, paintPanels } from '../src/games/happy/car-paint.js';
 import { cometArt } from '../src/games/happy/comet-art.js';
 import { CARS } from '../src/games/happy/garage.js';
@@ -94,6 +95,35 @@ test('rival paint follows the native body shading without tinting the crew, ligh
       const base = coat(original, 'roadster', id);
       assert.deepEqual(coat(sprint, 'sprint', id), base);
     }
+  }
+});
+
+test('each detailed door design stays inside the panel and matches the driving sprite', (t) => {
+  const previous = globalThis.document;
+  globalThis.document = { createElement: canvas };
+  t.after(() => {
+    if (previous === undefined) delete globalThis.document;
+    else globalThis.document = previous;
+  });
+  for (const { id } of RIVALS) {
+    const car = Object.assign(canvas(), atlas.sideCar);
+    const detail = paintDoor(car, id);
+    assert.equal(detail.width, 3 * car.width);
+    assert.equal(detail.height, 3 * car.height);
+    const sampled = new Map();
+    const tones = new Set();
+    for (const { x, y, color } of detail.pixels) {
+      assert.ok(x >= 21 * 3 && x < 52 * 3 && y >= 10 * 3 && y < 20 * 3);
+      tones.add(color);
+      if (x % 3 === 1 && y % 3 === 1)
+        sampled.set(Math.floor(y / 3) * car.width + Math.floor(x / 3), color);
+    }
+    assert.ok(tones.size >= 6);
+    assert.ok(sampled.size > 100);
+    assert.deepEqual(
+      new Map(car.pixels.map(({ x, y, color }) => [y * car.width + x, color])),
+      sampled,
+    );
   }
 });
 
