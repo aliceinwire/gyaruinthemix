@@ -240,6 +240,7 @@ export const COPY = {
       'ありねぇが運転、ちゃながナビ。標識を見て、行きたい街の出口に向かってな',
     start: '中野から走る',
     resume: '旅のつづき',
+    roadSaved: '途中セーブ済み',
     loading: '街の灯り、つけてるで…',
     ready: '準備できた。音も一緒に楽しも。',
     error: '画像を読み込めへんかった。もう一回試してな。',
@@ -272,7 +273,7 @@ export const COPY = {
     guideCopy:
       'アクセルはおまかせ。ハートと追い抜きでチェインを5つためたら自動で加速やで！',
     checkpointCopy:
-      '街に着くたびにセーブ。港からは船に乗りかえて、舵を取ってな',
+      '街に着いたときも、次の街へ向かう道でも自動セーブ。港では船の舵を取ってな',
     left: '左',
     right: '右',
     brake: 'BRAKE',
@@ -537,6 +538,7 @@ export const COPY = {
       'Arinee drives. Chana navigates. Follow the signs and steer toward the exit for the city you want to visit.',
     start: 'Start in Nakano',
     resume: 'Continue journey',
+    roadSaved: 'Drive saved',
     loading: 'Lighting up the streets…',
     ready: 'Ready to roll. Bring the music with you.',
     error: 'The artwork could not load. Try again.',
@@ -571,7 +573,7 @@ export const COPY = {
     guideCopy:
       'The car accelerates automatically. Fill five bars with hearts and clean passes for a free burst.',
     checkpointCopy:
-      'Your progress saves as you enter each city. Take the helm between ports.',
+      'Autosave keeps your place between cities and on arrival. Take the helm between ports.',
     left: 'Left',
     right: 'Right',
     brake: 'BRAKE',
@@ -842,6 +844,7 @@ export const COPY = {
       'Arinee guida, Chana fa da navigatrice. Segui i cartelli e sterza verso l’uscita per la città che vuoi visitare.',
     start: 'Parti da Nakano',
     resume: 'Continua il viaggio',
+    roadSaved: 'Viaggio salvato',
     loading: 'Accendiamo le luci della città…',
     ready: 'Pronte a partire, con la musica.',
     error: 'Impossibile caricare la grafica. Riprova.',
@@ -876,7 +879,7 @@ export const COPY = {
     guideCopy:
       'L’auto accelera da sola. Riempi cinque tacche con cuori e sorpassi puliti per un turbo gratis.',
     checkpointCopy:
-      'Il gioco salva i progressi quando entri in una città. Tra i porti, prendi il timone.',
+      'Salvataggio automatico tra le città e all’arrivo. Tra i porti, prendi il timone.',
     left: 'Sinistra',
     right: 'Destra',
     brake: 'FRENO',

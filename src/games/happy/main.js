@@ -1,4 +1,6 @@
 import { roadLink, roadPosition } from './road-links.js';
+import { roadLabel, roadSnapshot } from './road-save.js';
+import { restoreRoadActivity } from './road-activity.js';
 import { makeRenderer } from './renderer.js';
 import {
   createRun,
@@ -6,7 +8,7 @@ import {
   isTunedCar,
   step,
   loadSave,
-  saveRun,
+  writeSave,
   snapshot,
   cityAt,
   BEST_KEY,
@@ -100,7 +102,15 @@ function updateLineup() {
   run.rivalNotes = tour.state().wins;
   run.rivals = tour.lineup(garage.rivals(), city, run.rivalNotes);
 }
-if (saved) rally.importJourney(createRun(saved));
+let run, pausedPlace;
+if (saved) {
+  const journey = createRun(saved, rally.equipment(), equippedBuild());
+  rally.importJourney(journey);
+  if (journey.resumedRoad) {
+    attachRoad(journey, japan);
+    run = journey;
+  }
+}
 const garageDialog = $('garage-dialog');
 const refreshCars = garageControls({
   garage,
@@ -130,7 +140,8 @@ const highScores = { stock: readBest(BEST_KEY), tuned: readBest(tunedBestKey) };
 function tourBest() {
   return highScores[run.tuned ? 'tuned' : 'stock'];
 }
-let run = createRun(null, rally.equipment(), equippedBuild());
+run ??= createRun(null, rally.equipment(), equippedBuild());
+const resumePlace = run.resumedRoad && roadLabel(run);
 const motionSetting = window.matchMedia('(prefers-reduced-motion: reduce)');
 run.reducedMotion = motionSetting.matches;
 const canvas = $('happy-road');
@@ -180,6 +191,7 @@ let audioState = 'idle',
 let keys = new Set();
 const pointers = new Map();
 let checkpointSave = null;
+let nextRoadSave = 0;
 let lastEndingFrame = '',
   lastEndingPhase = '',
   reportKey = '',
@@ -332,8 +344,15 @@ function updateOverlay() {
     overlay === 'crashed'
       ? `${t('runScore')} ${finalScore(run).toLocaleString(language)}`
       : `${t('score')} ${Math.floor(run.score).toLocaleString(language)} / ${t(run.tuned ? 'tunedBest' : 'best')} ${Math.floor(tourBest()).toLocaleString(language)}`;
-  $('load-status').hidden = overlay !== 'menu';
-  $('load-status').textContent = t(ready ? 'ready' : 'loading');
+  const place =
+    overlay === 'paused'
+      ? pausedPlace
+      : overlay === 'menu' && ready && resumePlace;
+  $('load-status').hidden = overlay !== 'menu' && !place;
+  $('load-status').classList.toggle('road-saved', Boolean(place));
+  $('load-status').textContent = place
+    ? t('roadSaved') + ' · ' + place
+    : t(ready ? 'ready' : 'loading');
   $('start').disabled = !ready;
   $('resume').disabled = !ready;
 }
@@ -358,8 +377,21 @@ function showOverlay(mode) {
 function storeCheckpoint(recover = false) {
   const checkpointRun = recover ? { ...run, health: 100 } : run;
   checkpointSave = snapshot(checkpointRun);
-  if (saveRun(storage, checkpointRun)) saved = checkpointSave;
+  nextRoadSave = 0;
+  if (writeSave(storage, checkpointSave)) saved = checkpointSave;
   else $('live-status').textContent = t('savingOff');
+}
+function storeRoad(immediate = false) {
+  if (!immediate && run.elapsed < nextRoadSave) return;
+  const data = roadSnapshot(run, checkpointSave);
+  nextRoadSave = run.elapsed + (data ? 2 : 0.25);
+  if (!data) return;
+  if (!writeSave(storage, data)) {
+    $('live-status').textContent = t('savingOff');
+    return false;
+  }
+  saved = data;
+  return true;
 }
 function start(continueSaved = false) {
   if (!ready) return;
@@ -371,7 +403,12 @@ function start(continueSaved = false) {
   );
   attachRoad(run, japan);
   beginDrive();
-  storeCheckpoint();
+  if (run.resumedRoad) {
+    // Keep the original city record for retries and subsequent autosaves.
+    checkpointSave = { ...saved };
+    delete checkpointSave.road;
+    nextRoadSave = run.elapsed + 2;
+  } else storeCheckpoint();
 }
 function enterCity() {
   if (run.voyage) return;
@@ -383,7 +420,12 @@ function enterCity() {
 function beginDrive() {
   hideStamp();
   updateLineup();
+  const points = run.chain.points;
   enterCity();
+  if (run.resumedRoad) {
+    run.chain.points = points;
+    restoreRoadActivity(run, saved.road);
+  }
   run.reducedMotion = reduced.checked;
   run.status = 'running';
   effects.unlock();
@@ -402,7 +444,9 @@ function beginDrive() {
 }
 function pause() {
   if (run.status !== 'running') return;
+  pausedPlace = null;
   if (run.voyage) storeCheckpoint();
+  else if (storeRoad(true)) pausedPlace = roadLabel(run);
   run.status = 'paused';
   clearInput();
   effects.pause();
@@ -1093,6 +1137,8 @@ function loop(now) {
     const previousBursts = run.chain.count;
     const previousImpact = run.duel?.impactAt;
     const previousCheckpoint = run.checkpoint;
+    const previousTurn = run.turn;
+    const previousFork = run.routeEvent;
     const epoch = run.controlEpoch;
     const wasAboard = Boolean(run.voyage);
     step(run, input(now), dt);
@@ -1221,7 +1267,8 @@ function loop(now) {
         storeCheckpoint();
       }
       if (transfer) updateUI();
-    }
+    } else if (run.status === 'running' && !run.voyage)
+      storeRoad(previousTurn !== run.turn || previousFork !== run.routeEvent);
     if (run.status === 'finished' || run.status === 'crashed') {
       const record = Math.max(
         tourBest(),
@@ -1285,7 +1332,9 @@ function loop(now) {
   ) {
     drawingAt = now;
     const state =
-      overlay === 'menu' ? { ...run, progress: 8, elapsed: 8 } : run;
+      overlay === 'menu' && !run.resumedRoad
+        ? { ...run, progress: 8, elapsed: 8 }
+        : run;
     if (state.status !== 'paused' || state.musicTime === undefined) {
       const playback = sound.playback;
       state.musicTime = playback?.time ?? state.elapsed;

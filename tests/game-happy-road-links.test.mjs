@@ -21,9 +21,10 @@ import {
 } from '../src/games/happy/renderer.js';
 import { viewAt, project } from '../src/games/happy/ports.js';
 import { CONTROL_WINDOWS } from '../src/games/happy/controls.js';
-import { PLAYER_Z, point } from '../src/games/happy/route.js';
+import { NAV, PLAYER_Z, point } from '../src/games/happy/route.js';
 import {
   createRun,
+  snapshot,
   step,
   visiblePickups,
 } from '../src/games/happy/simulation.js';
@@ -49,6 +50,37 @@ const line = (scene) =>
 function samePoint(actual, expected, key) {
   for (const axis of [0, 1])
     assert.ok(Math.abs(actual[axis] - expected[axis]) <= 0.00000051, key);
+}
+
+function checkRoadResume(route, scene, link) {
+  const run = Object.assign(createRun(), route, {
+    status: 'running',
+    drive: {
+      path: route.drive.path,
+      completed: 1,
+      meter: 1,
+      rows: [{ name: 'NAKANO', time: 1, score: 0 }],
+    },
+    progress: stageTime(link.start + link.seconds / 2, link),
+    routeChoices: { ...route.routeChoices },
+  });
+  for (const fork of NAV.FORKS)
+    if (!scene.region && fork.city === scene.name && fork.time < run.progress)
+      run.routeChoices[fork.id] ??= fork.choose;
+  const copy = createRun(JSON.parse(JSON.stringify(snapshot(run))));
+  const resumed = roadLink(
+    copy,
+    sceneForStage(copy.checkpoint, copy.routeChoices),
+  );
+  assert.equal(
+    copy.progress,
+    run.progress,
+    scene.name + ' / ' + link.destination,
+  );
+  assert.deepEqual(
+    roadPosition(resumed, copy.progress),
+    roadPosition(link, run.progress),
+  );
 }
 
 test('every reachable exit, shared approach, return and terminal connects to its city streets', () => {
@@ -119,6 +151,7 @@ test('every reachable exit, shared approach, return and terminal connects to its
             : routeChoices,
       );
       const to = roadKey(next);
+      if (link) checkRoadResume(run, scene, link);
       const start = line(scene).at(-1),
         end = line(next)[0];
       if (target.crossing) {
@@ -148,6 +181,7 @@ test('every reachable exit, shared approach, return and terminal connects to its
         };
         const arrival = roadLink(landing, next);
         check(arrival, inbound, to);
+        checkRoadResume(landing, next, arrival);
         samePoint(arrival.points.at(-1), end, to);
         const voyage = {
           type: target.crossing,

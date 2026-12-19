@@ -9,6 +9,7 @@ import {
   validDrive,
 } from './drive-network.js';
 import { ports, roadLink, roadTime, stageTime } from './road-links.js';
+import { restoreRoad, roadSnapshot } from './road-save.js';
 import { createChain, breakChain, chargeChain, advanceChain } from './chain.js';
 import { cityEvent } from './chain-events.js';
 import { tourRivals, stepRival } from './rivals.js';
@@ -300,7 +301,9 @@ export function createRun(save, spec = stock, build = starterBuild) {
     )
       board(run, type, save.voyage);
   }
-  // A road reload can put the stationary car directly under passing traffic.
+  if (save?.road && !save.voyage && restoreRoad(run, save.road))
+    run.resumedRoad = true;
+  // A reload can put the car directly under passing traffic.
   if (save && !run.voyage) clearRecoveryLane(run);
   return run;
 }
@@ -360,7 +363,7 @@ function migrateSave(save) {
   };
 }
 export function snapshot(run) {
-  return {
+  const checkpoint = {
     version: 2,
     driveId: run.driveId,
     ...(run.drive ? { drive: structuredClone(run.drive) } : {}),
@@ -396,6 +399,7 @@ export function snapshot(run) {
       SCENES[run.checkpoint].start,
     ),
   };
+  return roadSnapshot(run, checkpoint) ?? checkpoint;
 }
 export function loadSave(storage) {
   try {
@@ -406,8 +410,11 @@ export function loadSave(storage) {
   }
 }
 export function saveRun(storage, run) {
+  return writeSave(storage, snapshot(run));
+}
+export function writeSave(storage, data) {
   try {
-    storage.setItem(SAVE_KEY, JSON.stringify(snapshot(run)));
+    storage.setItem(SAVE_KEY, JSON.stringify(data));
     return true;
   } catch {
     return false;
