@@ -28,7 +28,7 @@ function containersAt(view) {
       z: view.shore,
       far: view.shore + 25,
     });
-    if (view.leg.destination === 'NAHA') {
+    if (!view.voyage && view.leg.destination === 'NAHA') {
       const x0 = P.NAHA_OFFSET.x,
         z0 = view.shore - 143 + P.NAHA_OFFSET.z;
       row(x0 - x, z0 + 49, -1, {

@@ -6,6 +6,7 @@ import tokyoRoadData from '../games/happy/tokyo-routes.json?url&no-inline';
 import { CHAIN_GOAL } from '../games/happy/chain.js';
 import '../games/happy/japan.css';
 import '../games/happy/japan-radio.css';
+import linkedRoadData from '../games/happy/road-links.json?url&no-inline';
 import japanRoadData from '../games/happy/japan-routes.json?url&no-inline';
 import HappyJapan from '../components/HappyJapan.astro';
 import HappyGarage from '../components/HappyGarage.astro';
@@ -87,12 +88,6 @@ import { releaseVersion } from '../data/release.mjs';
               >ブラウザでCanvasを有効にして遊んでな。</span
             ></canvas
           >
-          <div id="jp-transfer" hidden role="status">
-            <canvas width="320" height="140" id="jp-crossing" aria-hidden="true"
-            ></canvas>
-            <strong id="jp-crossing-name"></strong>
-            <button id="jp-skip" type="button" data-copy="jpSkip"></button>
-          </div>
           <section
             id="overlay"
             class="overlay"
@@ -105,6 +100,12 @@ import { releaseVersion } from '../data/release.mjs';
               <p id="overlay-copy" data-copy="intro">
                 ありねぇが運転、ちゃながナビ。標識を見て、行きたい街の出口に向かってな
               </p>
+              <canvas
+                width="320"
+                height="140"
+                id="jp-crossing"
+                aria-hidden="true"
+                hidden></canvas>
               <p id="result" class="result" hidden></p>
               <div class="start-actions">
                 <button id="resume" class="primary" hidden data-copy="resume"
@@ -438,6 +439,7 @@ import { releaseVersion } from '../data/release.mjs';
         download="japan-routes.geojson"
         data-copy="jpMap">全国の道路データ</a
       >
+      · <a href={linkedRoadData} download="road-links.json">OSRM · ODbL</a>
     </footer>
     <HappyJapan />
     <HappyGarage />

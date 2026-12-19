@@ -249,9 +249,9 @@ test('a driven alternate route carries its actual stops and totals onto the Ishi
   const visited = new Set();
   for (let frame = 0; frame < 60000 && run.status === 'running'; frame++) {
     visited.add(cityAt(run));
-    // Move across early enough to clear the rival on the Shizuoka approach.
+    // Change lane inside the traffic-free approach to each junction.
     const choice = CITY_JUNCTIONS.find(
-      (f) => run.progress > f.time - 4 && run.progress <= f.time,
+      (f) => run.progress > f.time - 3.5 && run.progress <= f.time,
     );
     if (choice) lane = 0.85;
     else {

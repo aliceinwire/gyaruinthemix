@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { chapters } from '../../src/games/happy/japan.js';
 import { JAPAN_SCENES, SCENES } from '../../src/games/happy/itinerary.js';
 import { SAVE_KEY } from '../../src/games/happy/simulation.js';
+import { LEGS } from '../../src/games/happy/boat.js';
 import { citySave } from './happy-save.mjs';
 
 export async function checkHappyJapan(page) {
@@ -70,7 +71,7 @@ export async function checkHappyJapan(page) {
   assert.equal(stickers.size, 27);
   assert.match(
     await chapter('kanto').locator('.jp-guide').textContent(),
-    /NAKANO.*CHIBA/,
+    /NAKANO.*TOKYO.*CHIBA/,
   );
   await q('jp-records').click();
   assert.match(await q('jp-records').innerText(), /1\/9/);
@@ -123,15 +124,42 @@ export async function checkHappyJapan(page) {
   await page.keyboard.up('ArrowRight');
   await advanceUntil(async () => (await progress()) >= gate + 0.25);
   assert.equal(await q('city').innerText(), 'NAKANO');
-  assert.equal(await q('next-city').textContent(), 'CHIBA');
+  assert.equal(await q('next-city').textContent(), 'TOKYO');
+  assert.match(await q('live-status').textContent(), /TOKYO.*CHIBA/);
   await advanceUntil(async () => (await q('city').innerText()) !== 'NAKANO');
+  assert.equal(await q('city').innerText(), 'TOKYO');
+  assert.equal(await q('next-city').textContent(), 'CHIBA');
+  const tokyo = await journey();
+  assert.deepEqual(
+    tokyo.drive.rows.map((r) => r.name),
+    ['NAKANO'],
+  );
+  await reload();
+  await q('resume').click();
+  assert.equal(await q('city').innerText(), 'TOKYO');
+  assert.equal(await q('next-city').textContent(), 'CHIBA');
+  await advanceUntil(
+    async () => (await q('city-place').textContent()).includes('CHIBA '),
+    30000,
+  );
+  const remaining = async () =>
+    Number(
+      (await q('city-place').textContent()).match(/CHIBA ([0-9.]+) KM/)[1],
+    );
+  const distance = await remaining();
+  assert.ok(distance > 35);
+  await page.clock.runFor(1500);
+  assert.equal(await q('city').innerText(), 'TOKYO');
+  assert.ok((await remaining()) < distance);
+  assert.equal((await journey()).drive.rows.length, 1);
+  await advanceUntil(async () => (await q('city').innerText()) !== 'TOKYO');
   assert.equal(await q('city').innerText(), 'CHIBA');
   assert.ok(await q('overlay').isHidden());
   const chiba = await journey();
   assert.equal(chiba.driveId, start.driveId);
   assert.deepEqual(
     chiba.drive.rows.map((r) => r.name),
-    ['NAKANO'],
+    ['NAKANO', 'TOKYO'],
   );
   assert.ok(chiba.score > 0 && chiba.elapsed > 0);
 
@@ -170,11 +198,14 @@ export async function checkHappyJapan(page) {
   assert.equal(await q('city').innerText(), 'CHIBA');
   assert.equal((await journey()).driveId, start.driveId);
   assert.deepEqual((await journey()).drive.rows, chiba.drive.rows);
-  await advanceUntil(async () => (await q('city').innerText()) !== 'CHIBA');
+  await advanceUntil(
+    async () => (await q('city').innerText()) !== 'CHIBA',
+    45000,
+  );
   assert.equal(await q('city').innerText(), 'MITO');
   assert.deepEqual(
     (await journey()).drive.rows.map((r) => r.name),
-    ['NAKANO', 'CHIBA'],
+    ['NAKANO', 'TOKYO', 'CHIBA'],
   );
 
   // A regional finish shows the earned photo without stopping the drive.
@@ -247,35 +278,63 @@ export async function checkHappyJapan(page) {
   await page.locator('#jp-dialog form button').click();
   await q('resume').click();
   assert.equal(await q('city').innerText(), 'NAHA');
-  await advanceUntil(() => q('jp-skip').isVisible(), 30000);
-  assert.match(await q('jp-crossing-name').innerText(), /那覇.*石垣/);
-  assert.equal(await q('city').innerText(), '→ ISHIGAKI');
+  const control = () => page.locator('body').getAttribute('data-control');
+  const place = () => q('city-place').textContent();
+  await advanceUntil(async () => (await place()) === 'FERRY RAMP', 35000);
+  assert.equal(await control(), 'car');
+  assert.equal(await q('city').innerText(), 'NAHA');
+  assert.equal(await q('next-city').innerText(), 'ISHIGAKI');
+  assert.equal(await q('drive-controls').evaluate((el) => el.inert), false);
+  assert.ok(await q('jp-crossing').isHidden());
   const atSea = await progress();
-  assert.equal(await q('drive-controls').evaluate((el) => el.inert), true);
+  await page.keyboard.down('ArrowRight');
+  await page.clock.runFor(400);
+  await page.keyboard.up('ArrowRight');
+  await page.keyboard.down('ArrowDown');
+  await page.clock.runFor(1300);
+  await page.keyboard.up('ArrowDown');
   await q('pause').click();
-  assert.ok(await q('jp-skip').isHidden());
-  await page.clock.runFor(4000);
-  await q('continue').click();
-  assert.ok(await q('jp-skip').isVisible());
-  await q('language').selectOption('en');
-  assert.match(await q('jp-crossing-name').innerText(), /Naha to Ishigaki/);
-  await q('language').selectOption('ja');
-  const frame = () => q('jp-crossing').evaluate((el) => el.toDataURL());
-  // Chromium delivers media changes independently of the paused game clock.
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.locator('#gentle-motion:checked').waitFor({ state: 'attached' });
-  const still = await frame();
-  await page.clock.runFor(400);
-  assert.ok((await frame()) === still);
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page
-    .locator('#gentle-motion:not(:checked)')
-    .waitFor({ state: 'attached' });
-  const moving = await frame();
-  await page.clock.runFor(400);
-  assert.ok((await frame()) !== moving);
+  const ramp = await journey();
+  assert.ok(ramp.voyage.time < LEGS[0].board && ramp.voyage.lane > 0);
+  assert.ok(await q('jp-crossing').isHidden());
+  await reload();
+  await q('resume').click();
+  assert.equal(await control(), 'car');
+  assert.deepEqual((await journey()).voyage, ramp.voyage);
+  await advanceUntil(async () => (await place()) === 'CAR DECK');
+  assert.equal(await control(), 'car');
+  await advanceUntil(async () => (await control()) === 'automatic');
+  await advanceUntil(async () => (await control()) === 'boat');
   assert.equal(await progress(), atSea);
-  await q('jp-skip').click();
+  assert.ok(await q('jp-crossing').isHidden());
+  assert.equal(await q('drive-controls').evaluate((el) => el.inert), false);
+  await page.keyboard.down('ArrowRight');
+  await page.keyboard.down('ArrowUp');
+  await page.clock.runFor(650);
+  await page.keyboard.up('ArrowRight');
+  await page.keyboard.up('ArrowUp');
+  assert.ok((await q('boost').evaluate((el) => el.value)) < 100);
+  await q('pause').click();
+  const underway = await journey();
+  assert.ok(await q('jp-crossing').isVisible());
+  await q('language').selectOption('en');
+  assert.match(await q('overlay-copy').innerText(), /Naha to Ishigaki/);
+  await q('language').selectOption('ja');
+  assert.equal(underway.voyage.type, 'ishigaki');
+  assert.ok(underway.voyage.lane > 0);
+  await reload();
+  await q('resume').click();
+  assert.equal(await control(), 'boat');
+  assert.deepEqual((await journey()).voyage, underway.voyage);
+  assert.equal(await q('city').innerText(), 'NAHA');
+  await page.keyboard.down('ArrowDown');
+  await page.clock.runFor(4100);
+  assert.equal(await control(), 'boat');
+  assert.equal(await progress(), atSea);
+  await page.keyboard.up('ArrowDown');
+  await advanceUntil(async () => (await control()) === 'car');
+  assert.equal((await journey()).voyage, undefined);
+  assert.equal(await q('city').innerText(), 'ISHIGAKI');
   await advanceUntil(
     async () =>
       (await q('ending-actions').isVisible()) ||

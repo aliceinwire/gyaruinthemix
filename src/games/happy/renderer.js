@@ -1,3 +1,5 @@
+import { ports, roadLink, roadPosition, roadTime } from './road-links.js';
+import { drawRoadMap } from './road-map.js';
 import { drawDriveSign, drawExitRow } from './drive-sign.js';
 import { createLandmarkSprites } from './landmarks.js';
 import { createCityBuildings } from './city-art.js';
@@ -36,6 +38,7 @@ import { journeyProgress } from './drive-network.js';
 import { drawJapanEnding, drawSouvenir } from './japan-art.js';
 import {
   connectedRoad,
+  japanRoad,
   drawJapanHorizon,
   drawJapanFlurries,
   japanTrees,
@@ -45,12 +48,12 @@ import { crewMotion, drawCockpitCrew } from './crew.js';
 import { shinjuku } from './tokyo-roads.js';
 import { rivalSprite } from './rivals.js';
 import { rivalFrames } from './rival-art.js';
-import { trafficAt } from './traffic.js';
+import { trafficOnRoad } from './traffic.js';
 import { visiblePickups } from './simulation.js';
 import { crashPose } from './crash.js';
 import { CRASH_ART } from './crash-characters.js';
 import { drawEndingResults, drawScoreCard } from './ending-results.js';
-import { controlAt } from './controls.js';
+import { controlAt, vehicleTime, CONTROL_WINDOWS } from './controls.js';
 import * as dep0 from './route.js';
 import { JAPAN_SCENES, sceneForStage } from './itinerary.js';
 import { cityProfile } from './city-profiles.js';
@@ -196,6 +199,7 @@ const GLYPHS = {
   7: '11111/00001/00010/00100/01000/01000/01000',
   8: '01110/10001/10001/01110/10001/10001/01110',
   9: '01110/10001/10001/01111/00001/00001/01110',
+  '%': '11001/11010/00010/00100/01000/01011/10011',
   '/': '00001/00010/00010/00100/01000/01000/10000',
   '-': '00000/00000/00000/11111/00000/00000/00000',
   ':': '00000/00100/00100/00000/00100/00100/00000',
@@ -296,26 +300,70 @@ const displayKmh = (original) => Math.round(original / 2);
 function motion(t, routeChoices, run) {
   const sync = music(t),
     b = sync.beat,
-    travel = distanceAt(t),
     profile = R.profileAtTime(t, routeChoices),
     scene = profile.scene,
     port = PORTS.viewAt(t),
     ship = R.shipAt(t),
     brake = smooth(708, 712, t),
     park = 0;
-  const japan = routeChoices?.japan && connectedRoad(scene, travel, run);
-  if (japan?.approach) {
-    const gap = japan.end - travel - R.PLAYER_Z;
-    profile.width = R.mix(
-      japan.approach.scene.width,
-      profile.width,
-      smooth(0, 220, gap),
-    );
+  const link = roadLink(run, scene, t);
+  const position = roadPosition(link, t);
+  const onRoad = link && (!link.inbound || position);
+  const clock = onRoad ? roadTime(t, link) : t;
+  const travel = position
+    ? distanceAt(link.start) + R.RATE * (clock - link.start)
+    : distanceAt(clock);
+  const japan = connectedRoad(scene, travel, run, onRoad ? link : undefined);
+  let weather = japan?.weather ?? weatherAt(t);
+  // The city approach has already finished blending. Do not bring back the
+  // previous skyline on the first frame after the checkpoint.
+  const entering =
+    run &&
+    !run.trial &&
+    profile.from !== scene &&
+    profile.from.name !== 'SHINJUKU' &&
+    t < 630;
+  if (entering) {
+    profile.from = scene;
+    profile.mix = 0;
+    for (const prop of ['urban', 'width', 'shore', 'grade'])
+      profile[prop] = scene[prop];
+  }
+  if (onRoad) {
+    const next = link.crossing ? scene : link.next;
+    const mix = smooth(0, 1, position?.fraction ?? 0);
+    profile.from = scene;
+    profile.to = next;
+    profile.mix = mix;
+    for (const prop of ['urban', 'width', 'shore', 'grade'])
+      profile[prop] = R.mix(scene[prop], next[prop], mix);
+    if (link.crossing || link.inbound) {
+      const dock = link.inbound ? 1 - mix : mix;
+      profile.width = R.mix(profile.width, 140, dock);
+    }
+    if (scene !== next && position) {
+      const from = japan.weather ?? weatherAt(scene.end - 2);
+      const to = japan.approach.road.weather ?? weatherAt(next.start);
+      weather = {
+        ...dep7.blendWeather(from.to, to.to, mix),
+        finale: from.finale || to.finale,
+        sunDrop: 0,
+        sunAlpha: R.mix(
+          from.finale ? from.sunAlpha : 0,
+          to.finale ? to.sunAlpha : 0,
+          mix,
+        ),
+      };
+    }
   }
   const lateral = japan?.lateral ?? R.lateralAt;
   const bend = lateral(travel, 2600, routeChoices) * (1 - ship),
     curve =
-      (lateral(distanceAt(Math.min(718, t + 0.02)), 750, routeChoices) -
+      (lateral(
+        onRoad ? travel + R.RATE * 0.02 : distanceAt(Math.min(718, t + 0.02)),
+        750,
+        routeChoices,
+      ) -
         lateral(travel, 750, routeChoices)) /
       0.02;
   const originalKmh = Math.round(
@@ -324,14 +372,30 @@ function motion(t, routeChoices, run) {
     speed = port
       ? Math.round(Math.min(362, (port.velocity * 340) / 175))
       : Math.round(displayKmh(originalKmh) * (1 - brake));
-  const camera = R.camera(travel, bend, routeChoices);
+  const camera = R.camera(onRoad ? distanceAt(t) : travel, bend, routeChoices);
+  if (onRoad) {
+    const next = link.next;
+    const target =
+      next.region || link.crossing
+        ? HORIZON
+        : R.camera(distanceAt(next.start), 0, scene.region ? {} : routeChoices)
+            .horizon;
+    camera.horizon = R.mix(camera.horizon, target, profile.mix);
+  }
   camera.horizon =
     camera.horizon * (1 - ship) + (105 + Math.sin(t * 2.1) * 0.4) * ship;
   camera.camHeight =
-    R.heightAt(travel + R.PLAYER_Z, routeChoices) +
+    (japan?.height(travel + R.PLAYER_Z) ??
+      R.heightAt(travel + R.PLAYER_Z, routeChoices)) +
     ((268 - camera.horizon) * R.PLAYER_Z) / 22;
   return {
     ...sync,
+    entering,
+    quay: link?.crossing
+      ? distanceAt(link.start) + R.PLAYER_Z + R.RATE * link.seconds
+      : undefined,
+    link,
+    position,
     t,
     travel,
     bend,
@@ -349,12 +413,94 @@ function motion(t, routeChoices, run) {
     brake,
     park,
     city: profile.urban,
-    weather: japan?.weather ?? weatherAt(t),
+    weather,
     ...camera,
   };
 }
 function project(z, m, outside = false) {
   return R.point(z, m, outside);
+}
+
+const portCities = new Map(
+  Object.values(JAPAN_SCENES)
+    .flat()
+    .map((scene) => [scene.name, scene]),
+);
+// Express the end of the measured approach in the ferry camera. Its road
+// centre, width and ground plane must agree at every distance, not just
+// when the player reaches the quay.
+export function portApproach(m) {
+  const type = m.link?.crossing;
+  if (!type) return;
+  const [from, to] = ports[type];
+  const t = CONTROL_WINDOWS[0].turn;
+  const view = PORTS.viewAt(t, {
+    voyage: { type, from, to },
+    lane: 0,
+    velocity: 0,
+  });
+  const edge = project(m.quay - m.travel, m);
+  const depth = (PORTS.F * PORTS.ROAD_HALF) / edge.half;
+  view.cam.z = view.car.z - depth;
+  view.cam.x = ((160 - edge.center) * depth) / PORTS.F;
+  view.eyeHeight = ((edge.y - HORIZON) * depth) / PORTS.F;
+  view.originMaterial = m.japan.mat;
+  view.openWater = 0;
+  return view;
+}
+
+// The destination road grows from the bow as the ferry docks. Keep its
+// bends, traffic and street furniture at their own distance from the car.
+export function portDeparture(run, view) {
+  const distance =
+    ((view.roadStart - view.cam.z) / PORTS.CHASE_Z - 1) * R.PLAYER_Z;
+  if (distance > 1600) return;
+  const ahead = motion(run.progress, run.routeChoices, run);
+  const { lateral } = ahead.japan;
+  ahead.travel -= distance;
+  ahead.previewDistance = distance;
+  ahead.japan = {
+    ...ahead.japan,
+    lateral(camera, z) {
+      if (z <= distance) return 0;
+      return (lateral(camera + distance, z - distance) * (z - distance)) / z;
+    },
+  };
+  ahead.geometry = R.geometry(ahead);
+  return ahead;
+}
+
+function crossingHorizon(m, run) {
+  const port = m.port;
+  const start = portCities.get(run.voyage.from);
+  const finish = sceneForStage(run.checkpoint, run.routeChoices);
+  const from = japanRoad(start),
+    to = japanRoad(finish);
+  port.originMaterial = from.mat;
+  port.destinationMaterial = to.mat;
+  const fraction = port.b.distance / port.leg.totalDistance;
+  port.openWater = smooth(0, 0.25, fraction) * (1 - smooth(0.75, 1, fraction));
+  // Switch the land silhouettes only while completely beyond both coasts.
+  const arriving = fraction >= 0.5;
+  const scene = arriving ? finish : start;
+  const japan = arriving ? to : from;
+  m.weather = dep7.blendWeather(
+    from.weather.to,
+    to.weather.to,
+    smooth(0.25, 0.75, fraction),
+  );
+  return {
+    scene,
+    japan,
+    weather: japan.weather,
+    bend: 0,
+    horizon: HORIZON,
+    geometry: { minY: HORIZON },
+    player: run,
+    t: arriving
+      ? finish.start + m.t - port.leg.end
+      : start.end + m.t - CONTROL_WINDOWS[0].turn,
+  };
 }
 const BAYER = [
   [0, 8, 2, 10],
@@ -576,8 +722,8 @@ async function makeRenderer(canvas) {
         height,
       );
     };
-    paint(m.profile.from, 1 - m.profile.mix);
-    paint(m.profile.to, m.profile.mix);
+    if (!m.profile.from.region) paint(m.profile.from, 1 - m.profile.mix);
+    if (!m.profile.to.region) paint(m.profile.to, m.profile.mix);
     ctx.globalAlpha = 1;
     ctx.restore();
   }
@@ -650,6 +796,8 @@ async function makeRenderer(canvas) {
     for (let y = 32; y <= FLOOR; y++) {
       const r = rows[y];
       if (!r) continue;
+      if (m.quay !== undefined && r.world >= m.quay) continue;
+      if (m.previewDistance !== undefined && r.world < m.japan.start) continue;
       const p = r.scale,
         world = r.world,
         approach = m.japan && world >= m.japan.end && m.japan.approach,
@@ -670,7 +818,8 @@ async function makeRenderer(canvas) {
       ctx.fillRect(0, y, 320, 1);
       const overWater = bridge && bridge.kind !== 'flyover';
       const shoreSide = m.japan
-        ? (approach?.shoreSide ?? m.scene.shoreSide)
+        ? (approach?.shoreSide ??
+          (m.position ? 0 : (m.scene.shoreSide ?? (m.scene.shore ? -1 : 0))))
         : shore > 0.5
           ? -1
           : 0;
@@ -1624,27 +1773,65 @@ async function makeRenderer(canvas) {
     ctx.fillRect(0, 30, 320, 1);
     ctx.fillRect(0, 282, 320, 2);
     text(ctx, 'GYARUINTHEMIX', 8, 5, 20);
+    const voyage = activeGame?.voyage;
+    const control = controlAt(t);
+    const boarding = control.phase === 'ramp' || control.phase === 'boarding';
     const driving =
       activeGame &&
       ['running', 'paused'].includes(activeGame.status) &&
       !activeGame.crash &&
-      controlAt(t).kind === 'car';
+      control.kind === 'car';
+    if (activeGame && control.kind === 'boat') {
+      // Compare our position with the next heart before it reaches the bow.
+      const laneX = (lane) => 160 + Math.round(lane * 27);
+      ctx.fillStyle = PALETTE[5];
+      ctx.fillRect(116, 11, 89, 2);
+      for (const lane of [-1, 0, 1]) ctx.fillRect(laneX(lane), 9, 1, 6);
+      const target = visiblePickups(activeGame)[0];
+      if (target) {
+        const x = laneX(target.lane);
+        ctx.fillStyle = PALETTE[20];
+        ctx.fillRect(x - 3, 4, 3, 2);
+        ctx.fillRect(x + 1, 4, 3, 2);
+        for (let i = 0; i < 4; i++)
+          ctx.fillRect(x - 3 + i, 6 + i, 7 - i * 2, 1);
+      }
+      ctx.fillStyle = PALETTE[29];
+      for (let i = 0; i < 4; i++)
+        ctx.fillRect(laneX(activeGame.lane) - i, 11 + i, 1 + i * 2, 1);
+    }
     if (driving && activeGame.exitSign)
       drawDriveSign(ctx, activeGame.exitSign, text, PALETTE);
-    text(
-      ctx,
-      driving
-        ? m.japan
+    if (driving && m.position) {
+      const { fraction } = m.position;
+      if (m.link.crossing) ctx.globalAlpha = 1 - smooth(0.84, 1, fraction);
+      if (m.link.inbound) ctx.globalAlpha = smooth(0, 0.16, fraction);
+      drawRoadMap(ctx, m.link, m.position);
+      ctx.globalAlpha = 1;
+    }
+    let place = control.place;
+    if (!place && voyage) {
+      const percent = Math.floor(
+        (100 * m.boat.distance) / m.boat.leg.totalDistance,
+      );
+      place = voyage.from + ' / ' + voyage.to + '   ' + percent + '%';
+    }
+    if (!place && driving) {
+      place =
+        m.position?.label ??
+        (m.scene.region
           ? m.scene.road + ' / ' + m.scene.place
-          : WORLD.cityPlaceAt(m.scene, t)
-        : 'HAPPY RETRO BOUNCE REACTOR',
-      8,
-      17,
-      9,
-    );
-    const name = activeGame?.crash?.fatal
-        ? (sceneForStage(activeGame.checkpoint, m.routeChoices) ?? m.scene).name
-        : m.scene.name,
+          : WORLD.cityPlaceAt(m.scene, t));
+    }
+    text(ctx, place ?? 'HAPPY RETRO BOUNCE REACTOR', 8, 17, 9);
+    const name = boarding
+        ? (voyage?.from ?? m.boat.leg.origin)
+        : voyage
+          ? 'PORT ' + voyage.to
+          : activeGame?.crash?.fatal
+            ? (sceneForStage(activeGame.checkpoint, m.routeChoices) ?? m.scene)
+                .name
+            : m.scene.name,
       seconds = Math.floor(activeGame?.elapsed ?? t),
       clock =
         String(Math.floor(seconds / 60)).padStart(2, '0') +
@@ -1701,7 +1888,7 @@ async function makeRenderer(canvas) {
     ctx.fillStyle = PALETTE[19];
     const progress = activeGame?.drive ? journeyProgress(activeGame) : t;
     const duration =
-      m.japan && !activeGame?.drive
+      m.scene.region && !activeGame?.drive
         ? JAPAN_SCENES[m.scene.region].at(-1).end
         : JOURNEY.fullDurationSeconds;
     ctx.fillRect(
@@ -1779,30 +1966,44 @@ async function makeRenderer(canvas) {
     if (mode === 'team') drawScout(ctx, activeGame, m, project, carArt);
     ctx.restore();
   }
-  function sea(m) {
+  function sea(m, drawArrival) {
     const body = currentBody();
     if (marineBody !== body) {
       marine = dep9.createMarine(ctx, PALETTE, { ...a, ...body }, text, lights);
       marineBody = body;
     }
-    marine(m);
+    marine(m, drawArrival);
   }
   function frame(
     n,
     { noSmoke = false, noIndicators = false, noOpenDoor = false } = {},
   ) {
     a.cars = currentBody().cars;
-    const t = Math.min(SECONDS - 0.02, Math.max(0, n / FPS)),
-      m = motion(t, activeGame?.routeChoices, activeGame);
+    const t = Math.min(
+        SECONDS - 0.02,
+        Math.max(0, activeGame ? vehicleTime(activeGame) : n / FPS),
+      ),
+      m = activeGame?.voyage
+        ? motion(t)
+        : motion(t, activeGame?.routeChoices, activeGame);
     if (activeGame) {
       Object.assign(m, music(activeGame.musicTime ?? activeGame.elapsed));
       if (m.port) {
         m.port = PORTS.viewAt(t, activeGame);
         m.boat = m.port.b;
-        if (activeGame.control === 'boat' || controlAt(t).phase === 'docking')
+        const control = controlAt(t);
+        if (control.kind === 'boat' || control.phase === 'docking')
           m.boat.speed = activeGame.speed;
-        if (activeGame.control === 'car')
+        if (control.phase === 'ramp') {
+          const { leg, turn } = control;
+          const pace = R.mix(1, 0.09, smooth(turn, leg.board, t));
+          m.speed = Math.round(
+            activeGame.speed * pace * (1 - smooth(leg.park - 1, leg.park, t)),
+          );
+        } else if (control.kind === 'car')
           m.speed = Math.round(activeGame.speed);
+        else if (control.phase === 'disembarking')
+          m.speed = Math.round(m.port.velocity);
         m.hidePortCar = Boolean(activeGame.crash);
       } else m.speed = Math.round(activeGame.speed);
       m.player = activeGame;
@@ -1825,11 +2026,30 @@ async function makeRenderer(canvas) {
     ctx.beginPath();
     ctx.rect(0, 32, 320, 250);
     ctx.clip();
-    skyline(m);
-    if (m.japan) drawJapanHorizon(ctx, m);
-    else distant(m);
+    const coast = activeGame?.voyage && crossingHorizon(m, activeGame);
+    skyline(coast || m);
+    if (coast) drawJapanHorizon(ctx, coast);
+    if (m.scene.region) {
+      ctx.save();
+      if (m.profile.to !== m.scene) ctx.globalAlpha = 1 - m.profile.mix;
+      drawJapanHorizon(ctx, m);
+      ctx.restore();
+    }
+    if (!activeGame?.voyage && (!m.scene.region || !m.profile.to.region))
+      distant(m);
+    if (m.profile.to.region && m.profile.to !== m.scene && m.profile.mix > 0) {
+      ctx.save();
+      ctx.globalAlpha = m.profile.mix;
+      drawJapanHorizon(ctx, {
+        ...m,
+        scene: m.profile.to,
+        japan: m.japan.approach.road,
+      });
+      ctx.restore();
+    }
     if (m.port) {
-      sea(m);
+      const ahead = coast && portDeparture(activeGame, m.port);
+      sea(m, ahead ? () => drawStreet(ahead) : null);
       if (activeGame?.crash) {
         const position = PORTS.project({ ...m.port.car, y: 0 }, m.port);
         if (position)
@@ -1842,20 +2062,37 @@ async function makeRenderer(canvas) {
           });
       }
     } else {
+      const port = portApproach(m);
+      if (port)
+        sea({
+          ...m,
+          t: CONTROL_WINDOWS[0].turn,
+          port,
+          hidePortCar: true,
+          player: null,
+        });
+      drawStreet(m);
+    }
+    function drawStreet(m) {
+      const preview = m.previewDistance !== undefined;
       ground(m);
       const roadOcclusion = createRoadOcclusion(m);
       const tunnelOcclusion = m.japan ? () => true : drawTunnels(m);
-      drawActivity(m);
+      if (!preview) drawActivity(m);
       const objects = m.japan
         ? m.japan.objects(m.travel)
         : WORLD.objects(m.travel, m.routeChoices);
       objects.push(
-        ...trafficAt(activeGame?.progress ?? t, activeGame?.traffic).map(
-          (o) => ({
-            ...o,
-            type: 'traffic',
-          }),
-        ),
+        ...trafficOnRoad(
+          activeGame?.progress ?? t,
+          activeGame?.traffic,
+          m.scene,
+          m.link && !m.link.inbound ? m.link.next : undefined,
+        ).map((o) => ({
+          ...o,
+          z: o.z + (m.previewDistance ?? 0),
+          type: 'traffic',
+        })),
         ...(m.japan
           ? []
           : NAV.objects(m.travel, m.routeChoices, activeGame?.routePreview)),
@@ -1866,7 +2103,8 @@ async function makeRenderer(canvas) {
       }
       const rival = rivalSprite(activeGame);
       if (rival) objects.push(rival);
-      if (!activeGame?.crash) objects.push({ type: 'player', z: R.PLAYER_Z });
+      if (!preview && !activeGame?.crash)
+        objects.push({ type: 'player', z: R.PLAYER_Z });
       objects.sort((a, b) => b.z - a.z);
       if (m.ship < 0.99 && m.park < 0.99)
         for (const o of objects) {
@@ -1984,6 +2222,7 @@ async function makeRenderer(canvas) {
           else prop(o, m);
           ctx.restore();
         }
+      if (preview) return;
       pickups(m, tunnelOcclusion);
       if (activeGame?.crash) accident(n, m);
       else if (
@@ -2001,8 +2240,12 @@ async function makeRenderer(canvas) {
       ctx.fillRect(0, 32, 320, 250);
       ctx.globalAlpha = 1;
     }
-    if (!m.japan || !m.player?.reducedMotion) rain(m);
-    if (m.japan) drawJapanFlurries(ctx, m);
+    if (!(m.japan || coast) || !m.player?.reducedMotion) rain(m);
+    if (coast) {
+      ctx.globalAlpha = 1 - m.port.openWater;
+      drawJapanFlurries(ctx, coast);
+      ctx.globalAlpha = 1;
+    } else if (m.japan) drawJapanFlurries(ctx, m);
     ctx.restore();
     interfaceLayer(t, m);
     const raw = ctx.getImageData(0, 0, SIZE, SIZE).data;
@@ -2033,13 +2276,8 @@ async function makeRenderer(canvas) {
       activeGame = game;
       // Rounding up on the last frame would show the next atlas entry
       // before we know which road the player is actually entering.
-      const frameNumber = game.progress * FPS;
-      const n = Math.min(
-        SECONDS * FPS - 1,
-        game.routeChoices?.japan
-          ? Math.floor(frameNumber)
-          : Math.round(frameNumber),
-      );
+      const frameNumber = vehicleTime(game) * FPS;
+      const n = Math.min(SECONDS * FPS - 1, Math.floor(frameNumber));
       if (game.status !== 'finished') {
         endingBackground = null;
         endingRun = null;

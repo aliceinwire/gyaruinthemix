@@ -40,7 +40,7 @@ function sample(region, time, reduced = false) {
   );
   return { crew, roadster, rects };
 }
-test('the duo travel with the roadster on the Tsugaru ferry and fly separately on the island transfer', () => {
+test('the duo stay aboard with their roadster on both northern and island routes', () => {
   const distance = (region) => {
     const first = sample(region, 0);
     const last = sample(region, 3.5);
@@ -48,15 +48,11 @@ test('the duo travel with the roadster on the Tsugaru ferry and fly separately o
     assert.ok(dx > 0);
     return last.crew[0].x - first.crew[0].x - dx;
   };
-  assert.equal(distance('hokkaido'), 0);
-  assert.ok(distance('okinawa') > 0);
-  for (let i = 0; i <= 35; i++) {
-    const { crew, roadster } = sample('okinawa', i / 10);
-    assert.ok(crew[0].y + 45 < roadster.y);
-  }
+  for (const route of ['north', 'ishigaki', 'motobu'])
+    assert.equal(distance(route), 0);
 });
 test('reduced motion freezes the crossing and the final frame holds until dismissal', () => {
-  for (const region of ['hokkaido', 'okinawa']) {
+  for (const region of ['north', 'ishigaki']) {
     assert.deepEqual(sample(region, 0, true), sample(region, 3.5, true));
     assert.deepEqual(sample(region, 3.5), sample(region, 12));
   }
@@ -68,8 +64,9 @@ test('the ship carries the selected car past the right coast on each leg', () =>
     sideCar: 'custom',
     portraits: ['driver', 'passenger'],
   };
-  const legs = ['north', 'south', 'hiroshima', 'motobu', 'flight'];
+  const legs = ['north', 'south', null, 'motobu', 'ishigaki'];
   for (const [index, leg] of legs.entries()) {
+    if (!leg) continue;
     const images = [];
     const scales = [];
     const ctx = {
@@ -107,6 +104,6 @@ test('the ship carries the selected car past the right coast on each leg', () =>
     ]);
     const y = (id) => images.find(([name]) => name === id)[2];
     assert.equal(y('driver'), y('passenger'));
-    assert.equal(y('custom') - y('driver') > 35, leg === 'flight');
+    assert.ok(y('custom') - y('driver') < 35);
   }
 });

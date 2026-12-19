@@ -74,7 +74,7 @@ export async function checkHappyResults(context, page, { output }) {
   assert.equal(
     await page.locator('#drive-controls').evaluate((el) => el.inert),
     true,
-    'The boarding turn and walk to the helm are automatic',
+    'Walking to the helm is automatic',
   );
   await page.keyboard.down('ArrowRight');
   await page.keyboard.down('Space');

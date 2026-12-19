@@ -1,3 +1,5 @@
+import { drawCrossingSea } from './japan-transfer.js';
+import { streetProfile } from './japan-road.js';
 import { landmarksFor } from './landmarks.js';
 import { cityProfile } from './city-profiles.js';
 import { portCityProp } from './city-scenery.js';
@@ -132,12 +134,17 @@ function createMarine(ctx, palette, assets, pixelText, lights) {
     }
     ctx.clip(path, 'evenodd');
   }
+  function shoreName(destination) {
+    const { voyage, leg } = view;
+    if (!voyage) return destination ? leg.destination : leg.origin;
+    return streetProfile(
+      destination ? (voyage.to === 'MOTOBU' ? 'NAGO' : voyage.to) : voyage.from,
+    ).name;
+  }
   function roadSurface(record, outer) {
     const points = record.shape.points,
       shift = record.shift,
-      city = cityProfile(
-        record.id.startsWith('origin') ? view.leg.origin : view.leg.destination,
-      ),
+      city = cityProfile(shoreName(!record.id.startsWith('origin'))),
       pavement = 1.2 + city.walk / 12;
     const left = [],
       right = [],
@@ -213,11 +220,7 @@ function createMarine(ctx, palette, assets, pixelText, lights) {
         Math.floor(
           (segment.a.s ?? segment.a.x) /
             (8 +
-              cityProfile(
-                record.id.startsWith('origin')
-                  ? view.leg.origin
-                  : view.leg.destination,
-              ).dash /
+              cityProfile(shoreName(!record.id.startsWith('origin'))).dash /
                 12),
         ) %
           2 ===
@@ -234,18 +237,70 @@ function createMarine(ctx, palette, assets, pixelText, lights) {
     for (const r of network) roadSurface(r, false);
     for (const r of network) roadMarkings(network, r);
   }
+  function channel() {
+    // Fixed buoys pass in perspective on either side of the playable channel.
+    const travel = view.b.distance * 16;
+    for (
+      let i = Math.floor((travel + 850) / 340);
+      i > 0 && i * 340 > travel;
+      i--
+    ) {
+      if (i * 340 > view.leg.totalDistance * 16 - 95) continue;
+      for (const side of [-1, 1]) {
+        const p = P.project(floor(side * 77, i * 340 - travel, 0), view);
+        if (!p || p.x < -12 || p.x > 332 || p.y > 284) continue;
+        const scale = Math.max(1, Math.round(p.scale * 3));
+        const band = side < 0 ? '#50ffb7' : '#ff486b';
+        const bar = (y, w, h, c) =>
+          rect(p.x - (w * scale) / 2, p.y - y * scale, w * scale, h * scale, c);
+        bar(0, 9, 1, 9);
+        bar(3, 7, 3, 1);
+        bar(4, 5, 3, band);
+        bar(9, 3, 6, 1);
+        bar(8, 1, 5, 9);
+        bar(10, 3, 2, band);
+        bar(10, 1, 1, 29);
+      }
+    }
+  }
   function water(m) {
-    const rgb = (hex) =>
-        [1, 3, 5].map((n) => parseInt(hex.slice(n, n + 2), 16)),
-      a = rgb(cityProfile(view.leg.origin).colors.water),
-      b = rgb(cityProfile(view.leg.destination).colors.water),
-      tropical = clamp(view.b.distance / (view.leg.totalDistance || 1)),
-      dusk = view.ending
-        ? smooth(704, 717, m.t) * m.weather.twilight * 0.75
-        : 0;
-    ctx.fillStyle = `rgb(${a.map((v, i) => Math.round(mix(mix(v, b[i], tropical), a[i], dusk))).join(',')})`;
-    ctx.fillRect(0, 105, 320, 177);
+    if (view.voyage)
+      drawCrossingSea(
+        ctx,
+        assets.crossings,
+        view.voyage,
+        view.navigation,
+        view.openWater,
+      );
+    else {
+      const rgb = (hex) =>
+          [1, 3, 5].map((n) => parseInt(hex.slice(n, n + 2), 16)),
+        a = rgb(cityProfile(shoreName(false)).colors.water),
+        b = rgb(cityProfile(shoreName(true)).colors.water),
+        tropical = clamp(view.b.distance / (view.leg.totalDistance || 1)),
+        dusk = view.ending
+          ? smooth(704, 717, m.t) * m.weather.twilight * 0.75
+          : 0;
+      ctx.fillStyle = `rgb(${a.map((v, i) => Math.round(mix(mix(v, b[i], tropical), a[i], dusk))).join(',')})`;
+      ctx.fillRect(0, 105, 320, 177);
+    }
     const flow = view.waterFlow + m.t * 1.8;
+    if (view.navigation) {
+      for (let i = 0; i < 360; i++) {
+        const z = 8 + wrap(i * 73.25 - flow, 620);
+        const p = P.project(floor(Math.sin(i * 47.17) * 475, z, 0), view);
+        if (!p || p.x < -23 || p.x > 322 || p.y > 282) continue;
+        const size = Math.min(18, 1 + (5 + (i % 9)) * p.scale);
+        rect(
+          p.x,
+          p.y,
+          size,
+          1,
+          i % 7 === 0 ? '#ffffff90' : i % 3 === 0 ? '#09084055' : '#a0ecff55',
+        );
+      }
+      channel();
+    }
     for (let i = 0; i < 390; i++) {
       const z = 12 + wrap(i * 53.731 - flow, 4000),
         lateral = Math.sin(i * 47.17) * 1100 - (view.navigation?.x || 0),
@@ -264,7 +319,7 @@ function createMarine(ctx, palette, assets, pixelText, lights) {
         i % 6 === 0 ? 52 : i % 3 === 0 ? 51 : 50,
       );
     }
-    if (m.weather.finale) {
+    if (m.weather.finale && !view.voyage) {
       for (let y = 108; y < 281; y += 3) {
         const width = 1 + (y - 105) * 0.12;
         rect(
@@ -285,14 +340,15 @@ function createMarine(ctx, palette, assets, pixelText, lights) {
       12000,
       -12000 + shift,
       -35 + shift,
-      cityProfile(view.leg.origin).colors.land,
+      view.originMaterial?.land ?? cityProfile(shoreName(false)).colors.land,
     );
     quad(
       -12000,
       12000,
       shore,
       shore + 12000,
-      cityProfile(view.leg.destination).colors.land,
+      view.destinationMaterial?.land ??
+        cityProfile(shoreName(true)).colors.land,
     );
     if (view.leg.destination === 'ISHIGAKI') {
       beach.land(view, m);
@@ -301,14 +357,14 @@ function createMarine(ctx, palette, assets, pixelText, lights) {
     quad(-500, 500, shore, shore + 25, 7);
     quad(-450, 450, -36 + shift, -35 + shift, 4);
     quad(-500, 500, shore, shore + 1, 4);
-    if (view.leg.destination === 'NAHA') {
+    if (!view.voyage && view.leg.destination === 'NAHA') {
       const offset = P.NAHA_OFFSET,
         zOffset = shore - 143;
       quad(offset.x - 450, offset.x + 450, shore, shore + 30, 7);
     }
     roads();
     if (view.leg.destination === 'ISHIGAKI') beach.ground(view, m);
-    if (view.leg.destination === 'NAHA') {
+    if (!view.voyage && view.leg.destination === 'NAHA') {
       const offset = P.NAHA_OFFSET,
         zOffset = shore - 143;
       const mapped = (x, z, y = 0) =>
@@ -355,8 +411,50 @@ function createMarine(ctx, palette, assets, pixelText, lights) {
         quad(side * 14 - 0.5, side * 14 + 0.5, 125, shore, 28);
     }
   }
+  function boardingMarks(y) {
+    // Place the arrows and the parking bay on the ramp and deck so that
+    // they pass under the car and stay aligned through the turn.
+    // Cap the joint where the ramp meets the vertical face of the stern.
+    quad(-14, 14, -5, 2, 8, false, y);
+    quad(-13, 13, -3, 1, 6, false, y);
+    for (const side of [-1, 1]) {
+      for (let z = -34; z < 0; z += 6)
+        quad(side * 12 - 1, side * 12 + 1, z, z + 3, 29);
+      for (let z = -28; z < 46; z += 14) {
+        poly(
+          [
+            floor(0, z + 6, y),
+            floor(side * 5, z, y),
+            floor(side * 5, z + 3, y),
+            floor(0, z + 9, y),
+          ],
+          10,
+        );
+      }
+      quad(side * 10 - 0.5, side * 10 + 0.5, 56, 78, 29, false, y);
+    }
+    quad(-10, 10, 77, 78, 29, false, y);
+  }
+  function rampPosts(y) {
+    // Paired steel uprights and a boarding light on each side of the opening.
+    for (const side of [-1, 1]) {
+      const p = (x, h, z = 1) => floor(side * x, z, y + h);
+      const panel = (x, w, lo, hi, paint) =>
+        poly([p(x, lo), p(x + w, lo), p(x + w, hi), p(x, hi)], paint);
+      poly([p(16, 0), p(16, 17), p(16, 14, 6), p(16, 0, 12)], 35);
+      panel(15, 6, 0, 18, 2);
+      panel(16, 4, 1, 17, 8);
+      for (let i = 1; i < 10; i += 4)
+        poly([p(16, i), p(20, i + 2), p(20, i + 4), p(16, i + 2)], 4);
+      panel(15, 6, 12, 18, 1);
+      panel(16, 4, 13, 17, view.b.sternOpen > 0.99 ? '#69fbd4' : 20);
+      panel(17, 2, 15, 17, 9);
+    }
+  }
   function boat(m) {
-    const underway = view.b.sailing,
+    const underway = view.navigation
+        ? clamp(view.b.speed / 29)
+        : view.b.sailing,
       y = Math.sin(m.t * 3.1) * 0.12 * underway;
     view.deckY = y;
     const outline = [
@@ -392,6 +490,9 @@ function createMarine(ctx, palette, assets, pixelText, lights) {
       quad(-23, 23, z, z + 0.2, 7, false, y + 0.05);
     for (const x of [-11, 11])
       quad(x - 0.1, x + 0.1, 3, 120, 7, false, y + 0.05);
+    if ((m.player || view.voyage) && m.t < view.leg.park)
+      boardingMarks(y + 0.1);
+    if (view.cam.z < 1) rampPosts(y);
     for (const side of [-1, 1]) {
       for (let z = 2; z < 116; z += 9) {
         const a = floor(side * 24, z, y),
@@ -450,12 +551,25 @@ function createMarine(ctx, palette, assets, pixelText, lights) {
     if (underway > 0.02)
       for (let i = 0; i < 75; i++)
         for (const side of [-1, 1]) {
-          const q = wrap(i / 75 + view.b.distance * 0.74, 1),
+          const q = wrap(i / 75 + view.b.distance * 0.1, 1),
             z = 125 - q * 150,
-            x = side * (25 + q * q * 24),
+            x =
+              side * (25 + q * q * 24) +
+              q * q * (view.navigation?.yaw || 0) * 42,
             p = P.project(floor(x, z, -0.3), view);
           if (p && p.y < 285) {
             ctx.globalAlpha = underway * (1 - q * 0.25);
+            if (view.navigation) {
+              const spray = (2 + q * (i % 8)) * p.scale;
+              rect(
+                p.x - spray / 2,
+                p.y,
+                spray,
+                Math.max(1, p.scale),
+                '#ddffffaa',
+              );
+              rect(p.x + side * spray, p.y - 1, Math.max(1, p.scale), 1, 9);
+            }
             rect(
               p.x,
               p.y,
@@ -509,7 +623,7 @@ function createMarine(ctx, palette, assets, pixelText, lights) {
     for (let side = 0; side < 2; side++) {
       const destination = side === 1,
         base = destination ? shore : shift,
-        city = destination ? view.leg.destination : view.leg.origin;
+        city = shoreName(destination);
       for (let row = 0; row < 3; row++) {
         const step = row ? 83 : 53;
         for (let x = Math.ceil(-5000 / step) * step; x <= 5000; x += step) {
@@ -518,12 +632,17 @@ function createMarine(ctx, palette, assets, pixelText, lights) {
               ? base - 137 - row * 120
               : base + (destination ? 102 + row * 120 : -145 - row * 120);
           const prop = portCityProp(city, Math.floor(x / step), row);
+          const offset = x + row * 19 + prop.jitterX;
+          if (
+            view.voyage &&
+            (Math.abs(offset) < 70 ||
+              (destination && z + prop.jitterZ >= view.roadStart))
+          )
+            continue;
           out.push({
             ...prop,
             type: 'prop',
-            x: carry
-              ? P.NAHA_OFFSET.x - (x + row * 19 + prop.jitterX)
-              : x + row * 19 + prop.jitterX,
+            x: carry ? P.NAHA_OFFSET.x - offset : offset,
             z: z + prop.jitterZ,
           });
         }
@@ -536,7 +655,8 @@ function createMarine(ctx, palette, assets, pixelText, lights) {
         out.push({ type: 'crane', x, z: base + (destination ? 4 : -48) });
     }
     for (const destination of [false, true]) {
-      const city = destination ? view.leg.destination : view.leg.origin;
+      if (view.voyage) continue;
+      const city = shoreName(destination);
       for (const site of landmarksFor(city)) {
         let x = (destination ? -480 : -550) - site.order * 330;
         let z = destination ? shore + 190 + site.order * 18 : shift - 240;
@@ -573,7 +693,7 @@ function createMarine(ctx, palette, assets, pixelText, lights) {
             : {}),
           z: o.z + shore - 143,
         });
-    if (view.leg.destination === 'NAHA') {
+    if (!view.voyage && view.leg.destination === 'NAHA') {
       const x0 = P.NAHA_OFFSET.x,
         z0 = shore - 143 + P.NAHA_OFFSET.z;
       for (const x of [-176, 178])
@@ -886,7 +1006,7 @@ function createMarine(ctx, palette, assets, pixelText, lights) {
     }
     view.worldSpace = false;
   }
-  return function marine(m) {
+  return function marine(m, drawArrival) {
     currentMotion = m;
     view = m.port || P.viewAt(m.t);
     if (!view) return;
@@ -901,6 +1021,7 @@ function createMarine(ctx, palette, assets, pixelText, lights) {
     water(m);
     if (view.leg.destination === 'ISHIGAKI') beach.water(view, m);
     land(m);
+    drawArrival?.();
     view.worldSpace = false;
     boat(m);
     view.worldSpace = true;

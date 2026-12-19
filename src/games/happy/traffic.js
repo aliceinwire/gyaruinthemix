@@ -2,6 +2,7 @@ import { breakChain, chargeChain } from './chain.js';
 import { chargeTank } from './rally.js';
 import { shipAt, NAV, PLAYER_Z, profileAtTime, clamp } from './route.js';
 import { cityNamed, sceneForStage } from './itinerary.js';
+import { roadLink, roadTime } from './road-links.js';
 import { exitTime } from './drive-network.js';
 
 export function random(seed) {
@@ -70,15 +71,31 @@ function nearby(t, bodies) {
   return cars;
 }
 
-function trafficDepth(car, t, offset = 0) {
-  return PASS_Z + car.relative * (car.passTime - t) + offset;
+const trafficLinks = new WeakMap();
+function trafficDepth(car, t, bodies, offset = 0) {
+  const link = trafficLinks.get(bodies);
+  // A different chapter can reuse this clock. Vehicles on the discarded
+  // road must not collide with the player during the handoff.
+  if (
+    link &&
+    (link.inbound
+      ? car.passTime < link.start
+      : (link.crossing || link.next.start !== link.start) &&
+        car.passTime >= link.start)
+  )
+    return Infinity;
+  return (
+    PASS_Z +
+    car.relative * (roadTime(car.passTime, link) - roadTime(t, link)) +
+    offset
+  );
 }
 export function trafficPosition(o, t, bodies) {
   const body = bodies?.get(o.id);
   return {
     ...o,
     lane: o.lane + (body?.lateral || 0),
-    z: trafficDepth(o, t, body?.depth),
+    z: trafficDepth(o, t, bodies, body?.depth),
     impact: body?.impact || 0,
     braking: body?.braking > 0,
     yaw: clamp((body?.velocity || 0) * 0.07, -0.18, 0.18),
@@ -91,11 +108,23 @@ export function trafficAt(t, bodies) {
   for (const car of nearby(t, bodies)) {
     const body = bodies?.get(car.id);
     if (body?.hidden) continue;
-    const z = trafficDepth(car, t, body?.depth);
+    const z = trafficDepth(car, t, bodies, body?.depth);
     if (z > 10 && z < HORIZON) visible.push(trafficPosition(car, t, bodies));
   }
   return visible;
 }
+
+// Cars beyond a junction belong to the same road as its scenery. Their
+// closing speed stays unchanged when the next stage uses a different clock.
+export function trafficOnRoad(t, bodies, scene, next) {
+  const visible = trafficAt(t, bodies);
+  const link = trafficLinks.get(bodies);
+  if (link?.crossing || !next || scene.end === next.start) return visible;
+  const arrival = next.start - (roadTime(scene.end, link) - roadTime(t, link));
+  const ahead = trafficAt(arrival).filter((car) => car.passTime >= next.start);
+  return visible.filter((car) => car.passTime < scene.end).concat(ahead);
+}
+
 export function passingLaneClear(run, lane, lookahead, depth = 0) {
   if (run.progress >= 630) return true;
   // Depth covers a fixed gap to a rival. Lookahead covers travel during a pass.
@@ -138,8 +167,9 @@ function bodyFor(run, id) {
 // Different roads share the same clock, so clear only this drive's approach.
 // Apply the same visibility flag to rendering, collisions and passing cues.
 const trafficRoad = new WeakMap();
-export function advanceTraffic(run, dt, previous = run.progress) {
+export function prepareTraffic(run) {
   const scene = sceneForStage(run.checkpoint, run.routeChoices);
+  trafficLinks.set(run.traffic, roadLink(run, scene));
   if (scene && trafficRoad.get(run.traffic) !== scene) {
     trafficRoad.set(run.traffic, scene);
     const gate = exitTime(run, scene);
@@ -148,12 +178,16 @@ export function advanceTraffic(run, dt, previous = run.progress) {
         if (Math.abs(car.passTime - gate) < 2)
           bodyFor(run, car.id).hidden = true;
   }
+}
+export function advanceTraffic(run, dt, previous = run.progress) {
+  prepareTraffic(run);
   for (const [id, b] of run.traffic) {
     const car = byId.get(id);
     if (
       !car ||
       // Keep an early pass displaced until its scheduled body is gone too.
-      trafficDepth(car, run.progress, Math.max(0, b.depth)) < -120 ||
+      trafficDepth(car, run.progress, run.traffic, Math.max(0, b.depth)) <
+        -120 ||
       run.progress >= 630
     ) {
       run.traffic.delete(id);
@@ -178,7 +212,12 @@ export function advanceTraffic(run, dt, previous = run.progress) {
 
 function previousZ(car, previous, bodies) {
   const body = bodies.get(car.id);
-  return trafficDepth(car, previous, body?.previousDepth ?? body?.depth);
+  return trafficDepth(
+    car,
+    previous,
+    bodies,
+    body?.previousDepth ?? body?.depth,
+  );
 }
 
 function followTraffic(run, previous) {
@@ -226,7 +265,7 @@ function followTraffic(run, previous) {
 export function resolveRivalTraffic(run, duel, z, roadWidth) {
   if (run.progress >= 630 || z < 10) return;
   for (const car of nearby(run.progress, run.traffic)) {
-    const depth = trafficDepth(car, run.progress);
+    const depth = trafficDepth(car, run.progress, run.traffic);
     if (Math.abs(depth - z) >= CONTACT_DEPTH && !run.traffic.has(car.id))
       continue;
     const p = trafficPosition(car, run.progress, run.traffic);

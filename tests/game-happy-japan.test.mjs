@@ -38,7 +38,7 @@ function drive(db, trip, stopAt) {
   run.status = 'running';
   japan.begin(run, club);
   let lane = 0;
-  for (let frame = 0; frame < 16000 && run.status === 'running'; frame++) {
+  for (let frame = 0; frame < 28000 && run.status === 'running'; frame++) {
     const before = run.checkpoint;
     const blocked = TRAFFIC.filter(
       (car) =>

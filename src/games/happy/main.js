@@ -1,3 +1,4 @@
+import { roadLink, roadPosition } from './road-links.js';
 import { makeRenderer } from './renderer.js';
 import {
   createRun,
@@ -31,13 +32,13 @@ import {
 import { createJapan } from './japan.js';
 import { unlockedIds } from './japan-records.js';
 import { drawJapanStamp } from './japan-stamps.js';
-import { japanPlanner, crossingControls } from './japan-ui.js';
+import { japanPlanner } from './japan-ui.js';
 import { createClub } from './club.js';
 import { clubControls } from './club-ui.js';
 import { garageControls, tuningGoal } from './garage-ui.js';
 import { createRally, makeTank } from './rally.js';
 import { COPY } from './i18n.js';
-import { controlAt } from './controls.js';
+import { controlAt, vehicleTime } from './controls.js';
 import {
   formatDuration,
   splitSeconds,
@@ -88,7 +89,6 @@ const tour = createTour(storage);
 const garage = createGarage(storage, rally, tour);
 const club = createClub(storage, { garage, tour });
 const japan = createJapan(storage);
-const crossing = crossingControls(() => renderer);
 const refreshClub = clubControls(club, t, updateGarage);
 const updateChain = chainDisplay($('chain-strip'), t);
 function equippedBuild(car) {
@@ -143,8 +143,7 @@ const gestures = installGestureInput(canvas, {
     controlMode === 'gestures' &&
     run.status === 'running' &&
     !run.crash &&
-    !crossing.active() &&
-    controlAt(run.progress).kind !== 'automatic' &&
+    controlAt(vehicleTime(run)).kind !== 'automatic' &&
     !overlay,
   getLane: () => run.lane,
 });
@@ -197,7 +196,6 @@ function localize() {
   updateControlMode();
   sound.setLanguage(language);
   planner.refresh();
-  crossing.refresh(run, t);
   updateArrival();
   refreshObjective();
   $('streaming-guidelines').href =
@@ -305,8 +303,13 @@ function updateOverlay() {
       ? t('rebuildReady')
       : tuningGoal(state, t);
   }
+  const card = $('jp-crossing');
+  card.hidden = overlay !== 'paused' || !run.voyage || run.control !== 'boat';
+  if (!card.hidden) renderer.drawCrossing(card, run.voyage.type, 1.75, run);
   if (run.japan && overlay === 'paused')
-    $('overlay-copy').textContent = run.japan.hint;
+    $('overlay-copy').textContent = run.voyage
+      ? t('jpCrossing_' + run.voyage.type)
+      : run.japan.hint;
   if (run.japan?.ending && overlay === 'finished') {
     const { region, goal } = run.japan.ending;
     const option = japan.options(region, t)[goal];
@@ -371,6 +374,7 @@ function start(continueSaved = false) {
   storeCheckpoint();
 }
 function enterCity() {
+  if (run.voyage) return;
   if (run.japan) {
     japan.begin(run, club);
     refreshObjective();
@@ -378,7 +382,6 @@ function enterCity() {
 }
 function beginDrive() {
   hideStamp();
-  crossing.stop();
   updateLineup();
   enterCity();
   run.reducedMotion = reduced.checked;
@@ -399,7 +402,7 @@ function beginDrive() {
 }
 function pause() {
   if (run.status !== 'running') return;
-  crossing.pause();
+  if (run.voyage) storeCheckpoint();
   run.status = 'paused';
   clearInput();
   effects.pause();
@@ -411,14 +414,13 @@ function resume() {
   applyEquipment(garage.active());
   clearInput();
   run.status = 'running';
-  crossing.resume(run, t);
   effects.unlock();
   showOverlay(null);
   canvas.focus({ preventScroll: true });
   if (!muted) void sound.play(run.elapsed);
 }
 function input(now) {
-  if (run.crash || controlAt(run.progress).kind === 'automatic')
+  if (run.crash || controlAt(vehicleTime(run)).kind === 'automatic')
     return { steer: 0, boost: false, brake: false };
   const held = new Set([...keys, ...pointers.values()]);
   const steering = Number(held.has('right')) - Number(held.has('left'));
@@ -486,21 +488,21 @@ function updateRivalCall(playable, fork) {
   if ($('rival-cue').textContent !== cue) $('rival-cue').textContent = cue;
 }
 function updateUI() {
-  const city = cityAt(run),
+  const voyage = run.voyage,
+    city = cityAt(run),
     index = run.crash?.fatal ? run.checkpoint : cityIndexAt(run.progress),
-    control = controlAt(run.progress),
+    control = controlAt(vehicleTime(run)),
     playable =
-      run.status === 'running' &&
-      !crossing.active() &&
-      !run.crash &&
-      control.kind !== 'automatic';
+      run.status === 'running' && !run.crash && control.kind !== 'automatic';
+  const scene = sceneForStage(index, run.routeChoices);
+  const position = !voyage && roadPosition(roadLink(run, scene), run.progress);
   const place =
     ['running', 'paused'].includes(run.status) &&
     !run.crash &&
     control.kind === 'car'
-      ? run.japan
-        ? sceneForStage(index, run.routeChoices).place
-        : cityPlaceAt(sceneForStage(index, run.routeChoices), run.progress)
+      ? (control.place ??
+        position?.label ??
+        (run.japan ? scene.place : cityPlaceAt(scene, run.progress)))
       : '';
   if ($('city-place').textContent !== place)
     $('city-place').textContent = place;
@@ -509,12 +511,13 @@ function updateUI() {
     else delete document.body.dataset.japan;
   }
   document.body.dataset.control = control.kind;
-  const fork = NAV.upcoming(run.progress, NAV.routeChoicesAt(run));
+  const fork = !voyage && NAV.upcoming(run.progress, NAV.routeChoicesAt(run));
   updateChain(run, fork, control.kind === 'car');
   updateRivalCall(playable, fork);
   const checkpoint = run.checkpointResult;
   $('checkpoint-result').hidden =
     !checkpoint ||
+    !!voyage ||
     !!run.exitSign ||
     run.status !== 'running' ||
     run.elapsed - checkpoint.at >= 4 ||
@@ -561,15 +564,15 @@ function updateUI() {
   $('gesture-guide').hidden =
     controlMode !== 'gestures' || run.status === 'finished';
   $('ending-actions').hidden = run.status !== 'finished';
-  $('city').textContent = crossing.active() ? '→ ' + city : city;
-  $('next-city').textContent =
-    nextStop(run, NAV.routeChoicesAt(run)) ||
-    (run.japan ? t('jpMovie') : 'TWILIGHT BEACH');
+  $('city').textContent = city;
+  $('next-city').textContent = voyage
+    ? voyage.to
+    : nextStop(run, NAV.routeChoicesAt(run)) ||
+      (run.japan ? t('jpMovie') : 'TWILIGHT BEACH');
   $('city-count').textContent = run.drive
-    ? String(run.drive.completed + Number(run.status !== 'finished')).padStart(
-        2,
-        '0',
-      )
+    ? String(
+        run.drive.completed + Number(!voyage && run.status !== 'finished'),
+      ).padStart(2, '0')
     : `${String(index + 1).padStart(2, '0')} / ${SCENES.length}`;
   $('score').textContent = Math.floor(run.score).toLocaleString();
   $('best-label').textContent = t(run.tuned ? 'tunedBest' : 'best');
@@ -593,13 +596,15 @@ function updateUI() {
   const gestureCopy =
     playable && gestureState.brake
       ? 'gestureBraking'
-      : playable && gestureState.boost && run.boost >= 1
-        ? 'gestureBoosting'
-        : control.kind === 'automatic'
-          ? 'automaticGuide'
-          : control.kind === 'boat'
-            ? 'boatGuide'
-            : 'gestureGuide';
+      : control.phase === 'ramp'
+        ? 'rampGuide'
+        : playable && gestureState.boost && run.boost >= 1
+          ? 'gestureBoosting'
+          : control.kind === 'automatic'
+            ? 'automaticGuide'
+            : control.kind === 'boat'
+              ? 'boatGuide'
+              : 'gestureGuide';
   $('gesture-guide').textContent = t(gestureCopy);
   $('gesture-guide').classList.toggle(
     'boosting',
@@ -611,17 +616,19 @@ function updateUI() {
   );
   const event = run.crash
     ? 'event_rollover'
-    : control.phase === 'beach'
-      ? 'finale'
-      : control.kind === 'automatic'
-        ? control.phase === 'boarding'
-          ? 'boarding'
-          : 'disembarking'
-        : control.kind === 'boat'
-          ? 'boat'
-          : run.eventTime > 0
-            ? `event_${run.event}`
-            : '';
+    : control.phase === 'ramp'
+      ? 'ramp'
+      : control.phase === 'beach'
+        ? 'finale'
+        : control.kind === 'automatic'
+          ? control.phase === 'boarding'
+            ? 'boarding'
+            : 'disembarking'
+          : control.kind === 'boat'
+            ? 'boat'
+            : run.eventTime > 0
+              ? `event_${run.event}`
+              : '';
   $('road-message').textContent =
     event && run.status !== 'finished' ? t(event) : '';
   if (fork && !run.routeChoices[fork.id] && playable) {
@@ -636,25 +643,34 @@ function updateUI() {
         : `${t('next')} / ${fork.selected.join(' ')}`;
   $('road-message').hidden =
     !!run.exitSign || (!$('checkpoint-result').hidden && !fork?.alternate);
-  if (city !== previousCity) {
-    previousCity = city;
+  const location = voyage?.type ?? city;
+  if (location !== previousCity) {
+    previousCity = location;
     const trip = run.japan;
-    $('route-heading').textContent = trip
-      ? t('jp_' + trip.region) +
-        ' · ' +
-        (trip.connector
-          ? city
-          : sceneForStage(trip.length - 1, run.routeChoices).name)
-      : t('route');
-    $('route-goal').textContent = trip ? trip.hint : t('routeCopy');
+    $('route-heading').textContent = voyage
+      ? voyage.from + ' → ' + voyage.to
+      : trip
+        ? t('jp_' + trip.region) +
+          ' · ' +
+          (trip.connector
+            ? city
+            : sceneForStage(trip.length - 1, run.routeChoices).name)
+        : t('route');
+    $('route-goal').textContent = voyage
+      ? t('jpCrossing_' + voyage.type)
+      : trip
+        ? trip.hint
+        : t('routeCopy');
     $('route-save').textContent = t(trip ? 'jpSave' : 'checkpointCopy');
     canvas.setAttribute(
       'aria-label',
       `GYARUINTHEMIX / ${city}. ${t('guideCopy')}`,
     );
-    $('live-status').textContent = `${t('now')}: ${city}`;
+    $('live-status').textContent = voyage
+      ? t('jpCrossing_' + voyage.type)
+      : `${t('now')}: ${city}`;
   }
-  if (run.event === 'checkpoint' && run.event !== previousEvent)
+  if (!voyage && run.event === 'checkpoint' && run.event !== previousEvent)
     $('live-status').textContent =
       `${city} / ${t(checkpoint?.tankUnlocked ? 'tankUnlocked' : 'event_checkpoint')}`;
   if (run.exitSign) {
@@ -750,13 +766,12 @@ document.addEventListener('keydown', (event) => {
   if (
     !event.repeat &&
     !run.crash &&
-    controlAt(run.progress).kind !== 'automatic'
+    controlAt(vehicleTime(run)).kind !== 'automatic'
   )
     blockedKeys.delete(event.code);
   if (
     run.crash ||
-    crossing.active() ||
-    controlAt(run.progress).kind === 'automatic' ||
+    controlAt(vehicleTime(run)).kind === 'automatic' ||
     blockedKeys.has(event.code)
   ) {
     blockedKeys.add(event.code);
@@ -775,8 +790,7 @@ for (const button of document.querySelectorAll('[data-drive]')) {
     if (
       run.status !== 'running' ||
       run.crash ||
-      crossing.active() ||
-      controlAt(run.progress).kind === 'automatic'
+      controlAt(vehicleTime(run)).kind === 'automatic'
     )
       return;
     event.preventDefault();
@@ -1007,7 +1021,6 @@ $('radio-toggle').addEventListener('click', () => {
 });
 function updateMotion() {
   run.reducedMotion = reduced.checked;
-  crossing.refresh(run, t);
   if (reduced.checked && !stampNotice.hidden)
     stampImage.src = '/game/art/city-stamp.png';
   needsDraw = true;
@@ -1074,12 +1087,6 @@ let last = 0,
 function loop(now) {
   const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
   last = now;
-  if (run.status === 'running' && crossing.active()) {
-    crossing.tick(run, dt);
-    clearInput();
-    requestAnimationFrame(loop);
-    return;
-  }
   if (run.status === 'running') {
     const wasCrashing = Boolean(run.crash);
     const previousHearts = run.hearts;
@@ -1087,7 +1094,13 @@ function loop(now) {
     const previousImpact = run.duel?.impactAt;
     const previousCheckpoint = run.checkpoint;
     const epoch = run.controlEpoch;
+    const wasAboard = Boolean(run.voyage);
     step(run, input(now), dt);
+    if (wasAboard && !run.voyage) {
+      updateLineup();
+      enterCity();
+      storeCheckpoint();
+    }
     const burst = run.chain.count > previousBursts;
     if (burst) {
       const city = sceneForStage(run.chain.burstStage, run.routeChoices).name;
@@ -1133,6 +1146,7 @@ function loop(now) {
     if (epoch !== run.controlEpoch) {
       for (const code of physicallyHeld) blockedKeys.add(code);
       clearInput();
+      if (run.voyage && run.control === 'boat') storeCheckpoint();
       updateUI();
     }
     if (!wasCrashing && run.crash) {
@@ -1206,11 +1220,7 @@ function loop(now) {
         enterCity();
         storeCheckpoint();
       }
-      if (transfer) {
-        clearInput();
-        crossing.start(run, t, transfer);
-        updateUI();
-      }
+      if (transfer) updateUI();
     }
     if (run.status === 'finished' || run.status === 'crashed') {
       const record = Math.max(

@@ -1,10 +1,33 @@
-const coasts = ['north', 'south', 'hiroshima', 'motobu', 'flight'];
+// The atlas also contains a Seto Inland Sea panorama in row 2.
+const coasts = {
+  north: { row: 0, shore: 98, water: '#23397c' },
+  south: { row: 1, shore: 98, water: '#122355' },
+  motobu: { row: 3, shore: 90, water: '#008599' },
+  ishigaki: { row: 4, shore: 91, water: '#116678' },
+};
+
+export function drawCrossingSea(ctx, atlas, voyage, navigation, openWater = 1) {
+  const { row, shore, water } = coasts[voyage.type];
+  const top = 140 * row;
+  // Pan the distant lights and their reflections together as the bow turns.
+  const pan = Math.round(10 + (navigation?.yaw ?? 0) * 42);
+  ctx.globalAlpha = openWater;
+  ctx.drawImage(atlas, pan, top, 300, shore, 0, 32, 320, 73);
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = water;
+  ctx.fillRect(0, 105, 320, 177);
+  for (let y = 0; y < 140 - shore; y++) {
+    const depth = y / (140 - shore);
+    ctx.globalAlpha = openWater * (1 - depth) ** 2;
+    ctx.drawImage(atlas, pan, top + shore + y, 300, 1, 0, 105 + y, 320, 1);
+  }
+  ctx.globalAlpha = 1;
+}
 
 // Each leg gets a separate view of its destination. The ship, water, car
 // and passengers are composited at the game's native pixel resolution.
 export function drawTransfer(ctx, type, elapsed = 0, reduced = false, art) {
-  const flight = type === 'flight' || type === 'okinawa';
-  const tropical = flight || type === 'motobu';
+  const tropical = type === 'ishigaki' || type === 'motobu';
   const t = reduced ? 1.75 : Math.max(0, Math.min(elapsed, 3.5));
   const { sin, cos, round } = Math;
   const dark = '#1f1737',
@@ -64,7 +87,7 @@ export function drawTransfer(ctx, type, elapsed = 0, reduced = false, art) {
     }
   }
   function coast() {
-    const cell = coasts.indexOf(type);
+    const cell = coasts[type]?.row;
     if (art?.coasts && cell >= 0) {
       ctx.drawImage(art.coasts, 0, 140 * cell, 320, 140, 0, 0, 320, 140);
       for (let i = 0; i < 60; i++) {
@@ -142,7 +165,7 @@ export function drawTransfer(ctx, type, elapsed = 0, reduced = false, art) {
       );
     }
   }
-  // The duo sit above the vehicle deck on the ferry, or together by the wing.
+  // The duo sit above the vehicle deck on the ferry.
   function crew(x, y) {
     for (let i = 0; i < 2; i++) {
       const px = x + 11 * i;
@@ -159,31 +182,8 @@ export function drawTransfer(ctx, type, elapsed = 0, reduced = false, art) {
       rect(white, px + 5, y + 1, 2);
     }
   }
-  function plane() {
-    const x = round(5 + 65 * t),
-      y = round(28 - 3.5 * t);
-    for (let j = 0; j < 13; j++) {
-      rect(pink, x + 4 + j * 0.6, y - 12 + j, 5 + j * 0.3);
-      rect('#514374', x + 25 + j, y - 9 + j, 6);
-      rect(white, x + 28 + j, y - 9 + j, 2);
-    }
-    rect(dark, x + 7, y + 1, 65, 12);
-    rect(white, x + 6, y, 65, 10);
-    for (let i = 0; i < 10; i++) rect(white, x + 70 + i * 0.8, y + i, 5);
-    rect(pink, x + 10, y + 9, 65, 2);
-    rect(dark, x + 66, y + 2, 8, 2);
-    for (let j = 0; j < 4; j++) rect(dark, x + 14 + 5 * j, y + 3, 3, 3);
-    crew(x + 38, y + 1);
-    for (let j = 0; j < 14; j++) {
-      rect('#7969a0', x + 37 - j, y + 8 + j, 10 - j * 0.4, 2);
-      rect(white, x + 44 - j * 1.3, y + 8 + j, 3);
-    }
-    rect(dark, x + 36, y + 15, 10, 5);
-    rect(pink, x + 37, y + 15, 9, 3);
-    rect(white, x + 38, y + 15, 7);
-  }
   function ship() {
-    const x = round((flight ? 32 : 9) + (flight ? 35 : 47) * t);
+    const x = round(9 + 47 * t);
     const y = round(113 + sin(3 * t));
     const steel = '#536185';
     // Wake, dark keel and red waterline.
@@ -235,21 +235,11 @@ export function drawTransfer(ctx, type, elapsed = 0, reduced = false, art) {
     for (const dx of [13, 22, 31, 100, 109, 118])
       rect(dark, x + dx, y - 27, 4, 5);
     rect(white, x + 6, y - 34, 122, 3);
-    if (flight) {
-      for (let i = 0; i < 4; i++) {
-        const left = x + 9 + i * 24;
-        rect(dark, left, y - 48, 24, 14);
-        rect([pink, gold, mint, '#8470bd'][i], left + 1, y - 47, 22, 12);
-        for (let k = 0; k < 5; k++)
-          rect('#42265c5e', left + 4 + 4 * k, y - 45, 2, 8);
-      }
-    } else {
-      rect(white, x + 11, y - 48, 111, 14);
-      for (let i = 0; i < 6; i++) rect(dark, x + 16 + 7 * i, y - 45, 4, 7);
-      crew(x + 59, y - 46);
-      rect(pink, x + 11, y - 36, 111, 2);
-    }
-    const cabin = x + (flight ? 101 : 85);
+    rect(white, x + 11, y - 48, 111, 14);
+    for (let i = 0; i < 6; i++) rect(dark, x + 16 + 7 * i, y - 45, 4, 7);
+    crew(x + 59, y - 46);
+    rect(pink, x + 11, y - 36, 111, 2);
+    const cabin = x + 85;
     rect(white, cabin, y - 56, 26, 20);
     rect(dark, cabin - 1, y - 54, 30, 7);
     for (let j = 0; j < 4; j++) rect(mint, cabin + 2 + j * 6, y - 53, 4, 4);
@@ -273,6 +263,5 @@ export function drawTransfer(ctx, type, elapsed = 0, reduced = false, art) {
     ctx.scale(-1, 1);
   }
   ship();
-  if (flight) plane();
   ctx.restore();
 }

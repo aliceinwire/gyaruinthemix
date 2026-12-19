@@ -5,6 +5,7 @@ import {
   sceneAt,
   sceneForStage,
 } from './itinerary.js';
+import { localRoad } from './road-atlas.js';
 import { sampleRoad, projectRoad } from './mapped-road.js';
 import { cityProfile } from './city-profiles.js';
 import * as dep0 from './navigation.js';
@@ -67,7 +68,7 @@ function profileAtTime(t, choices) {
 }
 const profileAt = (w, choices) => profileAtTime(w / RATE, choices);
 NAV.configure(distanceAt, PLAYER_Z);
-function course(scene, start, end) {
+function course(scene, start, end, times) {
   const [lon, lat] = scene.points[0];
   const eastScale = Math.cos((lat * Math.PI) / 180);
   let length = 0;
@@ -81,16 +82,49 @@ function course(scene, start, end) {
   });
   const scale = (end - start) / length;
   const position = sampleRoad(
-    path.map((p) => ({
+    path.map((p, i) => ({
       east: p.east * scale,
       north: p.north * scale,
-      world: start + p.length * scale,
+      world: start + (times ? times[i] * RATE : p.length * scale),
     })),
     start,
     start,
     end,
   );
   return (travel, z) => projectRoad(position, travel + PLAYER_Z, travel + z, z);
+}
+
+// A compressed highway can contain several hairpins in one screenful.
+// Average projected headings across adjacent camera positions so a tight
+// bend cannot flip the camera as the car passes the apex.
+export function drivingCourse(points, start, end, times) {
+  const lateral = course({ points }, start, end, times);
+  const depths = [8, PLAYER_Z, 48, 96, 192, 384, 768, 1500, 3000, 6000];
+  const step = 24;
+  const count = Math.ceil((end - start) / step);
+  const radius = 13;
+  const rows = depths.map((z) => {
+    const sums = [0];
+    for (let i = -radius; i <= count + radius; i++) {
+      sums.push(sums.at(-1) + lateral(start - PLAYER_Z + i * step, z));
+    }
+    return Array.from(
+      { length: count + 1 },
+      (_, i) => (sums[i + radius * 2 + 1] - sums[i]) / (radius * 2 + 1),
+    );
+  });
+  return (travel, z) => {
+    const n = clamp((travel + PLAYER_Z - start) / step, 0, count);
+    const i = Math.min(count - 1, Math.floor(n));
+    const at = (row) => mix(row[i], row[i + 1], n - i);
+    let j = 1;
+    while (j < depths.length - 1 && depths[j] < z) j++;
+    return mix(
+      at(rows[j - 1]),
+      at(rows[j]),
+      clamp((z - depths[j - 1]) / (depths[j] - depths[j - 1])),
+    );
+  };
 }
 
 const courses = new WeakMap();
@@ -230,6 +264,29 @@ function heightAt(w, choices) {
 function shipAt(t) {
   return BOAT.state(t).weight;
 }
+const streets = new WeakMap();
+function street(scene) {
+  if (streets.has(scene)) return streets.get(scene);
+  const points = localRoad(scene.name);
+  if (!points) return;
+  const start =
+    distanceAt(
+      Math.max(
+        scene.start,
+        scene.name === 'ISHIGAKI' ? 704 : scene.name === 'NAHA' ? 675 : 0,
+      ),
+    ) + PLAYER_Z;
+  const end =
+    distanceAt(
+      Math.min(
+        scene.end,
+        scene.name === 'KAGOSHIMA' ? 630 : scene.name === 'NAHA' ? 678 : END,
+      ),
+    ) + PLAYER_Z;
+  const road = { start, end, lateral: drivingCourse(points, start, end) };
+  streets.set(scene, road);
+  return road;
+}
 function lateralAt(travel, z, choices) {
   if (choices?.japan)
     return courseAt(travel + PLAYER_Z, choices).lateral(travel, z);
@@ -243,12 +300,15 @@ function lateralAt(travel, z, choices) {
       ? mapped
       : mix(arcadeLateral(travel, z, choices), mapped, weight);
   }
-  const road = NAV.cityRoads.get(sceneAt(here / RATE, choices).name);
+  const scene = sceneAt(here / RATE, choices);
+  const road = NAV.cityRoads.get(scene.name) ?? street(scene);
   if (road && here >= road.start && here <= road.end) {
     const weight =
       smooth(road.start, road.start + RATE, here) *
       (1 - smooth(road.end - RATE, road.end, here));
-    const mapped = road.lateral(travel, z);
+    const mapped =
+      road.lateral(travel, z) +
+      (streets.has(scene) ? NAV.turnOffset(travel, z, choices) : 0);
     return weight === 1
       ? mapped
       : mix(arcadeLateral(travel, z, choices), mapped, weight);
@@ -300,7 +360,7 @@ function camera(travel, bend, choices) {
 function point(z, m, outside = false) {
   const scale = 22 / z,
     world = m.travel + z,
-    p = m.japan ? m.profile : profileAt(world, m.routeChoices),
+    p = m.japan || m.entering ? m.profile : profileAt(world, m.routeChoices),
     height = m.japan
       ? m.japan.height(world)
       : outside
@@ -369,7 +429,10 @@ function geometry(m) {
         const q = clamp((y - b.y) / (a.y - b.y)),
           inv = mix(1 / b.z, 1 / a.z, q),
           z = 1 / inv,
-          p = m.japan ? m.profile : profileAt(m.travel + z, m.routeChoices);
+          p =
+            m.japan || m.entering
+              ? m.profile
+              : profileAt(m.travel + z, m.routeChoices);
         rows[y] = {
           y,
           z,
