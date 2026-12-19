@@ -34,3 +34,19 @@ condition = "AND"
 paths = ['''^tests/browser/happy-japan\.mjs$''']
 regexTarget = "secret"
 regexes = ['''^gyaruinthemix\.happy\.japan\.v1\.$''']
+
+[[allowlists]]
+description = "Public localStorage name for the Shibuya flyer score"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^src/games/flyer/course\.js$''']
+regexTarget = "secret"
+regexes = ['''^gyaruinthemix\.flyer\.shibuya\.v1$''']
+
+[[allowlists]]
+description = "Public localStorage name for the Roadster rank fixture"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^tests/game-happy-garage\.test\.mjs$''']
+regexTarget = "secret"
+regexes = ['''^gyaruinthemix\.happy\.garage\.v1\.roadster\.ranks$''']
