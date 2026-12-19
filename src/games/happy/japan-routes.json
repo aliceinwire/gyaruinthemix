@@ -5,6 +5,7 @@
   "source": "https://github.com/kazuakitk/road-quiz-data/tree/fc2199afaa2634bec001f4f60281550c12977238/data",
   "description": "Selected sections of simplified OpenStreetMap lines from national.json, streets.json and expressways.json, in WGS84 longitude and latitude. The stages represent separate local roads. Each bridgeSpan gives the approximate start and end as fractions of stage distance.",
   "bridgeSources": {
+    "SENDAI": "https://www.tohokuck.jp/contents/zadankai/pdf/zadankai_001.pdf#page=2",
     "KOBE": "https://www.jb-honshi.co.jp/corp_index/technology/introduction/introduction_akashi.html",
     "IMABARI": "https://www.jb-honshi.co.jp/shimanami/about/shimanami/p07.html",
     "NIIGATA": "https://www.hrr.mlit.go.jp/niikoku/bandaibridge/about.html",
@@ -167,7 +168,13 @@
         "prefecture": "Miyagi",
         "road": "R48",
         "place": "AOBA",
-        "type": "city"
+        "type": "city",
+        "bridge": "river",
+        "bridgeSpan": [0.1099, 0.15706],
+        "tunnelSpans": [
+          [0.15706, 0.26921],
+          [0.32584, 0.76647]
+        ]
       },
       "geometry": {
         "type": "LineString",

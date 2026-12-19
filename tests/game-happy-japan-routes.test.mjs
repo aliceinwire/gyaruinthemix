@@ -85,6 +85,7 @@ test('bridge decks match the crossing lengths along each highway', () => {
     ['IMABARI', 'E76', 'suspension', 4105],
     ['KOBE', 'E28', 'suspension', 3911],
     ['NIIGATA', 'R7', 'river', 306.9],
+    ['SENDAI', 'R48', 'river', 239],
   ]) {
     const stop = byName(city);
     assert.equal(stop.road, road);

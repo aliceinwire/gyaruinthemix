@@ -24,9 +24,10 @@ import {
 import { objects as highwayObjects } from './world.js';
 import { drawPanorama } from './japan-panorama.js';
 import { KANMON_TOWERS } from './road-structures.js';
+import { regionalStreet } from './regional-streets.js';
 
-// Reuse the original street atlases for neighbourhoods of similar character.
-// Only local road references and mapped bridge spans belong to a tour stage.
+// Base asphalt and road markings. Streets without local art also use
+// the corresponding neighbourhood's residential buildings.
 const neighbourhoods = {
   HAKODATE: 'KITAKYUSHU',
   SAPPORO: 'NAGOYA',
@@ -122,7 +123,12 @@ export function japanRoad(scene) {
     (a, b) => Math.imul(a, 31) + b.charCodeAt(0),
     0,
   );
-  const route = { ...course, skin, mat, weather, seed };
+  const tunnels = scene.tunnelSpans?.map(([from, to]) => ({
+    kind: 'closed',
+    start: mix(course.start, course.end, from),
+    end: mix(course.start, course.end, to),
+  }));
+  const route = { ...course, skin, mat, weather, seed, tunnels };
   roads.set(scene, route);
   return withScenery(scene, route);
 }
@@ -242,6 +248,13 @@ function joinRoad(road, ahead, next, blend = 1) {
   const rise = road.height(road.end) - ahead.height(ahead.start);
   return {
     ...road,
+    tunnels:
+      road.tunnels ??
+      ahead.tunnels?.map((t) => ({
+        ...t,
+        start: t.start + shift,
+        end: t.end + shift,
+      })),
     approach: {
       scene: next,
       road: ahead,
@@ -296,11 +309,11 @@ function joinRoad(road, ahead, next, blend = 1) {
 
 // Street furniture, trees and shop fronts are pinned to the road rather than
 // to the viewport. Their shared depth buffer also clips traffic behind crests.
-function scenery(
+function neighbourhood(
   scene,
-  { start, end, bridgeAt, skin, seed, deck, decks, link },
+  { start, end, bridgeAt, skin, seed, link },
+  objects,
 ) {
-  const objects = [];
   const trees = ['hokkaido', 'tohoku', 'shikoku', 'okinawa'].indexOf(
     scene.region,
   );
@@ -361,6 +374,26 @@ function scenery(
       }
     }
   }
+  for (const f of [0.23, 0.72]) {
+    const world = start + f * (end - start);
+    const ref = link?.signs.findLast(
+      ([at]) => link.timeAt(at) <= f * link.seconds,
+    )?.[1];
+    if (!bridgeAt(world))
+      objects.push({
+        world,
+        type: 'japanSign',
+        route: [ref ?? scene.road, scene.name],
+      });
+  }
+}
+
+function scenery(scene, route) {
+  const { start, end, deck, decks, link } = route;
+  const local = !link && regionalStreet(scene, route);
+  const objects = local?.objects ?? [];
+  if (local) Object.assign(route.mat, local.material);
+  else neighbourhood(scene, route, objects);
   function rails(a, b, kind, cable) {
     for (let w = a; w < b; w += 31) {
       const length = Math.min(31, b - w);
@@ -399,18 +432,6 @@ function scenery(
   if (scene.shore || scene.type === 'mountain') {
     rails(start, deck?.start ?? end, 'guard');
     if (deck) rails(deck.end, end, 'guard');
-  }
-  for (const f of [0.23, 0.72]) {
-    const world = start + f * (end - start);
-    const ref = link?.signs.findLast(
-      ([at]) => link.timeAt(at) <= f * link.seconds,
-    )?.[1];
-    if (!bridgeAt(world))
-      objects.push({
-        world,
-        type: 'japanSign',
-        route: [ref ?? scene.road, scene.name],
-      });
   }
   return objects;
 }
@@ -462,76 +483,138 @@ function illustration(w, h, paint) {
 }
 export function japanTrees() {
   const bark = '#4b3541';
-  return ['#30726a', '#cd5128', '#638548', '#378762'].map((green, kind) =>
-    illustration(48, 72, (box) => {
-      box(bark, 22, 20, 5, 52);
-      box('#bc8163', 23, 28, 1, 43);
-      if (kind === 0) {
-        for (let i = 0; i < 5; i++) {
-          const y = 3 + i * 9;
-          for (let j = 0; j < 20; j++) {
-            const n = 1 + (j >> 1) + i * 2;
-            box(
-              j < 7 ? '#f3fbf8' : j < 12 ? '#aacbd5' : green,
-              24 - n,
-              y + j,
-              n * 2,
-              1,
-            );
+  return ['#30726a', '#cd5128', '#638548', '#378762', '#608b61'].map(
+    (green, kind) =>
+      illustration(48, 72, (box) => {
+        box(bark, 22, 20, 5, 52);
+        box('#bc8163', 23, 28, 1, 43);
+        if (kind === 0) {
+          for (let i = 5; i >= 0; i--) {
+            const spread = 6 + i * 3;
+            for (let x = -spread; x <= spread; x++) {
+              const n = sceneryNoise((i + 1) * 85 + x);
+              const y = 1 + i * 9 + Math.round((Math.abs(x) * 12) / spread);
+              const deep = Math.floor(n * 4);
+              box('#223f38', 24 + x, y, 1, 7 + deep);
+              box(x < 0 ? '#48765a' : green, 24 + x, y, 1, 4 + deep);
+              box('#72909f', 24 + x, y, 1, 3 + (deep % 2));
+              box(
+                x < 3 ? '#f3fbf8' : '#8fc8bd',
+                24 + x,
+                y,
+                1,
+                2 + Math.floor(n * 2),
+              );
+              if (n > 0.75) box('#eeeecc', 24 + x, y + 5);
+            }
           }
-          box('#f0f7ff', 17 - i * 2, y + 12, 5 + i, 3);
-        }
-      } else if (kind === 3) {
-        for (let k = 0; k < 10; k++) {
-          const side = k % 2 ? 1 : -1;
-          for (let j = 0; j < 19; j++) {
-            const y = 20 - j * (1.65 - 0.19 * k) + j * j * 0.057;
-            const x = 24 + side * j * (k < 2 ? 0.44 : 1);
-            box(j % 4 ? '#1b5749' : '#294c44', x, y, 3, 5);
-            box(k % 3 ? '#65ac46' : '#98b45d', x, y, 3, 2);
+          box('#72909f', 16, 69, 16, 3);
+          box('#eeeecc', 18, 68, 10, 2);
+        } else if (kind === 1 || kind === 4) {
+          for (const side of [-1, 1])
+            for (let x = 0; x < 16; x++) {
+              const y = 49 - x - Math.floor((x * x) / 20);
+              box(bark, 23 + x * side, y, 3, 6);
+              box('#876a58', 24 + x * side, y, 1, 4);
+            }
+          const tones =
+            kind === 1
+              ? ['#773344', '#aa5544', '#cc7755', '#ffcc88']
+              : ['#223f38', '#315747', '#608b61', '#b4b37a'];
+          for (let i = 0; i < 43; i++) {
+            const a = i * 2.4,
+              r = 17 - i * 0.34;
+            const x = 24 + Math.cos(a) * r,
+              y = 22 + Math.sin(a) * r * 0.87;
+            for (let j = -5; j <= 5; j++) {
+              const dy = Math.sqrt(26 - j * j);
+              const n = sceneryNoise(13 * i + j);
+              box(tones[0], x + j, y - dy, 1, 2 * dy + 1);
+              box(tones[1], x + j, y - dy - 1, 1, dy + 3 + n * 2);
+              box(tones[2], x + j, y - dy - 1, 1, dy * n + 1);
+              if (n > 0.5) box(tones[3], x + j, y - dy, 1, 1 + n);
+            }
+          }
+        } else if (kind === 3) {
+          for (let k = 0; k < 10; k++) {
+            const side = k % 2 ? 1 : -1;
+            for (let j = 0; j < 19; j++) {
+              const y = 20 - j * (1.65 - 0.19 * k) + j * j * 0.057;
+              const x = 24 + side * j * (k < 2 ? 0.44 : 1);
+              box(j % 4 ? '#1b5749' : '#294c44', x, y, 3, 5);
+              box(k % 3 ? '#65ac46' : '#98b45d', x, y, 3, 2);
+            }
+          }
+          for (let i = 0; i < 5; i++)
+            box('#8c513b', 19 + (i % 3) * 3, 21 + Math.floor(i / 3) * 3, 3, 3);
+        } else {
+          for (let i = 0; i < 35; i++) {
+            const theta = i * 2.4,
+              r = 21 - i * 0.48;
+            const x = 24 + Math.cos(theta) * r * 0.77,
+              y = 29 + Math.sin(theta) * r;
+            box('#2d5543', x - 6, y, 12, 9);
+            box(green, x - 6, y - 4, 11, 9);
+            box('#93b549', x - 6, y - 4, 6, 3);
+            box('#ff9b3a', x, y, 3, 3);
           }
         }
-        for (let i = 0; i < 5; i++)
-          box('#8c513b', 19 + (i % 3) * 3, 21 + Math.floor(i / 3) * 3, 3, 3);
-      } else {
-        for (let i = 0; i < 35; i++) {
-          const theta = i * 2.4,
-            r = 21 - i * 0.48;
-          const x = 24 + Math.cos(theta) * r * 0.77,
-            y = 29 + Math.sin(theta) * r;
-          box(kind === 1 ? '#872e38' : '#2d5543', x - 6, y, 12, 9);
-          box(green, x - 6, y - 4, 11, 9);
-          box(kind === 1 ? '#ffb449' : '#93b549', x - 6, y - 4, 6, 3);
-          if (kind === 2) box('#ff9b3a', x, y, 3, 3);
-        }
-      }
-    }),
+      }),
   );
 }
 
 export function crowdSprites() {
   return ['#e975a2', '#68b9d2', '#e8ad53', '#a88cce'].map((coat, k) =>
-    illustration(13, 35, (box) => {
-      const hair = k % 2 ? '#3b2633' : '#7b5240';
-      box('#282238', 3, 21, 7, 13);
-      box('#f3dfcc', 1, 32, 5, 3);
-      box('#f3dfcc', 8, 32, 5, 3);
-      box(coat, 2, 10, 9, 14);
-      box('#ffdbbc', 3, 3, 7, 8);
-      box(hair, 2, 1, 9, 5);
-      box(hair, 1, 3, 3, k % 2 ? 5 : 12);
-      box('#282238', 6, 6, 1, 2);
-      box('#282238', 9, 6, 1, 2);
-      box('#ffdbbc', 11, 11, 2, 6);
-      box(coat, 1, 13, 2, 7);
-      box('#ffdbbc', 1, 20, 2, 3);
+    illustration(17, 38, (box) => {
+      const hair = ['#876a58', '#443355', '#cc7755', '#614c48'][k];
+      const ink = '#221133',
+        skin = '#ffdbbc',
+        light = '#eeeecc';
+      for (const x of [4, 10]) {
+        box(ink, x, 22, 4, 15);
+        box('#554466', x + 1, 25, 1, 9);
+        box(ink, x - 1, 35, 6, 3);
+        box(light, x, 35, 5, 2);
+      }
+      box(hair, 3, 4, 11, k % 2 ? 6 : 14);
+      box(ink, 2, 12, 13, 14);
+      box(coat, 3, 13, 11, 12);
+      box(light, 8, 13, 2, 12);
+      box(ink, 4, 2, 10, 10);
+      box(skin, 5, 4, 8, 7);
+      box(hair, 3, 2, 12, 4);
+      box(hair, 5, 1, 8);
+      box('#dd9977', 5, 3, 5);
+      box(hair, 3, 4, 3, 6);
+      box(ink, 8, 6, 1, 2);
+      box(ink, 11, 6, 1, 2);
+      box('#aa5544', 9, 9, 2);
+      box(light, 5, 12, 8, 2);
+      box(ink, 1, 15, 4, 9);
+      box(coat, 2, 15, 2, 6);
+      box(skin, 2, 21, 2, 2);
+      if (k % 2) {
+        box(coat, 3, 1, 11, 3);
+        box(ink, 4, 4, 12);
+        box(light, 8, 1, 3, 2);
+      } else {
+        for (let j = 0; j < 8; j++) box(ink, 5 + j, 14 + j, 2);
+        box(ink, 10, 20, 7, 8);
+        box('#aa5544', 11, 21, 5, 6);
+        box(light, 12, 23, 3);
+      }
     }),
   );
 }
 
 export function drawJapanFlurries(ctx, m) {
   const snow = m.scene.region === 'hokkaido';
-  if ((!snow && m.scene.region !== 'tohoku') || m.player?.reducedMotion) return;
+  if (
+    (!snow && m.scene.region !== 'tohoku') ||
+    m.player?.reducedMotion ||
+    m.tunnel
+  )
+    return;
   for (let i = 0; i < (snow ? 74 : 20); i++) {
     const phase = sceneryNoise(i + 27);
     const y = (Math.round(phase * 250 + m.t * (12 + phase * 71)) % 250) + 32;
