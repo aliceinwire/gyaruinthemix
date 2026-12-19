@@ -5,6 +5,7 @@ import { nextStop } from '../src/games/happy/drive-network.js';
 import { createGarage } from '../src/games/happy/garage.js';
 import { createJapan } from '../src/games/happy/japan.js';
 import { createRally } from '../src/games/happy/rally.js';
+import { rivalCue } from '../src/games/happy/rival-ui.js';
 import { restoreRoadActivity } from '../src/games/happy/road-activity.js';
 import { roadLabel, roadSnapshot } from '../src/games/happy/road-save.js';
 import { NAV, SCENES } from '../src/games/happy/route.js';
@@ -96,6 +97,31 @@ test('a road save keeps the selected exit, car, pickups and split until a single
   assert.equal(copy.checkpointResult.reserveUsed, true);
 });
 
+test('a late road autosave preserves a newer checkpoint or a cleared slot', () => {
+  const { run, checkpoint } = rightExit();
+  const memory = new Map();
+  const storage = {
+    getItem: (key) => memory.get(key) ?? null,
+    setItem: (key, value) => memory.set(key, value),
+  };
+  assert.ok(writeSave(storage, checkpoint));
+  const first = roadSnapshot(run, checkpoint);
+  assert.ok(writeSave(storage, first, checkpoint));
+  step(run, {}, 0.1);
+  const latest = roadSnapshot(run, checkpoint);
+  assert.ok(writeSave(storage, latest, first));
+  assert.equal(writeSave(storage, first, first), false);
+  assert.equal(loadSave(storage).road.progress, run.progress);
+
+  const other = snapshot(createRun());
+  assert.ok(writeSave(storage, other));
+  assert.equal(writeSave(storage, latest, latest), false);
+  assert.equal(loadSave(storage).driveId, other.driveId);
+  memory.clear();
+  assert.equal(writeSave(storage, latest, latest), false);
+  assert.equal(memory.size, 0);
+});
+
 test('city forks restore the committed side, never an unconfirmed preview', () => {
   const fork = NAV.FORKS.find((f) => f.city === 'SHINJUKU');
   for (const lane of [-1, 1]) {
@@ -124,6 +150,33 @@ test('city forks restore the committed side, never an unconfirmed preview', () =
     step(copy, {}, 0.05);
     assert.equal(copy.duel.position, run.duel.position);
   }
+});
+
+test('resuming a Shinjuku duel keeps the draft preview and passing direction', () => {
+  const run = createRun();
+  const fork = NAV.FORKS.find((f) => f.city === 'SHINJUKU');
+  Object.assign(run, {
+    checkpoint: 1,
+    progress: fork.time - 0.1,
+    lane: 1,
+    speed: 340,
+    status: 'running',
+  });
+  step(run, {}, 0.2);
+  for (const [state, cue] of [
+    [{ phase: 'drafting', preview: 'right', charge: 0.8 }, 'hold_right'],
+    [
+      { phase: 'ready', preview: null, passDirection: 'left', charge: 1 },
+      'swipe_left',
+    ],
+  ]) {
+    Object.assign(run.duel, state);
+    const copy = createRun(JSON.parse(JSON.stringify(snapshot(run))));
+    assert.equal(rivalCue(copy, 'gestures', String), cue);
+  }
+  const save = snapshot(run);
+  save.road.duel.passDirection = 'invalid';
+  assert.equal(createRun(save).duel.phase, 'drafting');
 });
 
 test('resuming a won duel keeps the leg credit without repeating the pass or fork bonus', () => {

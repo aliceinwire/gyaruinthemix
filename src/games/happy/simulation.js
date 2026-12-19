@@ -412,8 +412,15 @@ export function loadSave(storage) {
 export function saveRun(storage, run) {
   return writeSave(storage, snapshot(run));
 }
-export function writeSave(storage, data) {
+export function writeSave(storage, data, expected) {
   try {
+    // A pagehide flush can run after another drive replaced or cleared the slot.
+    if (
+      expected !== undefined &&
+      storage.getItem(SAVE_KEY) !==
+        (expected === null ? null : JSON.stringify(expected))
+    )
+      return false;
     storage.setItem(SAVE_KEY, JSON.stringify(data));
     return true;
   } catch {
