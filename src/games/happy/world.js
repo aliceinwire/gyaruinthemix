@@ -421,8 +421,9 @@ for (const scene of ALL_CITIES) {
       far: site.tall ? 8500 : site.kind === 'dog' ? 650 : 1800,
     });
   }
-  function rails(start, stop, kind, style) {
-    const span = kind === 'guard' ? 39 : 31;
+  function barriers(start, stop, kind, style) {
+    const wall = kind === 'retaining';
+    const span = wall ? 25 : kind === 'guard' ? 39 : 31;
     for (let near = start; near < stop; near += span) {
       const length = Math.min(span, stop - near);
       addCityObject({
@@ -430,9 +431,9 @@ for (const scene of ALL_CITIES) {
         length,
         start,
         stop,
-        kind,
-        style,
-        type: 'rail',
+        ...(wall
+          ? { type: 'retaining', side: 1 }
+          : { type: 'rail', kind, style }),
       });
     }
   }
@@ -464,7 +465,7 @@ for (const scene of ALL_CITIES) {
   if (deck) {
     const { start, end: stop } = deck;
     const style = R.bridgeAt((start + stop) / 2, choices).style;
-    rails(start, stop, scene.bridge, style);
+    barriers(start, stop, scene.bridge, style);
     if (style === 'hamanako')
       for (let world = start + 260; world < stop - 160; world += 450)
         addCityObject({ world, start, stop, style, type: 'pier' });
@@ -479,27 +480,23 @@ for (const scene of ALL_CITIES) {
           type: 'tower',
         });
   }
-  if (scene.name === 'HAKONE')
-    for (
-      let world = R.distanceAt(scene.start) + 20;
-      world < R.distanceAt(scene.end);
-      world += 25
-    )
-      addCityObject({
-        world,
-        type: 'retaining',
-        side: 1,
-        start: R.distanceAt(scene.start) + 7.5,
-        stop: R.distanceAt(scene.end),
-      });
+  if (scene.name === 'HAKONE') {
+    // The gallery supplies its own wall. Trim both ends at the portals
+    // so even a partial segment cannot project across the openings.
+    const gallery = TUNNELS.find(
+      (t) => t.city === scene.name && t.kind === 'gallery',
+    );
+    barriers(R.distanceAt(scene.start) + 7.5, gallery.start, 'retaining');
+    barriers(gallery.end, R.distanceAt(scene.end), 'retaining');
+  }
   if (scene.type === 'mountain' || scene.type === 'coast') {
     // Keep the guardrails flush with both abutments, including short decks.
     const start = R.distanceAt(scene.start),
       end = R.distanceAt(scene.end);
     if (deck) {
-      rails(start, deck.start, 'guard');
-      rails(deck.end, end, 'guard');
-    } else rails(start, end, 'guard');
+      barriers(start, deck.start, 'guard');
+      barriers(deck.end, end, 'guard');
+    } else barriers(start, end, 'guard');
   }
 }
 function objects(travel, choices) {
@@ -523,13 +520,7 @@ function objects(travel, choices) {
                   ? 1900
                   : 1100;
       const span =
-        o.type === 'retaining'
-          ? 12.5
-          : o.type === 'rail'
-            ? o.kind === 'guard'
-              ? 19.5
-              : 15.5
-            : 0;
+        o.type === 'retaining' || o.type === 'rail' ? o.length / 2 : 0;
       if (z + span > 8 && z < max) out.push({ ...o, z });
     }
   return out;

@@ -157,6 +157,16 @@ export function garageControls({ garage, tour, rally, t, changed, locks }) {
       ),
     );
     paint.value = record.livery;
+    const preview = $('paint-preview');
+    const finish = [car, shown.generation, record.livery].join('-');
+    if (
+      renderer &&
+      record.liveries.length &&
+      preview.dataset.painted !== finish
+    ) {
+      renderer.drawPaintPreview(preview, shown, record.livery);
+      preview.dataset.painted = finish;
+    }
     $('region-goal').textContent = t('regionGoal')
       .replace('{goal}', REGION_GOAL)
       .replace('{count}', record.regions.length);
