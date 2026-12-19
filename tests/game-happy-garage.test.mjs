@@ -244,8 +244,129 @@ test('new stamps and each permanent rebuild shorten tuning without restarting th
   assert.equal(reopened.state().build.crown, undefined);
   assert.equal(reopened.state('roadster').build.crown, true);
   reopened.select('roadster');
-  assert.deepEqual(reopened.state().choices, []);
+  assert.deepEqual(reopened.state().choices, ['heartTune', 'burstTune']);
   assert.equal(garage.clear(garage.state().build, drive, index, true), null);
+});
+
+function crowned(db) {
+  const prefix = 'gyaruinthemix.happy.garage.v1.';
+  for (const [n, id] of ['slalom', 'draftKit', 'launch'].entries())
+    db.setItem(prefix + 'roadster.rebuild.' + n, id);
+  db.setItem(prefix + 'roadster.3.specialty', 'slalom');
+  db.setItem(prefix + 'roadster.3.chain', 'reserve');
+  for (const part of ['steering', 'acceleration'])
+    db.setItem(
+      prefix + 'clear.legacy.' + part,
+      'roadster.3.' + Array(6).fill(part).join('.'),
+    );
+  return createGarage(db, createRally(db));
+}
+
+test('a crowned save can rebuild repeatedly, stack both rewards and keep the other cars intact', () => {
+  const db = storage();
+  const garage = crowned(db);
+  const rally = createRally(db);
+  rally.stamp('SHIBUYA');
+  rally.stamp('CHOFU');
+  finish(garage, 'sprint', 'sprint');
+  const other = garage.state('sprint');
+  garage.target('roadster', 'auto');
+  const ranks = { heartTune: 0, burstTune: 0 };
+  let index = 0;
+  for (let gen = 3; gen < 20; gen++) {
+    const before = garage.state();
+    assert.equal(before.build.crown, true);
+    assert.deepEqual(before.choices, ['heartTune', 'burstTune']);
+    assert.equal(garage.rebuild('roadster', gen, 'launch'), false);
+    const perk = gen % 3 ? 'heartTune' : 'burstTune';
+    assert.ok(garage.rebuild('roadster', gen, perk));
+    ranks[perk]++;
+    assert.equal(garage.clear(before.build, 'road', index), null);
+    assert.equal(garage.rebuild('roadster', gen, perk), false);
+    assert.equal(garage.rebuild('roadster', gen + 1, perk), false);
+    const reopened = createGarage(db, rally);
+    const { build, chainPerk, progress, thresholds, auto } = reopened.state();
+    assert.equal(build.generation, gen + 1);
+    assert.deepEqual(build.ranks, ranks);
+    assert.deepEqual(progress, { steering: 0, acceleration: 0 });
+    assert.equal(build.crown, true);
+    assert.equal(build.draftKit, true);
+    assert.equal(build.specialty, gen === 3 ? 'slalom' : 'launch');
+    assert.equal(chainPerk, gen === 3 ? 'reserve' : 'overdrive');
+    assert.ok(auto);
+    assert.deepEqual(reopened.state('sprint'), other);
+    if (gen === 3) {
+      reopened.specialize('roadster', 'launch');
+      reopened.equipChain('roadster', 'overdrive');
+    }
+    const firstStamp = gen % 2 === 1;
+    const rate = gen + 2 + Number(firstStamp);
+    const cost = 2 * thresholds.at(-1);
+    const cities = Math.ceil(cost / rate);
+    assert.ok(cities >= 2 && cities <= 3);
+    for (let n = 0; n < cities; n++, index++) {
+      const { awards } = garage.clear(build, 'road', index, firstStamp);
+      assert.equal(reopened.clear(build, 'road', index, firstStamp), null);
+      assert.equal(
+        awards.reduce((sum, a) => sum + a.points, 0),
+        Math.min(rate, cost - n * rate),
+      );
+    }
+    assert.equal(garage.state().build.steering, 3);
+    assert.equal(garage.state().build.acceleration, 3);
+  }
+});
+
+test('a failed bonus save can be retried once without losing the crown or duplicating ranks', () => {
+  const db = storage();
+  const garage = crowned(db);
+  const other = createGarage(db, createRally(db));
+  const before = garage.state();
+  const set = db.setItem;
+  db.setItem = (key, value) => {
+    if (key.endsWith('roadster.ranks')) throw new Error('Full');
+    set(key, value);
+  };
+  assert.equal(garage.rebuild('roadster', 3, 'heartTune'), false);
+  assert.deepEqual(garage.state(), before);
+  assert.deepEqual(other.state(), before);
+  db.setItem = set;
+  assert.ok(garage.rebuild('roadster', 3, 'burstTune'));
+  assert.equal(other.rebuild('roadster', 3, 'heartTune'), false);
+  assert.deepEqual(other.state().build.ranks, { heartTune: 0, burstTune: 1 });
+});
+
+test('rank data cannot bypass a missing perk and late tuning receipts stay compact', () => {
+  const db = storage();
+  const key = 'gyaruinthemix.happy.garage.v1.roadster.ranks';
+  db.setItem(key, JSON.stringify({ heartTune: 10000, burstTune: 0 }));
+  assert.deepEqual(
+    createGarage(db, createRally(db)).state().build,
+    starterBuild,
+  );
+  const garage = crowned(db);
+  const { build } = garage.state();
+  assert.equal(build.generation, 10003);
+  garage.clear(build, 'long', 0);
+  assert.ok(
+    db.getItem('gyaruinthemix.happy.garage.v1.clear.long.0').length < 60,
+  );
+  assert.deepEqual(garage.state().progress, {
+    steering: 5006,
+    acceleration: 4998,
+  });
+  for (const invalid of [
+    '{',
+    'null',
+    '{"heartTune":3}',
+    '{"heartTune":-1,"burstTune":4}',
+    '{"heartTune":1.5,"burstTune":0}',
+    '{"heartTune":1e30,"burstTune":0}',
+  ]) {
+    db.setItem(key, invalid);
+    assert.equal(garage.state().build.generation, 3);
+    assert.equal(garage.state().build.crown, true);
+  }
 });
 
 test('legacy receipts stack with a new city and overflow goes to the other part exactly once', () => {

@@ -250,6 +250,21 @@ test('from the middle, Chana favors the side that stays clear through a delayed 
   assert.equal(run.health, 100);
 });
 
+test('a jump preserves a live slingshot but never grants one for a normal pass', () => {
+  for (const [phase, burst, charged] of [
+    ['passing', 1.2, true],
+    ['passing', 0, false],
+    ['ready', 0, false],
+  ]) {
+    const run = rivalAt(18.1);
+    Object.assign(run.duel, { phase, burst, draftLane: 1 });
+    run.airborne = true;
+    placeRival(run, 0.1, 0);
+    placeRival(run, -0.6, 0);
+    assert.equal(run.rivalVictory?.slingshot, charged);
+  }
+});
+
 test('leaving early for a previewed lane never triggers a slingshot', () => {
   const run = rivalAt(18.1, 'miki', { miki: 3 });
   run.duel.charge = 0.5;

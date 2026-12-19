@@ -81,7 +81,8 @@ export function createJapan(storage) {
       );
       if (
         CARS.includes(id) &&
-        [0, 1, 2, 3].includes(generation) &&
+        Number.isSafeInteger(generation) &&
+        generation >= 0 &&
         ['stock', 'miki', 'aya', 'rin'].includes(livery) &&
         (!project ||
           ([0, 1, 2].includes(project.model) &&
@@ -92,14 +93,16 @@ export function createJapan(storage) {
           generation,
           livery,
           project,
-          ...(generation === 3 && crown === true ? { crown } : {}),
+          ...(generation >= 3 && crown === true ? { crown } : {}),
         };
     } catch {}
   }
   function recordPhotos(run) {
     const trip = run.japan;
     const { id, generation, livery = 'stock' } = run.build;
-    const project = run.club?.state.project;
+    const project = ['cover', 'models', 'keep'].includes(run.japanLeg?.key)
+      ? run.club?.shop.project
+      : undefined;
     const car = {
       id,
       generation,
@@ -196,14 +199,11 @@ export function createJapan(storage) {
   }
   function begin(run, club) {
     const cleared = visited();
-    run.japan.cruiseActivity = club.selected();
-    if (run.drive) {
-      const trip = run.japan;
-      const local = controls.options(trip.region, (key) => key, cleared);
-      trip.goal = Math.max(
-        0,
-        local.findIndex((option) => option.activity === trip.cruiseActivity),
-      );
+    // Surface an unfinished local goal while all objectives remain live.
+    if (run.drive && !run.japan.connector) {
+      const { region } = run.japan;
+      run.japan.goal =
+        [1, 2].find((goal) => !controls.earned(region, goal, cleared)) ?? 0;
     }
     run.japan.legAt = run.elapsed;
     controls.prepare(run, cleared);

@@ -2,7 +2,8 @@
 import HappyClub from './HappyClub.astro';
 import { REGION_NAMES } from '../games/happy/tour.js';
 import { RIVALS } from '../games/happy/rivals.js';
-import { CARS, PARTS, THRESHOLDS } from '../games/happy/garage.js';
+import { CARS, PARTS } from '../games/happy/garage.js';
+import { REWARDS, THRESHOLDS } from '../games/happy/rebuild.js';
 import { ALL_CITIES } from '../games/happy/itinerary.js';
 import { LANDMARKS } from '../games/happy/landmarks.js';
 import { JAPAN_STAMPS } from '../games/happy/japan-stamps.js';
@@ -19,8 +20,8 @@ for (const [name, landmark] of Object.entries(JAPAN_STAMPS))
     <h2 id="garage-title" data-copy="garage">ガレージ</h2>
     <form method="dialog"><button data-copy="shareClose">閉じる</button></form>
   </header>
-  <HappyClub />
   <button class="primary" id="garage-drive" type="button"></button>
+  <p data-copy="clubTour" class="tour-guide"></p>
   <fieldset class="garage-bays">
     <legend data-copy="yourCars">愛車</legend>
     {
@@ -57,6 +58,10 @@ for (const [name, landmark] of Object.entries(JAPAN_STAMPS))
   </details>
   <section aria-labelledby="workshop-title">
     <h3 id="workshop-title" data-copy="workshop">チューニング</h3>
+    <div id="rebuild-bonuses" hidden>
+      <strong data-copy="permanentBonuses"></strong>
+      {Object.keys(REWARDS).map((perk) => <p data-bonus={perk} />)}
+    </div>
     <p id="garage-rate"></p>
     <div class="garage-parts">
       {
@@ -102,7 +107,7 @@ for (const [name, landmark] of Object.entries(JAPAN_STAMPS))
           ><span data-copy="unlockSpecialty">解放する特性</span>
           <select id="rebuild-specialty"></select></label
         >
-        <p id="rebuild-effect"></p>
+        <p id="rebuild-effect" aria-live="polite"></p>
         <table id="rebuild-preview">
           <thead>
             <tr>
@@ -113,7 +118,15 @@ for (const [name, landmark] of Object.entries(JAPAN_STAMPS))
           </thead>
           <tbody>
             {
-              [...PARTS, 'reach', 'repeatPoints', 'stampPoints'].map((key) => (
+              [
+                ...Object.keys(REWARDS),
+                'score',
+                ...PARTS,
+                'reach',
+                'partCost',
+                'repeatPoints',
+                'stampPoints',
+              ].map((key) => (
                 <tr data-compare={key}>
                   <th scope="row" data-copy={key} />
                   <td />
@@ -131,6 +144,7 @@ for (const [name, landmark] of Object.entries(JAPAN_STAMPS))
       </div>
     </div>
   </section>
+  <HappyClub />
   <section aria-labelledby="rivals-title">
     <h3 id="rivals-title" data-copy="rivalHeading">ちゃなのライバルメモ</h3>
     <p data-copy="rivalGuide"></p>

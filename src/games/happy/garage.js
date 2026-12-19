@@ -1,6 +1,7 @@
 import { cityNamed } from './itinerary.js';
 import { RIVALS, TITLE_WINS, tourRivals } from './rivals.js';
 import { profileStorage } from './profile-storage.js';
+import { REWARDS, readRanks, tuningThresholds } from './rebuild.js';
 
 export const CARS = ['roadster', 'sprint', 'comet'];
 export const PARTS = ['steering', 'acceleration'];
@@ -10,7 +11,6 @@ export const CHAIN_PERKS = {
   launch: 'overdrive',
   draftKit: 'recovery',
 };
-export const THRESHOLDS = [0, 1, 3, 6];
 export const finishPoints = (generation, newStamp = false) =>
   1 + generation + Number(newStamp);
 export const heartReach = (level) => (48 + 8 * level) / 100;
@@ -22,8 +22,10 @@ export const starterBuild = Object.freeze({
   generation: 0,
 });
 
-const rankAt = (progress) =>
-  THRESHOLDS.filter((cost) => cost <= progress).length - 1;
+const rankAt = (progress, thresholds) =>
+  thresholds.filter((cost) => cost <= progress).length - 1;
+// Once all three original perks are unlocked, their equipped slots persist.
+const slots = (car, generation) => car + '.' + Math.min(3, generation) + '.';
 
 export function createGarage(storage, rally, tour) {
   const db = profileStorage(storage, 'gyaruinthemix.happy.garage.v1.');
@@ -42,7 +44,12 @@ export function createGarage(storage, rally, tour) {
     const rebuilds = [0, 1, 2]
       .map((round) => db.read(car + '.rebuild.' + round))
       .filter((perk) => SPECIALTIES.includes(perk) || perk === 'draftKit');
-    const generation = rebuilds.length;
+    const ranks =
+      rebuilds.length === 3 ? readRanks(db.read(car + '.ranks')) : null;
+    const generation = ranks
+      ? 3 + ranks.heartTune + ranks.burstTune
+      : rebuilds.length;
+    const thresholds = tuningThresholds(generation);
     const unlocks = rebuilds.filter((perk) => perk !== 'draftKit');
     const draftKit = rebuilds.includes('draftKit');
     const wins = db.keys('rival.' + car + '.').length;
@@ -51,30 +58,45 @@ export function createGarage(storage, rally, tour) {
     for (const key of db.keys('clear.')) {
       const value = db.read(key);
       if (value?.startsWith(group)) {
-        // One part per point. Original receipts already hold a single part.
-        for (const part of value.slice(group.length).split('.')) {
-          if (PARTS.includes(part)) progress[part]++;
+        // Old receipts list a part once per point. Later generations store
+        // counts so a single receipt never needs thousands of part names.
+        for (const entry of value.slice(group.length).split('.')) {
+          const [part, count = '1'] = entry.split(':');
+          const points = Number(count);
+          if (
+            PARTS.includes(part) &&
+            Number.isSafeInteger(points) &&
+            points > 0 &&
+            points <= thresholds.at(-1)
+          )
+            progress[part] = Math.min(
+              thresholds.at(-1),
+              progress[part] + points,
+            );
         }
       }
     }
     // Earlier builds stored preferences without a generation prefix.
     const selected =
-      db.read(group + 'specialty') ?? db.read(car + '.specialty');
+      db.read(slots(car, generation) + 'specialty') ??
+      db.read(car + '.specialty');
     const build = {
       id: car,
       ...(draftKit ? { draftKit: true } : {}),
-      steering: rankAt(progress.steering),
-      acceleration: rankAt(progress.acceleration),
+      steering: rankAt(progress.steering, thresholds),
+      acceleration: rankAt(progress.acceleration, thresholds),
+      ...(generation > 3 ? { ranks } : {}),
       generation,
       specialty: unlocks.includes(selected)
         ? selected
         : unlocks.at(-1) || 'standard',
     };
     const unfinished = PARTS.filter(
-      (part) => build[part] < THRESHOLDS.length - 1,
+      (part) => build[part] < thresholds.length - 1,
     );
     // Earn once per car, including existing maxed-out saves and parked training.
-    if (generation === 3 && !unfinished.length) build.crown = true;
+    if (generation > 3 || (generation === 3 && !unfinished.length))
+      build.crown = true;
     const preference = db.read(car + '.target');
     const auto = generation > 0 && preference === 'auto';
     const target = auto
@@ -83,14 +105,18 @@ export function createGarage(storage, rally, tour) {
         ? preference
         : unfinished[0];
     const perks = rebuilds.map((perk) => CHAIN_PERKS[perk]);
-    const chosen = db.read(group + 'chain') ?? db.read(car + '.chain');
+    const chosen =
+      db.read(slots(car, generation) + 'chain') ?? db.read(car + '.chain');
     const chainPerk = perks.includes(chosen) ? chosen : perks.at(-1);
     const choices = target
       ? []
-      : SPECIALTIES.filter((perk) => !unlocks.includes(perk));
+      : ranks
+        ? Object.keys(REWARDS)
+        : SPECIALTIES.filter((perk) => !unlocks.includes(perk));
     if (wins >= TITLE_WINS && !draftKit) choices.push('draftKit');
     return {
       build,
+      thresholds,
       progress,
       unlocks,
       target,
@@ -110,10 +136,13 @@ export function createGarage(storage, rally, tour) {
       if (id === car || !owns(id)) continue;
       const candidate = state(id);
       if (!candidate.target) continue;
-      const points =
-        candidate.build.generation * THRESHOLDS.at(-1) * PARTS.length +
-        PARTS.reduce((n, part) => n + candidate.progress[part], 0);
-      if (points < lowest) {
+      const points = PARTS.reduce((n, part) => n + candidate.progress[part], 0);
+      if (
+        !next ||
+        candidate.build.generation < next.build.generation ||
+        (candidate.build.generation === next.build.generation &&
+          points < lowest)
+      ) {
         lowest = points;
         next = candidate;
       }
@@ -163,7 +192,7 @@ export function createGarage(storage, rally, tour) {
       if (!owns(car)) return;
       const { build, perks } = state(car);
       if (perks.includes(perk))
-        db.write(car + '.' + build.generation + '.chain', perk);
+        db.write(slots(car, build.generation) + 'chain', perk);
     },
     // A city can train one other car once, even after swapping cars or rebuilding.
     trainParked(car, city) {
@@ -180,7 +209,7 @@ export function createGarage(storage, rally, tour) {
       if (!owns(car)) return;
       const { build, unlocks } = state(car);
       if (unlocks.includes(perk))
-        db.write(car + '.' + build.generation + '.specialty', perk);
+        db.write(slots(car, build.generation) + 'specialty', perk);
     },
     clear(build, driveId, index, newStamp = false) {
       if (!owns(build.id)) return null;
@@ -202,10 +231,10 @@ export function createGarage(storage, rally, tour) {
       for (const part of order) {
         const points = Math.min(
           remaining,
-          THRESHOLDS.at(-1) - before.progress[part],
+          before.thresholds.at(-1) - before.progress[part],
         );
         if (points <= 0) break;
-        const level = rankAt(before.progress[part] + points);
+        const level = rankAt(before.progress[part] + points, before.thresholds);
         awards.push({
           part,
           points,
@@ -215,7 +244,7 @@ export function createGarage(storage, rally, tour) {
         remaining -= points;
       }
       const parts = awards.flatMap(({ part, points }) =>
-        Array(points).fill(part),
+        build.generation > 3 ? part + ':' + points : Array(points).fill(part),
       );
       db.write(receipt, [build.id, build.generation, ...parts].join('.'));
       return { awards };
@@ -228,6 +257,11 @@ export function createGarage(storage, rally, tour) {
         !current.choices.includes(perk)
       )
         return false;
+      if (generation >= 3) {
+        const ranks = { heartTune: 0, burstTune: 0, ...current.build.ranks };
+        ranks[perk]++;
+        return db.commit(car + '.ranks', JSON.stringify(ranks));
+      }
       // Stage both preferences out of sight. Only the final receipt activates
       // the next generation. A retry overwrites any interrupted staging.
       const group = car + '.' + (generation + 1) + '.';

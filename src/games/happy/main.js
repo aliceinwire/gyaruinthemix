@@ -510,9 +510,7 @@ function updateRivalCall(playable, fork) {
     !duel ||
     duel.closed ||
     (duel.ended === null && run.exitSign && !run.exitSign.committed) ||
-    (run.club?.id === 'show' &&
-      run.club.state.ramp?.started &&
-      duel.ended === null) ||
+    (run.club?.show.ramp?.started && duel.ended === null) ||
     run.club?.servicing ||
     (duel.ended === null && fork?.alternate && !run.routeChoices[fork.id]);
   if (call.hidden) return;
@@ -1224,7 +1222,8 @@ function loop(now) {
         const state = garage.state(run.build.id);
         result.rebuildReady = !state.target && state.choices.length > 0;
         // This finish can also be the instant a postcard is taken.
-        if (state.build.crown) result.crown = run.build.crown = true;
+        if (state.build.crown && !run.build.crown)
+          result.crown = run.build.crown = true;
       }
       result.tankUnlocked = result.newStamp && rally.cities.length === 3;
       club.finish(run, result);

@@ -31,19 +31,19 @@ const labels = {
     'Supera quattro auto senza contatto.',
   ],
   jpGoal_places: [
-    '一般車4台を抜いてライバル3人に勝ち、選手権で首位へ',
-    'Reach P1 in the league with four clean passes and three rival wins.',
+    '一般車4台を抜いてライバル3人に勝ち、ツアーで首位へ',
+    'Take first place on Tour with four clean passes and wins over all three rivals.',
     'Conquista il primo posto con quattro sorpassi puliti e tre vittorie sulle rivali.',
   ],
   jpGoal_cover: [
-    'レストアでパネルを付けた車でライバルに勝とう',
-    'Fit the panels in Restore, then win a duel with that car.',
-    'Monta i pannelli in Restauro e vinci un duello con quell’auto.',
+    '街を完走してパネルを取り付けたら、ライバルに勝とう',
+    'Finish a city to fit the panels, then beat a rival.',
+    'Completa una città per montare i pannelli, poi batti una rivale.',
   ],
   jpGoal_models: [
-    'レストアで売買して、違う車種2台で買取の話をもらお',
-    'Earn offers on two models. Sell and buy cars in Restore.',
-    'Ottieni offerte per due modelli. Puoi venderli e comprarli in Restauro.',
+    'ガレージで車を売買して、違う車種2台で買取の話をもらお',
+    'Earn offers on two models. Trade project cars in the garage.',
+    'Ottieni offerte per due modelli. Puoi venderli e comprarli in garage.',
   ],
   jpGoal_double: [
     '矢印で仲間を抜いたら、その街でライバルにも勝とう',
@@ -51,9 +51,9 @@ const labels = {
     'Supera una compagna alla freccia e batti la rivale nella stessa città.',
   ],
   jpGoal_duels: [
-    '走行会を開いて別々の街で2勝',
-    'Host and win duels in two cities.',
-    'Organizza e vinci duelli in due città.',
+    '別々の街でライバルに2勝',
+    'Beat a rival in two different cities.',
+    'Vinci duelli in due città diverse.',
   ],
   jpGoal_slings: [
     'ミキ、アヤ、リンの後ろについて矢印で追い抜こう',
@@ -67,8 +67,8 @@ const labels = {
   ],
   jpGoal_echo: [
     'ハートを取って隣の車線へ　金のハートを3個ゲット',
-    'Collect three gold Echo hearts. Follow the call to the next lane.',
-    'Raccogli tre cuori dorati Eco seguendo il richiamo nella corsia vicina.',
+    'Collect three gold hearts by switching lanes after a pink heart.',
+    'Cambia corsia dopo il cuore rosa e raccogli tre cuori dorati.',
   ],
   jpGoal_relay: [
     'リレーで街を抜ける前にライバル2人を連続で追い抜こう',
@@ -81,9 +81,9 @@ const labels = {
     'Ottieni il servizio in coppia dopo aver allenato la squadra in un’altra città.',
   ],
   jpGoal_stake: [
-    '勝ったらガレージの選手権で賞金を持ち越して、次も勝とう',
-    'Win, choose Risk in Garage › League, then beat the next rival.',
-    'Vinci, scegli Rischia in Garage › Serie e batti la rivale successiva.',
+    '勝ったらガレージのツアーの成績と特典で賞金を持ち越して、次も勝とう',
+    'Win, choose Risk in Garage › Tour standings and rewards, then beat the next rival.',
+    'Vinci, scegli Rischia in Garage › Classifica e premi del tour e batti la rivale successiva.',
   ],
   jpGoal_keep: [
     'リカに売らずに同じレストア車でもう1勝',
@@ -101,14 +101,14 @@ const labels = {
     'Completa una regione in Hokkaido, Honshu, Shikoku e Kyushu.',
   ],
   jpPerk_hokkaido: [
-    'スタントで空いてる隣の車線にも着地できるで',
+    'ジャンプの後、空いてる隣の車線にも着地できるで',
     'Extra landing lanes on clear ramps.',
     'Più corsie di atterraggio se libere.',
   ],
   jpPerk_tohoku: [
-    '選手権で街のスタート時にチェイン最低1',
-    'Start every league city with at least one chain point.',
-    'Almeno un punto catena alla partenza di ogni città del campionato.',
+    '街のスタート時にチェイン最低1',
+    'Start each city with at least one chain point.',
+    'Almeno un punto catena alla partenza di ogni città.',
   ],
   jpPerk_kanto: [
     '合図でライバルを抜くとブースト＋15',
@@ -121,14 +121,14 @@ const labels = {
     'I cuori su strada danno +5 turbo alle auto in restauro.',
   ],
   jpPerk_kansai: [
-    '走行会の対決は参加費ゼロ',
-    'Host duels without an entry fee.',
+    'ライバル対決は参加費ゼロ',
+    'Duel entry is free.',
     'Duelli al raduno senza quota d’ingresso.',
   ],
   jpPerk_chugoku: [
-    'エコーでハートが4つまでつながるで',
-    'Link up to four Echo hearts.',
-    'Concatena fino a quattro cuori Eco.',
+    '金のハートが4つまでつながるで',
+    'Link up to four gold hearts.',
+    'Concatena fino a quattro cuori dorati.',
   ],
   jpPerk_shikoku: [
     'ピットでいつでも2人同時整備',

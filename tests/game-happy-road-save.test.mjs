@@ -39,6 +39,19 @@ function rightExit() {
   return { run, checkpoint };
 }
 
+test('a final road autosave cannot overwrite a different drive selected before reload', () => {
+  const { run, checkpoint } = rightExit();
+  const saved = new Map();
+  const storage = {
+    getItem: (k) => saved.get(k),
+    setItem: (k, v) => saved.set(k, v),
+  };
+  const next = createRun();
+  assert.ok(saveRun(storage, next));
+  assert.equal(writeSave(storage, roadSnapshot(run, checkpoint)), false);
+  assert.equal(loadSave(storage).driveId, next.driveId);
+});
+
 test('a road save keeps the selected exit, car, pickups and split until a single arrival', () => {
   const { run, checkpoint } = rightExit();
   run.tank.charge = 2;
@@ -190,7 +203,6 @@ test('resuming a won duel keeps the leg credit without repeating the pass or for
     tour,
     garage: createGarage(storage, createRally(storage), tour),
   });
-  club.select('series');
   const run = createRun();
   const fork = NAV.FORKS.find((f) => f.city === 'SHINJUKU');
   Object.assign(run, {
@@ -206,13 +218,20 @@ test('resuming a won duel keeps the leg credit without repeating the pass or for
   run.lane = -1;
   step(run, {}, 0.05);
   assert.equal(run.duel.phase, 'won');
+  Object.assign(run.club.show, { gold: 2, jumps: 1 });
+  run.club.pit.done = run.elapsed;
   const save = JSON.parse(JSON.stringify(snapshot(run)));
   const copy = createRun(save);
   club.begin(copy);
   restoreRoadActivity(copy, save.road);
   assert.deepEqual(copy.club.win, run.club.win);
-  assert.deepEqual(copy.club.state.beaten, run.club.state.beaten);
-  assert.equal(copy.club.state.fork, null);
+  assert.equal(copy.club.show.gold, 2);
+  assert.equal(copy.club.show.jumps, 1);
+  assert.equal(copy.club.show.hits, 3);
+  assert.equal(copy.club.pit.done, run.club.pit.done);
+  assert.equal(copy.club.meet.count, 1);
+  assert.deepEqual(copy.club.series.beaten, run.club.series.beaten);
+  assert.equal(copy.club.series.fork, null);
   assert.equal(copy.duel.phase, 'won');
   copy.status = 'running';
   step(copy, {}, 0.05);

@@ -42,7 +42,7 @@ function ride(team, run, ctx, follow) {
   Object.assign(run, { progress: road.start, checkpoint: road.index });
   team.begin(run, ctx);
   const frame = { road, control: { phase: 'road' }, pace: 1, dt: 1 / 60 };
-  run.lane = follow ? run.club.state.lead.lane : 0;
+  run.lane = follow ? run.club.team.lead.lane : 0;
   let wake = false;
   for (let i = 0; i < 600; i++) {
     run.elapsed += frame.dt;
@@ -78,7 +78,7 @@ test('the last beaten rival leads by default while a manual pick keeps her seat'
     team.begin(run, ctx);
     team.finish(run, { win: { id } });
     team.begin(run, ctx);
-    return run.club.state.lead.id;
+    return run.club.team.lead.id;
   }
   assert.equal(advance('aya'), 'aya');
   team.act('miki', ctx);

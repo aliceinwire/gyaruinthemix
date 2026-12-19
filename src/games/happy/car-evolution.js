@@ -212,7 +212,7 @@ export function createCarArt(bodies) {
   const variants = new Map();
   return ({ id = 'roadster', generation = 0, livery = 'stock' } = {}) => {
     const trim = rebuildColor(id, generation);
-    const tier = trim ? generation : 0;
+    const tier = trim ? Math.min(3, generation) : 0;
     if (!['miki', 'aya', 'rin'].includes(livery)) livery = 'stock';
     const base = bodies[id];
     if (!trim && livery === 'stock') return base;

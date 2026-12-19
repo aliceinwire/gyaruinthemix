@@ -1,3 +1,5 @@
+import { applyRebuildBonus } from './rebuild.js';
+
 export const CHAIN_GOAL = 5;
 
 export function createChain(saved) {
@@ -99,6 +101,7 @@ export function advanceChain(run, brake, dt) {
     return;
   if (chain.burst === 0) {
     chain.burst = 1.25;
+    applyRebuildBonus(run, 'burstTune');
     if (chain.linked && build.id === 'roadster') chain.burst += 0.5;
     if (chain.event === 'express') chain.burst += 0.5;
     if (build.chainPerk === 'recovery')

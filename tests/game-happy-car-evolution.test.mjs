@@ -156,6 +156,8 @@ test('every rebuild and rival wrap is distinct in the garage and on every turn',
       for (const livery of ['stock', ...RIVALS.map((r) => r.id)]) {
         const body = art({ id, generation, livery });
         assert.equal(body, art({ id, generation, livery }));
+        if (generation === 3)
+          assert.equal(body, art({ id, generation: 100, livery }));
         const views = [...body.cars, body.sideCar];
         views.forEach((sprite, pose) => {
           const pixels = sprite.pixels ?? [];

@@ -14,6 +14,7 @@ import { createChain, breakChain, chargeChain, advanceChain } from './chain.js';
 import { cityEvent } from './chain-events.js';
 import { tourRivals, stepRival } from './rivals.js';
 import { heartReach, starterBuild } from './garage.js';
+import { applyRebuildBonus } from './rebuild.js';
 import { clamp, SCENES, NAV } from './route.js';
 import {
   TRAFFIC,
@@ -414,6 +415,11 @@ export function saveRun(storage, run) {
 }
 export function writeSave(storage, data, expected) {
   try {
+    // A direct road save still needs to belong to the active drive.
+    if (expected === undefined && data.road) {
+      const current = loadSave(storage);
+      if (current && current.driveId !== data.driveId) return false;
+    }
     // A pagehide flush can run after another drive replaced or cleared the slot.
     if (
       expected !== undefined &&
@@ -563,6 +569,7 @@ function collectHearts(run, hearts, previous, oldLane, frame) {
       run.score += 100 + run.combo * 25;
       const refill = driving && run.build.specialty === 'slalom' ? 16 : 8;
       run.boost = Math.min(100, run.boost + refill);
+      applyRebuildBonus(run, 'heartTune');
       notify(run, 'heart');
     }
   }

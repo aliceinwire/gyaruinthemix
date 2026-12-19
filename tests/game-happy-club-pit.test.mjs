@@ -25,7 +25,7 @@ function enter(pit, city) {
     speed: 340,
   });
   pit.begin(run);
-  const bay = run.club.state;
+  const bay = run.club.pit;
   run.progress = bay.time;
   run.lane = bay.lane;
   return run;
@@ -33,7 +33,7 @@ function enter(pit, city) {
 function service(pit, run) {
   pit.beforeTraffic(run, frame);
   pit.tick(run);
-  const bay = run.club.state;
+  const bay = run.club.pit;
   assert.equal(bay.started, run.elapsed);
   run.elapsed += 2;
   pit.beforeTraffic(run, frame);
@@ -46,7 +46,7 @@ test('each mainland pit follows its junction and skips occupied lanes', () => {
   for (const road of SCENES.slice(0, cityNamed('KAGOSHIMA').index + 1)) {
     const run = enter(pit, road.name);
     const fork = NAV.FORKS.find((f) => f.city === road.name);
-    const { time, lane } = run.club.state;
+    const { time, lane } = run.club.pit;
     assert.ok(time - 3.3 > (fork?.time ?? road.start) && time < road.end - 1);
     assert.ok(
       !TRAFFIC.some(
@@ -59,7 +59,7 @@ test('each mainland pit follows its junction and skips occupied lanes', () => {
   run.progress -= 1;
   assert.equal(pit.cue(run, t), t('pitApproachRight'));
   pit.beforeTraffic(run, frame);
-  assert.equal(run.club.state.started, undefined);
+  assert.equal(run.club.pit.started, undefined);
   run.progress += 1;
   const car = TRAFFIC.find((o) => o.passTime > run.progress);
   run.traffic.set(car.id, {
@@ -68,7 +68,7 @@ test('each mainland pit follows its junction and skips occupied lanes', () => {
   });
   assert.equal(pit.cue(run, t), '');
   pit.beforeTraffic(run, frame);
-  assert.equal(run.club.state.started, undefined);
+  assert.equal(run.club.pit.started, undefined);
 });
 
 test('braking in the bay shows wheel then body work and pays once per stop', () => {
@@ -87,7 +87,7 @@ test('braking in the bay shows wheel then body work and pays once per stop', () 
   drawPit(ctx, run, () => ({ half: 110, center: 150, y: 200, scale: 0.5 }));
   assert.ok(colors.includes('#67ffe5'));
   pit.beforeTraffic(run, { ...frame, input: {} });
-  const bay = run.club.state;
+  const bay = run.club.pit;
   run.lane = 0;
   pit.beforeTraffic(run, frame);
   assert.equal(bay.started, undefined);
@@ -133,8 +133,8 @@ test('new city stops shorten the wait and earn a permanent pair after promotion'
   assert.equal(pit.act('chief'), true);
   assert.equal(pit.act('chief'), false);
   const renewed = enter(createPit(storage), 'KAWASAKI');
-  assert.ok(renewed.club.state.paired);
-  assert.ok(!renewed.club.state.pro);
+  assert.ok(renewed.club.pit.paired);
+  assert.ok(!renewed.club.pit.pro);
 });
 
 test('publishing saves the early call while Chana learns a second subject in new cities', () => {
@@ -144,13 +144,13 @@ test('publishing saves the early call while Chana learns a second subject in new
     run.duel = { notes: 0 };
     pit.tick(run);
     pit.finish(run, { name });
-    return run.club.state.lead;
+    return run.club.pit.lead;
   };
   const original = observe('NAKANO');
   const learned = observe('SHINJUKU');
   assert.ok(learned > original);
   assert.equal(pit.act('pitGap'), true);
-  assert.equal(enter(pit, 'SHIBUYA').club.state.lead, original);
+  assert.equal(enter(pit, 'SHIBUYA').club.pit.lead, original);
   assert.equal(pit.act('publish'), false);
   pit.act('pitBay');
   assert.equal(pit.act('publish'), true);
@@ -180,7 +180,7 @@ test('Aya keeps moving during a stop, so paired work gives a shorter chase', () 
     run.progress -= 2.5;
     run.rivals = tourRivals(2, 'aya');
     run.status = 'running';
-    const bay = run.club.state;
+    const bay = run.club.pit;
     for (let i = 0; i < 300 && !bay.done; i++) {
       step(
         run,

@@ -251,6 +251,45 @@ export async function checkHappyRally(page) {
   const crown = page.locator('[data-crown="roadster"] canvas');
   const box = await crown.boundingBox();
   assert.ok(Math.abs(box.width / box.height - 29 / 16) < 0.05);
+  const gen = page.locator('[data-generation="roadster"]');
+  assert.equal(await gen.innerText(), 'GEN 3');
+  assert.match(await page.locator('#prestige-guide').innerText(), /Gen 4/);
+  assert.deepEqual(await comparison('repeatPoints'), ['+4', '+5']);
+  assert.deepEqual(await comparison('stampPoints'), ['+5', '+6']);
+  assert.deepEqual(await comparison('partCost'), ['6', '6']);
+  assert.deepEqual(await comparison('heartTune'), ['+0', '+1']);
+  assert.deepEqual(await comparison('score'), ['+0', '+25']);
+  assert.match(
+    await page.locator('#rebuild-effect').innerText(),
+    /\+1 boost.*\+25/,
+  );
+  await page.locator('#rebuild-specialty').selectOption('burstTune');
+  assert.ok(await page.locator('[data-compare="heartTune"]').isHidden());
+  assert.deepEqual(await comparison('burstTune'), ['+0', '+1']);
+  assert.deepEqual(await comparison('score'), ['+0', '+125']);
+  assert.match(
+    await page.locator('#rebuild-effect').innerText(),
+    /\+1 HP.*\+125/,
+  );
+  await page.locator('#garage-rebuild').click();
+  await page.locator('#rebuild-bonuses').waitFor();
+  assert.equal(await gen.innerText(), 'GEN 4');
+  assert.ok(await crown.isVisible());
+  assert.equal(await page.locator('.tune-meter .earned').count(), 0);
+  assert.ok(await page.locator('#rebuild-choices').isHidden());
+  assert.equal(await checkpoint(), original);
+  await page.reload();
+  await page.locator('#start:enabled').waitFor();
+  await page.locator('#open-garage').click();
+  assert.equal(await gen.innerText(), 'GEN 4');
+  assert.ok(await crown.isVisible());
+  assert.match(await page.locator('#prestige-guide').innerText(), /Gen 5/);
+  assert.match(
+    await page.locator('#rebuild-bonuses').innerText(),
+    /\+1 HP.*\+125/,
+  );
+  assert.equal(await page.locator('#garage-chain').inputValue(), 'recovery');
+  assert.equal(await page.locator('#garage-specialty').inputValue(), 'slalom');
   await page.locator('.garage-album summary').click();
   const stamps = page.locator('[data-stamp] canvas:not([data-sprite])');
   assert.equal(await stamps.count(), Object.keys(JAPAN_STAMPS).length);

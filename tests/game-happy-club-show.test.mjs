@@ -36,13 +36,12 @@ function session(values = {}, road = SCENES[0]) {
     mode.beforeTraffic(run, frame);
     mode.tick(run, frame);
   }
-  return { run, mode, db, advance, state: run.club.state };
+  return { run, mode, db, advance, state: run.club.show };
 }
 
 test('Echo sends one adjacent heart, keeps it clear of traffic and pays only once at the city exit', () => {
   const { mode, run, state, db, advance } = session();
-  mode.act('split');
-  assert.ok(mode.menu(t).actions.find((a) => a.id === 'split').disabled);
+  assert.equal(state.split, false);
   advance(3, 0, true);
   assert.deepEqual(state.target.lanes, [-1]);
   advance(state.target.time, -1);
@@ -56,20 +55,28 @@ test('Echo sends one adjacent heart, keeps it clear of traffic and pays only onc
   mode.finish(run);
   mode.finish(run);
   assert.equal(db.getItem(prefix + 'parts'), '1');
-  assert.ok(
-    !createShow(db)
-      .menu(t)
-      .actions.find((a) => a.id === 'split').disabled,
-  );
+  createShow(db).begin(run);
+  assert.equal(run.club.show.split, true);
 });
 
-test('Splitter banks left, links right and prints a permanent part without consuming regular hearts', () => {
+test('an Echo heart pays the equipped car’s stacked road bonus once', () => {
+  const { run, advance, state } = session();
+  run.build = { ...run.build, ranks: { heartTune: 2, burstTune: 0 } };
+  run.boost = 30;
+  advance(3, 0, true);
+  advance(state.target.time, -1);
+  assert.equal(run.hearts, 1);
+  assert.equal(run.boost, 42);
+  assert.equal(run.score, 200);
+});
+
+test('Split hearts bank left, link right and unlock a permanent bonus without consuming regular hearts', () => {
   for (const side of [-1, 1]) {
     const { mode, run, state, db, advance } = session({
       parts: 2,
       style: 'split',
     });
-    advance(3, 0, true);
+    advance(1.2, 0, true);
     assert.deepEqual(state.target.lanes, [-1, 1]);
     assert.equal(mode.cue(run, t), showCopy.en.showBoth);
     advance(state.target.time, side);
@@ -81,14 +88,12 @@ test('Splitter banks left, links right and prints a permanent part without consu
       assert.equal(run.chain.points, 1);
     }
     mode.finish(run);
-    mode.act('print');
-    assert.equal(db.getItem(prefix + 'parts'), '0');
+    assert.equal(db.getItem(prefix + 'parts'), '3');
     assert.equal(run.hearts, 1);
     const restored = createShow(db);
-    restored.act('echo');
     restored.begin(run);
-    assert.equal(run.club.state.split, true);
-    assert.equal(run.club.state.style, 'echo');
+    assert.equal(run.club.show.split, true);
+    assert.equal(run.club.show.echo, true);
   }
 });
 

@@ -2,13 +2,13 @@ import { chargeChain, CHAIN_GOAL } from './chain.js';
 import { exitTime } from './drive-network.js';
 import { profileStorage } from './profile-storage.js';
 import { chargeTank } from './rally.js';
+import { applyRebuildBonus } from './rebuild.js';
 import { NAV, PLAYER_Z } from './route.js';
 import { TRAFFIC, passingLaneClear } from './traffic.js';
 
 const flight = 2.9;
 const launchSpeed = 535;
 const lanes = [-1, 0, 1];
-const styles = ['echo', 'split', 'truck'];
 const laneName = (lane, t) => t(['left', 'middleLane', 'right'][lane + 1]);
 
 // Check the scheduled car and any displacement from a collision.
@@ -38,6 +38,8 @@ function ramp(run, road, from, state) {
   const end = Math.min(road.end, 630);
   for (let time = from; time < end - flight - 0.6; time += 0.4) {
     if (choiceWindow(run, road, time, time + flight)) continue;
+    const bay = run.club.pit?.time;
+    if (bay > time - 1.2 && bay < time + flight + 1.2) continue;
     const open = lanes.filter((lane) => clear(run, lane, time + flight));
     const lane = [run.rivals.preferred?.lane ?? 1, -1, 1, 0].find(
       (side) =>
@@ -81,6 +83,8 @@ function launch(run, state, rig) {
 function echo(run, state, road, source, depth) {
   const time = run.progress + 1.55;
   if (
+    state.ramp?.started ||
+    Math.abs(time - run.club.pit?.time) < 1 ||
     time > Math.min(road.end, 630) - 0.25 ||
     choiceWindow(run, road, run.progress, time)
   )
@@ -97,7 +101,7 @@ function echo(run, state, road, source, depth) {
       passingLaneClear(run, lane, 1.55),
   );
   if (!options.length) return;
-  const split = (state.style === 'split' || state.split) && !source;
+  const split = state.split && !source;
   state.target = {
     time,
     lanes: split ? options : options.slice(0, 1),
@@ -111,13 +115,14 @@ function collect(run, state, bank) {
   run.combo++;
   run.score += 150 * ++state.hits;
   run.boost = Math.min(100, run.boost + 10);
+  applyRebuildBonus(run, 'heartTune');
   chargeTank(run.tank);
   chargeChain(run, 'heart');
   if (bank) run.chain.points = CHAIN_GOAL;
 }
 
 function jump(run, { previous, road, input }) {
-  const state = run.club.state;
+  const state = run.club.show;
   const rig = state.ramp;
   run.jumpLift = 0;
   run.airborne = false;
@@ -130,6 +135,7 @@ function jump(run, { previous, road, input }) {
       !run.collision &&
       clear(run, rig.lane, rig.time) &&
       launch(run, state, rig);
+    if (rig.started) state.target = null;
   }
   if (rig.started && run.recoveries === rig.recoveries) {
     const u = (run.progress - rig.time) / flight;
@@ -159,15 +165,16 @@ function jump(run, { previous, road, input }) {
 }
 
 function tick(run, { heart, road, previous }) {
-  const state = run.club.state;
+  const state = run.club.show;
   if (state.touchdown) {
     state.touchdown = false;
     if (!run.collision && run.duel?.impactAt !== run.elapsed) {
       collect(run, state, state.signature === 'boost');
+      state.jumps++;
       state.landed = run.elapsed;
     }
   }
-  if (state.style === 'truck') return;
+  if (state.ramp?.started || run.club.servicing) return;
   const target = state.target;
   if (target && run.progress >= target.time) {
     state.target = null;
@@ -181,10 +188,11 @@ function tick(run, { heart, road, previous }) {
     ) {
       const bank = target.split && lane < 0;
       collect(run, state, bank);
+      state.gold++;
       if (
         !bank &&
         target.depth < (state.echo ? 4 : 3) &&
-        (state.echo || state.style === 'split' || state.split)
+        (state.echo || state.split)
       ) {
         echo(run, state, road, lane, target.depth + 1);
       }
@@ -201,67 +209,32 @@ export function createShow(storage) {
   function setup() {
     const parts = count('parts'),
       landings = count('landings');
-    const echo = flag('echo'),
-      split = flag('split');
-    const unlocked = parts > 0 || echo || split;
-    const choice = db.read('style');
-    const style =
-      styles.includes(choice) && (choice !== 'split' || unlocked)
-        ? choice
-        : 'echo';
+    const echo = flag('echo') || parts >= 3;
+    const split = flag('split') || parts > 0;
     const trick = db.read('signature');
     const signature = ['boost', 'switch'].includes(trick) ? trick : null;
-    return { style, echo, split, unlocked, parts, landings, signature };
+    return { echo, split, parts, landings, signature };
   }
   return {
     menu(t) {
-      const state = setup();
-      const { style, parts, landings, signature } = state;
-      const actions = styles.map((id) => ({
-        id,
-        label: t('show_' + id),
-        selected: id === style,
-        disabled: id === 'split' && !state.unlocked,
-      }));
-      const truck = style === 'truck';
-      const guide = state.split && !truck ? 'split' : style;
-      const info = [t('show_' + guide + 'Guide')];
-      if (truck) {
-        info.push(
-          t('showRig' + Math.min(2, landings)) + ' · ' + landings + '/3',
-        );
-        info.push(signature ? t('show_' + signature) : t('showRetire'));
-        if (landings === 3 && !signature)
-          for (const id of ['boost', 'switch'])
-            actions.push({ id, label: t('show_' + id) });
-      } else {
-        if (!(state.echo && state.split))
-          info.push(t('showParts') + ' ' + parts + '/3');
-        if (parts === 3 && !state[style])
-          actions.push({
-            id: 'print',
-            label: t('showPrint') + ' · ' + t('show_' + style),
-          });
-        if (state.echo) info.push(t('showEchoKept'));
-        if (state.split) info.push(t('showSplitKept'));
+      const { parts, landings, signature } = setup();
+      const actions = [];
+      const info = [
+        t('show_echo') + ' ' + parts + '/3',
+        t('showRig' + Math.min(2, landings)) + ' ' + landings + '/3',
+      ];
+      if (signature) info.push(t('show_' + signature));
+      else if (landings === 3) {
+        info.push(t('showRetire'));
+        for (const id of ['boost', 'switch'])
+          actions.push({ id, label: t('show_' + id) });
       }
       return { title: t('showTitle'), text: info.join(' · '), actions };
     },
     act(id) {
       const state = setup();
-      if (styles.includes(id) && (id !== 'split' || state.unlocked))
-        db.write('style', id);
-      else if (
-        id === 'print' &&
-        state.style !== 'truck' &&
-        state.parts === 3 &&
-        !state[state.style]
-      ) {
-        db.write(state.style, '1');
-        db.write('parts', '0');
-      } else if (
+      if (
         ['switch', 'boost'].includes(id) &&
-        state.style === 'truck' &&
         state.landings === 3 &&
         !state.signature
       ) {
@@ -271,36 +244,49 @@ export function createShow(storage) {
     },
     begin(run) {
       const state = setup();
-      run.club.state = { ...state, hits: 0, linked: state.landings >= 2 };
+      run.club.show = {
+        ...state,
+        hits: 0,
+        gold: 0,
+        jumps: 0,
+        linked: state.landings >= 2,
+      };
     },
     beforeTraffic(run, frame) {
-      const state = run.club.state;
-      if (state.style !== 'truck') return;
+      const state = run.club.show;
       if (!state.planned) {
-        state.ramp = ramp(run, frame.road, frame.previous + 3.6, state);
+        // Let a teammate finish the draft before placing the takeoff.
+        const approach = run.club.team?.lead ? 9.6 : 3.6;
+        state.ramp = ramp(run, frame.road, frame.road.start + approach, state);
+        if (state.ramp?.time <= frame.previous) state.ramp = null;
         state.planned = true;
       }
       jump(run, frame);
     },
     tick,
     finish(run) {
-      const state = run.club.state;
-      const key = state.style === 'truck' ? 'landings' : 'parts';
-      if (!state.hits || state.finished) return;
+      const state = run.club.show;
+      if (state.finished) return;
       state.finished = true;
-      const before = count(key);
-      const after = Math.min(3, before + state.hits);
-      db.write(key, String(after));
-      if (before === after) return;
-      if (key === 'parts' && !state.unlocked)
-        return { key: 'show_split', value: '✓' };
-      return {
-        key: key === 'landings' ? 'show_truck' : 'showParts',
-        value: after + '/3',
-      };
+      let reward;
+      for (const [key, hits] of [
+        ['parts', state.gold],
+        ['landings', state.jumps],
+      ]) {
+        if (!hits) continue;
+        const before = count(key);
+        const after = Math.min(3, before + hits);
+        if (before === after) continue;
+        db.write(key, String(after));
+        reward = {
+          key: key === 'landings' ? 'showRig0' : 'show_echo',
+          value: after + '/3',
+        };
+      }
+      return reward;
     },
     cue(run, t) {
-      const { ramp, target, landed } = run.club.state;
+      const { ramp, target, landed } = run.club.show;
       if (ramp?.started)
         return (
           t('showLand') +
@@ -308,7 +294,11 @@ export function createShow(storage) {
           ramp.pads.map((l) => laneName(l, t)).join(' / ')
         );
       if (run.elapsed - landed < 1) return t('showLanded');
-      if (ramp && ramp.time - run.progress <= 3)
+      if (
+        ramp &&
+        ramp.time - run.progress <= 3 &&
+        (!target || Math.abs(run.lane - ramp.lane) < 0.4)
+      )
         return t('showRamp') + ' · ' + laneName(ramp.lane, t);
       if (!target) return '';
       if (target.split && target.lanes.length === 2) return t('showBoth');
@@ -387,7 +377,7 @@ function drawHeart(ctx, x, y, size, color) {
 }
 
 export function drawShow(ctx, run, project) {
-  const { ramp, target } = run.club.state;
+  const { ramp, target } = run.club.show;
   if (run.crash || (!ramp && !target)) return;
   const time = target?.time ?? ramp.time + flight;
   const ahead = time - run.progress;
@@ -397,8 +387,7 @@ export function drawShow(ctx, run, project) {
       if (!clear(run, lane, time)) continue;
       const x = Math.round(p.center + (2 * p.half * lane) / 3),
         size = Math.max(1, Math.round(p.scale * 3));
-      const color =
-        !target || (target.split && lane < 0) ? '#65f6df' : '#ffdc65';
+      const color = '#ffdc65';
       drawHeart(ctx, x, Math.round(p.y) - 11 * size, size, color);
       ctx.fillStyle = color;
       ctx.fillRect(x - 5 * size, Math.round(p.y) - size, size * 10, size);
@@ -419,19 +408,8 @@ export function drawShow(ctx, run, project) {
 export const showCopy = {
   en: {
     showTitle: 'Heart runs & stunts',
-    show_echo: 'Echo',
-    show_split: 'Splitter',
-    show_truck: 'Stunt truck',
-    show_echoGuide:
-      'Catch a heart, then move one lane for gold. One gold heart unlocks Splitter.',
-    show_splitGuide:
-      'Follow gold hearts. At a split, take mint for a burst or gold to keep going.',
-    show_truckGuide: 'Take the striped ramp and land on a mint heart.',
+    show_echo: 'Gold heart',
     showRetire: 'Three landings let you reset the rig for a permanent trick.',
-    showParts: 'Hearts for a blueprint',
-    showPrint: 'Reset to keep',
-    showEchoKept: 'Echo fitted · up to 4 links',
-    showSplitKept: 'Splitter fitted',
     showRig0: 'Single ramp',
     showRig1: 'Extra landing lanes',
     showRig2: 'Linked jumps',
@@ -445,19 +423,8 @@ export const showCopy = {
   },
   ja: {
     showTitle: 'ハート＆スタント',
-    show_echo: 'エコー',
-    show_split: 'スプリッター',
-    show_truck: 'スタントトラック',
-    show_echoGuide:
-      'ハートを取ったら隣の車線へ！ 金のハートを1個取るとスプリッター解放やで',
-    show_splitGuide:
-      '金のハートを追おう！ 分かれたらミントで加速か、金で続行やで',
-    show_truckGuide: '矢印のジャンプ台からミントのハートに着地！',
+    show_echo: '金のハート',
     showRetire: '3回決めたら台を初期化して得意技を残せるで',
-    showParts: '設計図までのハート',
-    showPrint: '設計図をリセットして残す',
-    showEchoKept: 'エコー装着・最大4連',
-    showSplitKept: 'スプリッター装着',
     showRig0: 'ジャンプ台',
     showRig1: '着地レーン追加',
     showRig2: '連続ジャンプ',
@@ -471,20 +438,9 @@ export const showCopy = {
   },
   it: {
     showTitle: 'Cuori e acrobazie',
-    show_echo: 'Eco',
-    show_split: 'Bivio',
-    show_truck: 'Camion acrobatico',
-    show_echoGuide:
-      'Prendi un cuore e cambia corsia per quello d’oro. Il primo sblocca Bivio.',
-    show_splitGuide:
-      'Segui i cuori d’oro. Al bivio scegli il verde per il turbo o l’oro per proseguire.',
-    show_truckGuide: 'Sali sulla rampa e atterra sul cuore verde.',
+    show_echo: 'Cuore d’oro',
     showRetire:
       'Con tre atterraggi puoi azzerare la rampa per una mossa permanente.',
-    showParts: 'Cuori per il progetto',
-    showPrint: 'Azzera e conserva',
-    showEchoKept: 'Eco attivo · fino a 4 cuori',
-    showSplitKept: 'Bivio attivo',
     showRig0: 'Rampa singola',
     showRig1: 'Più corsie di arrivo',
     showRig2: 'Salti in serie',

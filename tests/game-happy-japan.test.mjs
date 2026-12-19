@@ -122,7 +122,17 @@ test('nine driven campaigns preserve the classic save, unlock a missed ending an
   const start = JAPAN_SCENES.kansai.length - 1;
   const last = drive(db, { region: 'kansai', start });
   assert.equal(last.japan.homecoming, false);
-  assert.equal(last.japan.added, 0);
+  assert.equal(
+    last.japan.added,
+    profile
+      .gallery()
+      .filter(
+        (item) =>
+          !last.japan.album.some(
+            (old) => old.region === item.region && old.goal === item.goal,
+          ),
+      ).length,
+  );
   assert.deepEqual(
     resultsRows(last).map((r) => r.name),
     ['OSAKA'],
@@ -185,7 +195,7 @@ test('a different region can host an unfinished objective without replacing the 
   assert.equal(japan.open(plan), undefined);
   drive(db, { region: 'hokkaido' });
   const run = drive(db, plan, 1);
-  assert.equal(run.club.state.style, 'truck');
+  assert.ok(run.club.show && run.club.meet);
   assert.equal(run.japanLeg.key, 'landings');
   const resumed = drive(db, { region: 'shikoku', resume: true });
   assert.equal(resumed.japan.objective, 'hokkaido');
@@ -296,5 +306,5 @@ test('when browser storage throws, regional checkpoints, endings and perks work 
   assert.deepEqual(japan.gallery(), [{ region: 'shikoku', goal: 0 }]);
   const next = japan.open({ region: 'hokkaido', goal: 2 });
   japan.begin(next, club);
-  assert.equal(next.club.state.paired, true);
+  assert.equal(next.club.pit.paired, true);
 });

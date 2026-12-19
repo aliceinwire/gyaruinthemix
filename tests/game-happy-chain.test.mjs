@@ -143,6 +143,37 @@ test('chain perks extend the current burst or pay once on release, within limits
   }
 });
 
+test('stacked bonuses pay for each road heart and each released burst, once per event', () => {
+  const ranks = { heartTune: 2, burstTune: 3 };
+  const pickup = PICKUPS[0];
+  function cross(bonus, trial = false, boost = 10) {
+    const run = drive({ specialty: 'slalom', ranks: bonus });
+    place(run, pickup.time - 0.001, pickup.lane);
+    Object.assign(run, { boost, trial });
+    step(run, {}, dt);
+    assert.equal(run.hearts, 1);
+    return run;
+  }
+  near(cross(ranks).boost - cross().boost, 2);
+  near(cross(ranks).score - cross().score, 50);
+  near(cross(ranks, false, 99).boost, 100);
+  near(cross(ranks, true).boost, cross(undefined, true).boost);
+  near(cross(ranks, true).score, cross(undefined, true).score);
+  function burst(bonus, hp = 40) {
+    const run = drive({ chainPerk: 'recovery', ranks: bonus });
+    run.health = hp;
+    run.chain.points = CHAIN_GOAL;
+    step(run, { brake: true }, 0.1);
+    assert.equal(run.health, hp);
+    for (let i = 0; i < 30; i++) step(run, {}, dt);
+    assert.equal(run.chain.count, 1);
+    return run;
+  }
+  near(burst(ranks).score - burst().score, 375);
+  near(burst(ranks).health, 48);
+  near(burst(ranks, 98).health, 100);
+});
+
 test('braking and rival maneuvers defer bursts, and neither free boost spends the tank', () => {
   const run = createRun(null, { tune: 'base', capacity: 18 });
   run.status = 'running';

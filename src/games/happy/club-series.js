@@ -204,6 +204,10 @@ export function createSeries(storage) {
         actions.push({ id: 'promote', label: t('seriesAdvance') });
       return {
         title: t('seriesTitle'),
+        summary:
+          !risk && !pro && !bank && !license
+            ? steps.slice(0, 3).join(' · ')
+            : undefined,
         text: steps.filter(Boolean).join(' · '),
         actions,
         order: lineup(order),
@@ -240,14 +244,14 @@ export function createSeries(storage) {
       const leader = pending(grid).at(-1);
       const rival =
         ctx.garage.rivals().preferred ??
+        run.rivals.preferred ??
         pending(grid).find((r) =>
           run.rivals.invited.some((v) => v.id === r.id),
         ) ??
-        run.rivals.preferred ??
         run.rivals.invited[0];
       run.rivals = { ...run.rivals, preferred: rival };
       run.chain.points = Math.max(run.chain.points, seed(grid.bank));
-      active = run.club.state = {
+      active = run.club.series = {
         ...grid,
         rival,
         fork:
@@ -259,7 +263,7 @@ export function createSeries(storage) {
       };
     },
     tick(run, { pass, won }) {
-      const race = run.club.state;
+      const race = run.club.series;
       const choice = race.fork?.id ? run.routeChoices[race.fork.id] : run.turn;
       if (race.fork && choice) {
         if (race.leader && choice === race.side)
@@ -272,6 +276,7 @@ export function createSeries(storage) {
         race.leader = pending(race).at(-1);
         race.side = race.leader?.lane || race.side;
       }
+      if (run.duel?.teammate) return;
       if (run.duel) race.encountered = true;
       // Lock at the pass signal, even if the opening later closes.
       if (
@@ -282,9 +287,14 @@ export function createSeries(storage) {
       if (won) race.won = true;
     },
     finish(run, result) {
-      const race = run.club.state;
+      const race = run.club.series;
       const grid = read();
-      if (race.pro === grid.pro) advance(grid, result.passes ?? 0, result.win);
+      if (race.pro === grid.pro) {
+        // A relay may have two different winners on the same stretch.
+        for (const id of race.beaten)
+          if (!grid.beaten.includes(id)) grid.beaten.push(id);
+        advance(grid, result.passes ?? 0, result.win);
+      }
       if (race.encountered || result.win) {
         settle(grid, result.win);
         if (result.win) choose(grid, race.next);
@@ -294,7 +304,7 @@ export function createSeries(storage) {
       return { key: 'seriesTitle', value: 'P' + rank(grid) + '/8' };
     },
     cue(run, t) {
-      const race = run.club.state;
+      const race = run.club.series;
       const place = 'P' + rank(race);
       const { fork, side, rival, risk, leader } = race;
       if (fork && run.progress >= fork.time - 6) {
