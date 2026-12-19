@@ -174,7 +174,9 @@ function highwayRoad(scene, link) {
     kind,
   }));
   const urban = Math.min(0.75, (scene.urban + link.next.urban) / 2);
-  const skin = cityProfile(urban > 0.6 ? 'KAWASAKI' : 'TOYOHASHI');
+  const port = link.crossing || link.inbound ? japanRoad(scene) : null;
+  const skin =
+    port?.skin ?? cityProfile(urban > 0.6 ? 'KAWASAKI' : 'TOYOHASHI');
   const route = {
     start,
     end,
@@ -183,7 +185,7 @@ function highwayRoad(scene, link) {
     skin,
     weather: scene.region ? japanRoad(scene).weather : undefined,
     seed: link.meters,
-    mat: streetMaterial({ from: skin, to: skin, mix: 0 }),
+    mat: port?.mat ?? streetMaterial({ from: skin, to: skin, mix: 0 }),
     lateral: drivingCourse(link.points, start, end, link.times),
     bridgeAt: (w) => decks.find((deck) => w >= deck.start && w <= deck.end),
     height(w) {

@@ -265,7 +265,13 @@ function createMarine(ctx, palette, assets, pixelText, lights) {
   }
   function water(m) {
     if (view.voyage)
-      drawCrossingSea(ctx, assets.crossings, view.voyage, view.navigation);
+      drawCrossingSea(
+        ctx,
+        assets.crossings,
+        view.voyage,
+        view.navigation,
+        view.openWater,
+      );
     else {
       const rgb = (hex) =>
           [1, 3, 5].map((n) => parseInt(hex.slice(n, n + 2), 16)),
@@ -313,7 +319,7 @@ function createMarine(ctx, palette, assets, pixelText, lights) {
         i % 6 === 0 ? 52 : i % 3 === 0 ? 51 : 50,
       );
     }
-    if (m.weather.finale) {
+    if (m.weather.finale && !view.voyage) {
       for (let y = 108; y < 281; y += 3) {
         const width = 1 + (y - 105) * 0.12;
         rect(
@@ -334,14 +340,15 @@ function createMarine(ctx, palette, assets, pixelText, lights) {
       12000,
       -12000 + shift,
       -35 + shift,
-      cityProfile(shoreName(false)).colors.land,
+      view.originMaterial?.land ?? cityProfile(shoreName(false)).colors.land,
     );
     quad(
       -12000,
       12000,
       shore,
       shore + 12000,
-      cityProfile(shoreName(true)).colors.land,
+      view.destinationMaterial?.land ??
+        cityProfile(shoreName(true)).colors.land,
     );
     if (view.leg.destination === 'ISHIGAKI') {
       beach.land(view, m);
@@ -404,6 +411,46 @@ function createMarine(ctx, palette, assets, pixelText, lights) {
         quad(side * 14 - 0.5, side * 14 + 0.5, 125, shore, 28);
     }
   }
+  function boardingMarks(y) {
+    // Place the arrows and the parking bay on the ramp and deck so that
+    // they pass under the car and stay aligned through the turn.
+    // Cap the joint where the ramp meets the vertical face of the stern.
+    quad(-14, 14, -5, 2, 8, false, y);
+    quad(-13, 13, -3, 1, 6, false, y);
+    for (const side of [-1, 1]) {
+      for (let z = -34; z < 0; z += 6)
+        quad(side * 12 - 1, side * 12 + 1, z, z + 3, 29);
+      for (let z = -28; z < 46; z += 14) {
+        poly(
+          [
+            floor(0, z + 6, y),
+            floor(side * 5, z, y),
+            floor(side * 5, z + 3, y),
+            floor(0, z + 9, y),
+          ],
+          10,
+        );
+      }
+      quad(side * 10 - 0.5, side * 10 + 0.5, 56, 78, 29, false, y);
+    }
+    quad(-10, 10, 77, 78, 29, false, y);
+  }
+  function rampPosts(y) {
+    // Paired steel uprights and a boarding light on each side of the opening.
+    for (const side of [-1, 1]) {
+      const p = (x, h, z = 1) => floor(side * x, z, y + h);
+      const panel = (x, w, lo, hi, paint) =>
+        poly([p(x, lo), p(x + w, lo), p(x + w, hi), p(x, hi)], paint);
+      poly([p(16, 0), p(16, 17), p(16, 14, 6), p(16, 0, 12)], 35);
+      panel(15, 6, 0, 18, 2);
+      panel(16, 4, 1, 17, 8);
+      for (let i = 1; i < 10; i += 4)
+        poly([p(16, i), p(20, i + 2), p(20, i + 4), p(16, i + 2)], 4);
+      panel(15, 6, 12, 18, 1);
+      panel(16, 4, 13, 17, view.b.sternOpen > 0.99 ? '#69fbd4' : 20);
+      panel(17, 2, 15, 17, 9);
+    }
+  }
   function boat(m) {
     const underway = view.navigation
         ? clamp(view.b.speed / 29)
@@ -443,6 +490,9 @@ function createMarine(ctx, palette, assets, pixelText, lights) {
       quad(-23, 23, z, z + 0.2, 7, false, y + 0.05);
     for (const x of [-11, 11])
       quad(x - 0.1, x + 0.1, 3, 120, 7, false, y + 0.05);
+    if ((m.player || view.voyage) && m.t < view.leg.park)
+      boardingMarks(y + 0.1);
+    if (view.cam.z < 1) rampPosts(y);
     for (const side of [-1, 1]) {
       for (let z = 2; z < 116; z += 9) {
         const a = floor(side * 24, z, y),
@@ -582,12 +632,17 @@ function createMarine(ctx, palette, assets, pixelText, lights) {
               ? base - 137 - row * 120
               : base + (destination ? 102 + row * 120 : -145 - row * 120);
           const prop = portCityProp(city, Math.floor(x / step), row);
+          const offset = x + row * 19 + prop.jitterX;
+          if (
+            view.voyage &&
+            (Math.abs(offset) < 70 ||
+              (destination && z + prop.jitterZ >= view.roadStart))
+          )
+            continue;
           out.push({
             ...prop,
             type: 'prop',
-            x: carry
-              ? P.NAHA_OFFSET.x - (x + row * 19 + prop.jitterX)
-              : x + row * 19 + prop.jitterX,
+            x: carry ? P.NAHA_OFFSET.x - offset : offset,
             z: z + prop.jitterZ,
           });
         }
@@ -951,7 +1006,7 @@ function createMarine(ctx, palette, assets, pixelText, lights) {
     }
     view.worldSpace = false;
   }
-  return function marine(m) {
+  return function marine(m, drawArrival) {
     currentMotion = m;
     view = m.port || P.viewAt(m.t);
     if (!view) return;
@@ -966,6 +1021,7 @@ function createMarine(ctx, palette, assets, pixelText, lights) {
     water(m);
     if (view.leg.destination === 'ISHIGAKI') beach.water(view, m);
     land(m);
+    drawArrival?.();
     view.worldSpace = false;
     boat(m);
     view.worldSpace = true;

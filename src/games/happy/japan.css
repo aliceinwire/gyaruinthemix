@@ -233,37 +233,13 @@
   margin: auto;
   image-rendering: pixelated;
 }
-#jp-transfer {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  background: #1c1024;
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  gap: 10px;
-  text-align: center;
-}
-#jp-transfer canvas {
-  width: 100%;
+#jp-crossing {
+  width: min(164px, 36vw);
   image-rendering: pixelated;
-}
-#jp-transfer strong {
-  padding-inline: 10px;
-  font-size: 14px;
-}
-@media (max-height: 620px) and (orientation: landscape) {
-  #jp-transfer {
-    gap: 4px;
-  }
-  #jp-transfer strong {
-    font-size: 10px;
-    line-height: 1.2;
-  }
 }
 #jp-open[hidden],
 #jp-dialog [hidden],
-#jp-transfer[hidden] {
+#jp-crossing[hidden] {
   display: none;
 }
 body[data-japan] .ending-actions {

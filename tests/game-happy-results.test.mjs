@@ -258,7 +258,11 @@ test('both harbours give control on approach, at the helm and after the exit tur
   for (const { leg, turn } of CONTROL_WINDOWS) {
     assert.equal(controlAt(leg.start + 0.1).kind, 'car');
     assert.equal(controlAt(turn - 0.01).kind, 'car');
-    for (const t of [turn + 0.01, leg.board, leg.park, leg.helm - 0.01])
+    for (const t of [turn, leg.board, leg.park - 0.01]) {
+      assert.equal(controlAt(t).kind, 'car');
+      assert.equal(controlAt(t).phase, 'ramp');
+    }
+    for (const t of [leg.park, leg.helm - 0.01])
       assert.equal(controlAt(t).kind, 'automatic');
     assert.equal(controlAt(leg.helm).kind, 'boat');
     assert.equal(controlAt(leg.slow - 0.01).kind, 'boat');
@@ -300,8 +304,25 @@ test('open-water hearts can be collected while piloting the boat', () => {
   assert.equal(run.combo, 1);
   assert.ok(run.boost > 28);
 });
-test('boarding and disembarking ignore steering and boost while keeping the handoff centred', () => {
-  for (const t of [640, 643, 663, 666, 685, 695, 698]) {
+test('the car can brake and steer onto either deck until the parking stop', () => {
+  for (const { leg } of CONTROL_WINDOWS) {
+    const run = drive(leg.board - 0.25);
+    const braking = drive(run.progress);
+    advance(run, 0.6, { steer: 1, boost: true });
+    advance(braking, 0.6, { brake: true });
+    const { car } = viewAt(run.progress, run);
+    assert.ok(run.progress > leg.board && run.progress > braking.progress);
+    assert.equal(run.control, 'car');
+    assert.ok(car.x > 0 && car.z > 0);
+    assert.equal(run.boost, 100);
+    advance(run, leg.park - run.progress + 0.2, { steer: 1 });
+    assert.equal(run.control, 'automatic');
+    assert.equal(viewAt(run.progress, run).car.x, 0);
+    assert.equal(run.crash, null);
+  }
+});
+test('crew transfer and disembarking keep the handoff centred', () => {
+  for (const t of [643, 663, 666, 685, 695, 698]) {
     const run = drive(t);
     run.lane = 1;
     run.boost = 70;

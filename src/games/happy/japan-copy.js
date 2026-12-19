@@ -114,10 +114,9 @@ const phrases = {
   ],
   jpCrossing_ishigaki: [
     '那覇から石垣へ、うちらの船で出航やで',
-    'Naha to Ishigaki · Take the helm',
-    'Da Naha a Ishigaki · Prendi il timone',
+    'Naha to Ishigaki · Car ferry',
+    'Da Naha a Ishigaki · Traghetto auto',
   ],
-  jpSkip: ['操船する', 'Take the helm', 'Al timone'],
   jpMap: ['全国の道路データ', 'Japan road data', 'Dati stradali del Giappone'],
   jp_hokkaido: ['北海道', 'Hokkaido', 'Hokkaido'],
   jp_tohoku: ['東北', 'Tohoku', 'Tohoku'],

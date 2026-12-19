@@ -88,12 +88,6 @@ import { releaseVersion } from '../data/release.mjs';
               >ブラウザでCanvasを有効にして遊んでな。</span
             ></canvas
           >
-          <div id="jp-transfer" hidden role="status">
-            <canvas width="320" height="140" id="jp-crossing" aria-hidden="true"
-            ></canvas>
-            <strong id="jp-crossing-name"></strong>
-            <button id="jp-skip" type="button" data-copy="jpSkip"></button>
-          </div>
           <section
             id="overlay"
             class="overlay"
@@ -106,6 +100,12 @@ import { releaseVersion } from '../data/release.mjs';
               <p id="overlay-copy" data-copy="intro">
                 ありねぇが運転、ちゃながナビ。標識を見て、行きたい街の出口に向かってな
               </p>
+              <canvas
+                width="320"
+                height="140"
+                id="jp-crossing"
+                aria-hidden="true"
+                hidden></canvas>
               <p id="result" class="result" hidden></p>
               <div class="start-actions">
                 <button id="resume" class="primary" hidden data-copy="resume"

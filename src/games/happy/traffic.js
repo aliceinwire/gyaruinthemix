@@ -167,7 +167,7 @@ function bodyFor(run, id) {
 // Different roads share the same clock, so clear only this drive's approach.
 // Apply the same visibility flag to rendering, collisions and passing cues.
 const trafficRoad = new WeakMap();
-export function advanceTraffic(run, dt, previous = run.progress) {
+export function prepareTraffic(run) {
   const scene = sceneForStage(run.checkpoint, run.routeChoices);
   trafficLinks.set(run.traffic, roadLink(run, scene));
   if (scene && trafficRoad.get(run.traffic) !== scene) {
@@ -178,6 +178,9 @@ export function advanceTraffic(run, dt, previous = run.progress) {
         if (Math.abs(car.passTime - gate) < 2)
           bodyFor(run, car.id).hidden = true;
   }
+}
+export function advanceTraffic(run, dt, previous = run.progress) {
+  prepareTraffic(run);
   for (const [id, b] of run.traffic) {
     const car = byId.get(id);
     if (

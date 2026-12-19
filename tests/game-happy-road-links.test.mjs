@@ -14,7 +14,13 @@ import {
   stageTime,
 } from '../src/games/happy/road-links.js';
 import { nextRoad } from '../src/games/happy/drive-network.js';
-import { motion } from '../src/games/happy/renderer.js';
+import {
+  motion,
+  portApproach,
+  portDeparture,
+} from '../src/games/happy/renderer.js';
+import { viewAt, project } from '../src/games/happy/ports.js';
+import { CONTROL_WINDOWS } from '../src/games/happy/controls.js';
 import { PLAYER_Z, point } from '../src/games/happy/route.js';
 import {
   createRun,
@@ -119,17 +125,61 @@ test('every reachable exit, shared approach, return and terminal connects to its
         const [outbound, inbound] = terminals[target.crossing];
         check(link, from, outbound);
         samePoint(link.points[0], start, from);
-        const arrival = roadLink(
-          {
-            checkpoint: next.index,
-            progress: next.start,
-            drive: { path: target.path, rows: [{ name: scene.name }] },
-            routeChoices: next.region ? { japan: next.region } : {},
-          },
-          next,
-        );
+        for (const f of [0.01, 0.5, 0.99]) {
+          const t = stageTime(link.start + link.timeAt(f * link.meters), link);
+          const m = motion(t, routeChoices, run);
+          const edge = point(m.japan.end - m.travel, m);
+          const port = portApproach(m);
+          const p = project(port.car, port);
+          assert.ok(Math.abs(p.x - edge.center) < 0.01, outbound);
+          assert.ok(Math.abs(p.y - edge.y) < 0.01, outbound);
+          assert.ok(
+            Math.abs(p.scale * port.car.half - edge.half) < 0.01,
+            outbound,
+          );
+        }
+        const landing = {
+          checkpoint: next.index,
+          progress: next.start,
+          drive: { path: target.path, rows: [{ name: scene.name }] },
+          routeChoices: next.region ? { japan: next.region } : {},
+          lane: 0,
+          velocity: 0,
+        };
+        const arrival = roadLink(landing, next);
         check(arrival, inbound, to);
         samePoint(arrival.points.at(-1), end, to);
+        const voyage = {
+          type: target.crossing,
+          from: scene.name,
+          to: next.name,
+          time: CONTROL_WINDOWS[0].leg.end - 0.0001,
+        };
+        const ship = { ...landing, voyage };
+        // Align the player and camera on both outer lanes, including a
+        // shoulder approach where the chase camera has started following.
+        const finalTime = stageTime(link.start + link.seconds - 0.00001, link);
+        const incoming = motion(finalTime, routeChoices, run);
+        for (const lane of [-1, 0, 1, 1.35]) {
+          incoming.cameraOffset = Math.max(0, lane - 1) * 72;
+          const road = point(PLAYER_Z, incoming);
+          const entry = viewAt(CONTROL_WINDOWS[0].turn, {
+            ...ship,
+            lane,
+            cameraLane: lane,
+          });
+          const car = project(entry.car, entry);
+          assert.ok(
+            Math.abs(car.x - (road.center + (road.half * 2 * lane) / 3)) < 1,
+            outbound,
+          );
+          assert.ok(Math.abs(car.y - road.y) < 1, outbound);
+        }
+        continuous(
+          portDeparture(ship, viewAt(voyage.time, ship)),
+          motion(next.start, landing.routeChoices, landing),
+          inbound,
+        );
       } else if (scene === SCENES.at(-3) || scene === SCENES.at(-2)) {
         assert.equal(link, undefined);
       } else if (start.every((p, i) => p === end[i])) {

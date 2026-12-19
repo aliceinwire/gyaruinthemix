@@ -6,17 +6,19 @@ const coasts = {
   ishigaki: { row: 4, shore: 91, water: '#116678' },
 };
 
-export function drawCrossingSea(ctx, atlas, voyage, navigation) {
+export function drawCrossingSea(ctx, atlas, voyage, navigation, openWater = 1) {
   const { row, shore, water } = coasts[voyage.type];
   const top = 140 * row;
   // Pan the distant lights and their reflections together as the bow turns.
   const pan = Math.round(10 + (navigation?.yaw ?? 0) * 42);
+  ctx.globalAlpha = openWater;
   ctx.drawImage(atlas, pan, top, 300, shore, 0, 32, 320, 73);
+  ctx.globalAlpha = 1;
   ctx.fillStyle = water;
   ctx.fillRect(0, 105, 320, 177);
   for (let y = 0; y < 140 - shore; y++) {
     const depth = y / (140 - shore);
-    ctx.globalAlpha = (1 - depth) ** 2;
+    ctx.globalAlpha = openWater * (1 - depth) ** 2;
     ctx.drawImage(atlas, pan, top + shore + y, 300, 1, 0, 105 + y, 320, 1);
   }
   ctx.globalAlpha = 1;

@@ -219,7 +219,9 @@ export const COPY = {
     boatGuide:
       '左右スワイプで船を操縦、長押しでブースト。下へスワイプして押さえるとブレーキ。',
     automaticGuide: '乗りかえ中。操作はもうちょい待ってな。',
-    boarding: '船に乗りこんで、操縦席へ。',
+    rampGuide: '左右にスワイプでハンドル、下にスワイプしたままでブレーキ',
+    ramp: '矢印に沿って、船の駐車枠まで進も！',
+    boarding: '駐車できたで！ 操縦席へ行こ',
     disembarking: '港に寄せて、車へ乗りかえ中。',
     controls: '操作',
     controlButtons: 'ボタン',
@@ -514,7 +516,9 @@ export const COPY = {
     boatGuide:
       'Swipe left/right to steer the boat. Hold to boost. Swipe down and hold to brake.',
     automaticGuide: 'Changing seats. Controls return after the manoeuvre.',
-    boarding: 'Boarding and heading to the helm.',
+    rampGuide: 'Swipe sideways to steer. Swipe down and hold to brake.',
+    ramp: 'Follow the arrows and park on the ferry.',
+    boarding: 'Parked on deck. Heading to the helm.',
     disembarking: 'Docking and returning to the road.',
     controls: 'Controls',
     controlButtons: 'Buttons',
@@ -816,7 +820,10 @@ export const COPY = {
     boatGuide:
       'Scorri a sinistra/destra per guidare la barca. Tieni premuto per il turbo. Scorri in basso e tieni premuto per frenare.',
     automaticGuide: 'Cambio di posto. I comandi tornano dopo la manovra.',
-    boarding: 'A bordo, verso il timone.',
+    rampGuide:
+      'Scorri di lato per sterzare. Scorri in basso e tieni premuto per frenare.',
+    ramp: 'Segui le frecce e parcheggia sul traghetto.',
+    boarding: 'Auto parcheggiata. Andiamo al timone.',
     disembarking: 'Attracco e ritorno sulla strada.',
     controls: 'Comandi',
     controlButtons: 'Pulsanti',

@@ -17,13 +17,19 @@ import { clamp, SCENES, NAV } from './route.js';
 import {
   TRAFFIC,
   random,
+  prepareTraffic,
   advanceTraffic,
   resolveTraffic,
   clearRecoveryLane,
 } from './traffic.js';
 import { ROLL_LIMIT, RETURN_AT, CRASH_SECONDS } from './crash.js';
-import { controlAt, advanceBoat, vehicleTime } from './controls.js';
-import { LEGS, state as boatState } from './boat.js';
+import {
+  controlAt,
+  advanceBoat,
+  vehicleTime,
+  CONTROL_WINDOWS,
+} from './controls.js';
+import { state as boatState } from './boat.js';
 import { restoreResults, completeCity } from './results.js';
 import {
   cityIndexAt,
@@ -45,13 +51,18 @@ export const END = 718;
 export const SAVE_KEY = 'gyaruinthemix.happy.journey.v1';
 export const BEST_KEY = 'gyaruinthemix.happy.best.v1';
 const rng = random(0xa116ee);
+// Leave the single-file ramp clear, including the lead-in to the turn.
+function pickupMode(time) {
+  const { phase, kind } = controlAt(time);
+  return phase === 'ramp' || kind === 'automatic' ? null : kind;
+}
 export const PICKUPS = [];
 for (let time = 3, id = 0; time < 706; time += 2.35, id++) {
-  const control = controlAt(time);
+  const mode = pickupMode(time);
   if (
-    control.kind === 'automatic' ||
-    controlAt(time - 0.8).kind !== control.kind ||
-    controlAt(time + 0.8).kind !== control.kind
+    !mode ||
+    pickupMode(time - 0.8) !== mode ||
+    pickupMode(time + 0.8) !== mode
   )
     continue;
   const lane = Math.floor(rng() * 3) - 1;
@@ -59,29 +70,36 @@ for (let time = 3, id = 0; time < 706; time += 2.35, id++) {
     TRAFFIC.some((o) => o.lane === lane && Math.abs(o.passTime - time) < 0.65)
   )
     continue;
-  PICKUPS.push({ id, time, lane, mode: control.kind });
+  PICKUPS.push({ id, time, lane, mode });
 }
 
-// Use the full-length playable ferry for every regional crossing.
-const ferry = LEGS[0];
+// The regional port road meets the ramp at the start of the boarding window.
+const { leg: ferry, turn: ferryTurn } = CONTROL_WINDOWS[0];
 const waterHearts = PICKUPS.filter(
   (heart) => heart.mode === 'boat' && heart.time < ferry.slow,
 );
 
 function board(run, type, saved) {
-  const time = saved?.time ?? ferry.helm;
+  const time = saved?.time ?? ferryTurn;
   const [from, to] = ports[type];
   run.voyage = { type, from, to, time };
   run.control = controlAt(time).kind;
-  run.controlEpoch++;
   run.club = null;
-  run.velocity = run.boatYaw = 0;
-  run.lane = run.cameraLane = Number.isFinite(saved?.lane)
-    ? clamp(saved.lane, -1.6, 1.6)
-    : 0;
-  run.speed = Number.isFinite(saved?.speed)
-    ? clamp(saved.speed, 0, 42.5)
-    : boatState(time).speed;
+  run.boatYaw = 0;
+  // The road visible from the bow must already use the arrival traffic clock.
+  prepareTraffic(run);
+  if (saved) {
+    const driving = run.control === 'car';
+    const limit = driving ? 2.1 : 1.6;
+    run.lane = run.cameraLane = Number.isFinite(saved.lane)
+      ? clamp(saved.lane, -limit, limit)
+      : 0;
+    run.speed = Number.isFinite(saved.speed)
+      ? clamp(saved.speed, 0, driving ? 535 : 42.5)
+      : driving
+        ? 340
+        : boatState(time).speed;
+  }
   run.boosting = false;
   run.brakingTime = run.exitTime = 0;
   run.collected.clear();
@@ -268,7 +286,7 @@ export function createRun(save, spec = stock, build = starterBuild) {
     eventTime: 0,
     reducedMotion: false,
   };
-  // A saved helm must match both the last completed stage and the arrival pier.
+  // A saved crossing must match both the last completed stage and the arrival pier.
   if (save?.voyage && drive) {
     const { type, time } = save.voyage;
     const scene = sceneForStage(checkpoint, routeChoices);
@@ -277,13 +295,13 @@ export function createRun(save, spec = stock, build = starterBuild) {
       type === roadLink(run, scene)?.inbound &&
       ports[type][0] === drive.rows.at(-1).name &&
       Number.isFinite(time) &&
-      time >= ferry.helm &&
+      time >= ferryTurn &&
       time < ferry.end
     )
       board(run, type, save.voyage);
   }
   // A road reload can put the stationary car directly under passing traffic.
-  if (save) clearRecoveryLane(run);
+  if (save && !run.voyage) clearRecoveryLane(run);
   return run;
 }
 export function createForkTrial(spec = stock, build = starterBuild) {
@@ -403,6 +421,7 @@ export function cityAt(run) {
 export function visiblePickups(run) {
   if (run.voyage) {
     const { time } = run.voyage;
+    if (time < ferry.helm) return [];
     return waterHearts.filter(
       (heart) => heart.time > time && heart.time < time + 4,
     );
@@ -575,6 +594,7 @@ function tick(run, input, dt) {
   }
   const previous = vehicleTime(run),
     control = controlAt(previous),
+    ramp = control.phase === 'ramp',
     guided = control.kind === 'automatic',
     sailing = control.kind === 'boat';
   if (control.kind !== run.control) {
@@ -589,11 +609,13 @@ function tick(run, input, dt) {
   // Hold the brake through service, including after entry clears held gestures.
   if (run.club?.servicing) input = { brake: true };
   const steer = guided ? 0 : clamp(Number(input.steer) || 0, -1, 1);
-  const driving = control.kind === 'car';
-  advanceChain(run, input.brake, dt);
+  const driving = control.kind === 'car' && !ramp;
+  // Keep boosts and reserves for the road. The ramp follows the car's
+  // throttle and steering until it reaches the parking marks on the deck.
+  advanceChain(run, input.brake || ramp, dt);
   const slingshot = driving && !input.brake && run.duel?.burst > 0;
   const freeBoost = slingshot || run.chain.active;
-  const throttle = Boolean(input.boost) && !guided && !input.brake;
+  const throttle = Boolean(input.boost) && !guided && !ramp && !input.brake;
   if (
     driving &&
     throttle &&
@@ -617,27 +639,15 @@ function tick(run, input, dt) {
   const launching = run.exitTime > 0 && run.build.specialty === 'launch';
   const boosting = throttle && !freeBoost && run.boost > 0;
   run.boosting = driving && throttle && (freeBoost || run.boost > 0);
-  const targetSpeed = guided
-    ? control.phase === 'docking'
-      ? boatState(previous).speed
-      : 340
-    : sailing
-      ? input.brake
-        ? 0
-        : boosting
-          ? 42.5
-          : 29
-      : freeBoost
-        ? slingshot
-          ? 535
-          : 465
-        : input.brake
-          ? 125
-          : boosting
-            ? 425
-            : launching
-              ? 395
-              : 340;
+  let targetSpeed = 340;
+  if (ramp) targetSpeed = input.brake ? 0 : 340;
+  else if (guided) {
+    if (control.phase === 'docking') targetSpeed = boatState(previous).speed;
+  } else if (sailing) targetSpeed = input.brake ? 0 : boosting ? 42.5 : 29;
+  else if (freeBoost) targetSpeed = slingshot ? 535 : 465;
+  else if (input.brake) targetSpeed = 125;
+  else if (boosting) targetSpeed = 425;
+  else if (launching) targetSpeed = 395;
   const exitResponse =
     run.exitTime > 0
       ? 0.36 * run.build.acceleration + (launching ? 0.85 : 0)
@@ -645,12 +655,19 @@ function tick(run, input, dt) {
   const response =
     run.speed < targetSpeed ? (freeBoost ? 3 : 0.95) + exitResponse : 3;
   run.speed += (targetSpeed - run.speed) * (1 - Math.exp(-response * dt));
+  if (targetSpeed === 0 && run.speed < 0.1) run.speed = 0;
   const drain = driving ? 27 - 3 * run.build.acceleration : 27;
   run.boost = clamp(run.boost + dt * (boosting ? -drain : 9), 0, 100);
   const road = run.voyage
     ? null
     : sceneForStage(cityIndexAt(previous), run.routeChoices);
-  const grip = sailing ? 1.8 : road?.type === 'mountain' ? 2.25 : 2.8;
+  const grip = ramp
+    ? 2.25 * (run.speed / 340)
+    : sailing
+      ? 1.8
+      : road?.type === 'mountain'
+        ? 2.25
+        : 2.8;
   const oldLane = run.lane;
   const reversing = steer * run.velocity < 0;
   const steeringResponse = driving
@@ -663,14 +680,16 @@ function tick(run, input, dt) {
       : 9;
   run.velocity +=
     (steer * grip - run.velocity) * (1 - Math.exp(-steeringResponse * dt));
-  run.lane = clamp(
-    run.lane + run.velocity * dt,
-    sailing ? -1.6 : -2.1,
-    sailing ? 1.6 : 2.1,
-  );
+  // A car on the shoulder rejoins the marked lane as the road narrows.
+  const limit = ramp
+    ? Math.max(1, Math.abs(oldLane) - 1.1 * dt)
+    : sailing
+      ? 1.6
+      : 2.1;
+  run.lane = clamp(run.lane + run.velocity * dt, -limit, limit);
   if (
-    sailing &&
-    Math.abs(run.lane) === 1.6 &&
+    (sailing || ramp) &&
+    Math.abs(run.lane) === limit &&
     Math.sign(run.velocity) === Math.sign(run.lane)
   )
     run.velocity = 0;

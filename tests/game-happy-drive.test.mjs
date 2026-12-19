@@ -15,7 +15,9 @@ import {
   regionGuide,
 } from '../src/games/happy/drive-network.js';
 import { LEGS } from '../src/games/happy/boat.js';
+import { CONTROL_WINDOWS } from '../src/games/happy/controls.js';
 import { roadLink } from '../src/games/happy/road-links.js';
+import { advanceTraffic, trafficAt } from '../src/games/happy/traffic.js';
 import { COPY } from '../src/games/happy/i18n.js';
 import { NAV } from '../src/games/happy/route.js';
 import {
@@ -121,21 +123,28 @@ function roadTrip() {
       );
     if (crossing) {
       assert.deepEqual(resumed.voyage, run.voyage);
-      assert.equal(run.control, 'boat');
+      assert.equal(run.control, 'car');
+      const modes = [run.control];
       const start = run.progress;
+      const preview = trafficAt(start, run.traffic);
+      assert.deepEqual(trafficAt(start, resumed.traffic), preview);
       const rows = run.drive.rows.length;
-      for (let i = 0; i < 120 && run.voyage; i++) {
+      for (let i = 0; i < 160 && run.voyage; i++) {
         step(run, {}, 0.25);
+        if (modes.at(-1) !== run.control) modes.push(run.control);
         assert.equal(run.progress, start);
         assert.equal(run.drive.rows.length, rows);
         assert.equal(run.duel, null);
       }
       assert.equal(run.voyage, null, crossing);
+      assert.deepEqual(modes, ['car', 'automatic', 'boat', 'automatic', 'car']);
       assert.equal(cityAt(run), destination.name);
       assert.equal(run.control, 'car');
       assert.equal(run.lane, 0);
       assert.equal(run.speed, 175);
       assert.equal(snapshot(run).voyage, undefined);
+      advanceTraffic(run, 0);
+      assert.deepEqual(trafficAt(start, run.traffic), preview, crossing);
     } else assert.ok(!run.voyage);
     begin();
   }
@@ -367,7 +376,8 @@ test('every connected city repairs the car and charges Touring without paying fo
       run.tank = { tune: 'touring', capacity: 27, charge: 0, used: true };
     }
     // The inbound crossing is part of the split. Isolate the city reward.
-    const sailing = Math.floor(run.score) - run.ledger.startScore;
+    run.score = Math.floor(run.score);
+    const sailing = run.score - run.ledger.startScore;
     drive(right);
     if (name === 'AOMORI') {
       visits++;
@@ -512,21 +522,47 @@ test('the helm moves the ferry while the road, rivals and city objectives wait a
   const scene = sceneForStage(run.checkpoint, run.routeChoices);
   assert.equal(scene.name, 'AOMORI');
   run.turn = 1;
-  run.speed = 340;
+  run.lane = 1.25;
+  run.speed = 425;
   run.progress = scene.end - 0.01;
   step(run, {}, 0.05);
+  const { lane, speed } = run;
   advanceDrive(run, japan);
+  assert.equal(run.lane, lane);
+  assert.equal(run.speed, speed);
   assert.equal(run.voyage.from, 'AOMORI');
   assert.equal(run.voyage.to, 'HAKODATE');
-  assert.equal(run.control, 'boat');
+  assert.equal(run.control, 'car');
+  assert.equal(run.voyage.time, CONTROL_WINDOWS[0].turn);
+  const approachLane = run.lane;
   const pier = run.progress;
   const { hearts, health } = run;
+  for (let i = 0; i < 2; i++) step(run, { steer: -1 }, 0.2);
+  assert.ok(run.lane < approachLane);
+  for (let i = 0; i < 12; i++) step(run, { brake: true }, 0.25);
+  const stopped = run.voyage.time;
+  assert.ok(stopped < LEGS[0].board);
+  assert.equal(run.speed, 0);
+  step(run, { brake: true }, 0.25);
+  assert.equal(run.voyage.time, stopped);
+  const ramp = createRun(snapshot(run));
+  attachRoad(ramp, japan);
+  assert.equal(ramp.control, 'car');
+  assert.deepEqual(ramp.voyage, run.voyage);
+  assert.equal(ramp.lane, run.lane);
+  assert.equal(ramp.speed, run.speed);
+  assert.equal(visiblePickups(run).length, 0);
+  for (let i = 0; i < 300 && run.control !== 'boat'; i++) step(run, {}, 0.05);
+  assert.equal(run.control, 'boat');
+  assert.equal(run.hearts, hearts);
+  const helm = run.voyage.time;
+  assert.ok(helm >= LEGS[0].helm && helm < LEGS[0].helm + 0.4);
   const saved = snapshot(run);
   const cruise = createRun(saved);
   attachRoad(cruise, japan);
   cruise.status = 'running';
   for (let i = 0; i < 20; i++) step(run, { brake: true }, 0.25);
-  assert.equal(run.voyage.time, LEGS[0].helm);
+  assert.ok(run.voyage.time < helm + 0.5);
   assert.equal(run.speed, 0);
   assert.equal(run.progress, pier);
   assert.ok(visiblePickups(run).every((pick) => pick.mode === 'boat'));

@@ -352,7 +352,22 @@ function beachAt(t) {
     actors,
   };
 }
+// The regional roads already reach the two terminals. In the ferry's local
+// frame their final and initial tangents run through the stern and bow.
+const approach = pathBuilder();
+const departure = pathBuilder();
+const exitZ = 58 + DESTINATIONS.get(B.LEGS[0]).join;
+line(approach, { x: 0, z: -450 }, { x: 0, z: -235 });
+line(approach, { x: 0, z: -235 }, { x: 0, z: -35 }, ROAD_HALF, 14);
+line(departure, { x: 0, z: 143 }, { x: 0, z: 343 }, 14, ROAD_HALF);
+line(departure, { x: 0, z: 343 }, { x: 0, z: exitZ });
+
 function roadNetwork(view) {
+  if (view.voyage)
+    return [
+      MARK.road('origin-access', approach.points, view.originShift),
+      MARK.road('destination-access', departure.points, view.shore - 143),
+    ];
   const p = roadPaths.get(view.leg),
     roads = [
       MARK.road(
@@ -364,7 +379,7 @@ function roadNetwork(view) {
       MARK.road('destination-coast', arterial, view.shore + 50),
       MARK.road('destination-access', p.destination, view.shore - 143),
     ];
-  if (!view.voyage && view.leg.destination === 'NAHA')
+  if (view.leg.destination === 'NAHA')
     roads.push(MARK.road('next-access', nextNaha, view.shore - 143));
   if (view.leg.destination === 'ISHIGAKI') {
     roads.push(MARK.road('beach-access', pavedBeachAccess, view.shore - 143));
@@ -384,6 +399,7 @@ function roadNetwork(view) {
   return roads;
 }
 function portSigns(view) {
+  if (view.voyage) return [];
   const signs = [
     {
       type: 'sign',
@@ -396,16 +412,12 @@ function portSigns(view) {
       type: 'sign',
       x: -24,
       z: view.shore + 7,
-      label: view.voyage
-        ? 'PORT'
-        : view.leg.destination === 'ISHIGAKI'
-          ? 'P79'
-          : 'R58',
+      label: view.leg.destination === 'ISHIGAKI' ? 'P79' : 'R58',
       yaw: 0,
       panelOffset: -8,
     },
   ];
-  if (!view.voyage && view.leg.destination === 'NAHA')
+  if (view.leg.destination === 'NAHA')
     signs.push({
       type: 'sign',
       x: NAHA_OFFSET.x + 220,
@@ -464,7 +476,15 @@ function playableView(view, player, t) {
     (t < leg.park || t >= leg.unload) &&
     !(view.ending?.orbit > 0)
   ) {
-    const lateral = ((view.car.half * 2) / 3) * player.lane,
+    // The quay narrows to a single ramp. Keep both wheels inside the
+    // rails, then ease into the centre of the bay before the crew gets out.
+    const width = view.car.half;
+    const travel =
+      t < leg.park
+        ? Math.min((width * 2) / 3, width - CAR_WIDTH / 2 - 0.5) *
+          (1 - smooth(leg.park - 1, leg.park, t))
+        : (width * 2) / 3;
+    const lateral = travel * player.lane,
       shift =
         (Math.sign(player.cameraLane || 0) *
           Math.max(0, Math.abs(player.cameraLane || 0) - 1) *
@@ -518,26 +538,35 @@ function viewAt(t, player) {
       t,
     );
   }
-  const s = carDistance(b, t),
-    car = b.outro
+  const s = carDistance(b, t);
+  let car = b.outro
+    ? {
+        x: l.endX - outroDistance(t),
+        z: 193,
+        half: ROAD_HALF,
+        yaw: -Math.PI / 2,
+      }
+    : b.link
       ? {
-          x: l.endX - outroDistance(t),
+          x: l.endX - 175 * (t - l.exit),
           z: 193,
           half: ROAD_HALF,
           yaw: -Math.PI / 2,
         }
-      : b.link
-        ? {
-            x: l.endX - 175 * (t - l.exit),
-            z: 193,
-            half: ROAD_HALF,
-            yaw: -Math.PI / 2,
-          }
-        : unloading
-          ? poseAt(d, s)
-          : t < l.park
-            ? poseAt(o, s)
-            : { x: 0, z: 58, half: 14, yaw: 0 };
+      : unloading
+        ? poseAt(d, s)
+        : t < l.park
+          ? poseAt(o, s)
+          : { x: 0, z: 58, half: 14, yaw: 0 };
+  if (player?.voyage) {
+    const z = unloading ? 58 + s : s - o.stern;
+    const half = mix(
+      14,
+      ROAD_HALF,
+      clamp((unloading ? z - 143 : -35 - z) / 200),
+    );
+    car = { x: 0, z, half, yaw: 0 };
+  }
   const chase = {
     x: car.x - Math.sin(car.yaw) * CHASE_Z,
     z: car.z - Math.cos(car.yaw) * CHASE_Z,
@@ -580,8 +609,9 @@ function viewAt(t, player) {
       destination: d,
       originShift,
       shore,
+      roadStart: shore - 143 + exitZ,
       waterFlow: filmTravel(b, t),
-      steer: b.link || b.outro ? 0 : steer,
+      steer: player?.voyage || b.link || b.outro ? 0 : steer,
       velocity: b.outro
         ? 175 * (1 - clamp((t - 708) / 4))
         : b.link
