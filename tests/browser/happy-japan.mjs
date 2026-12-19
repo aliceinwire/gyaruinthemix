@@ -126,10 +126,38 @@ export async function checkHappyJapan(page) {
   assert.equal(await q('city').innerText(), 'NAKANO');
   assert.equal(await q('next-city').textContent(), 'TOKYO');
   assert.match(await q('live-status').textContent(), /TOKYO.*CHIBA/);
+  const exit = await journey();
+  assert.equal(exit.road.turn, 1);
+  // Changing lanes after committing the exit must not change the destination
+  // on a cold start, even before the first city has been recorded.
+  await page.keyboard.down('ArrowLeft');
+  await page.clock.runFor(400);
+  await page.keyboard.up('ArrowLeft');
+  await page.clock.runFor(1900);
+  const automatic = await journey();
+  assert.ok(automatic.road.progress > exit.road.progress);
+  assert.ok(automatic.road.lane < 0.55);
+  await q('pause').click();
+  const pausedRoad = await journey();
+  const pausedAt = await progress();
+  const pausedPlace = await q('city-place').textContent();
+  assert.ok(pausedRoad.road.progress > automatic.road.progress);
+  assert.equal(pausedRoad.road.turn, 1);
+  const savedPlace = 'Drive saved · ' + pausedPlace;
+  assert.equal(await q('load-status').innerText(), savedPlace);
+  await reload();
+  assert.equal(await q('load-status').innerText(), savedPlace);
+  assert.equal(await progress(), pausedAt);
+  await q('resume').click();
+  assert.equal(await progress(), pausedAt);
+  assert.equal(await q('city-place').textContent(), pausedPlace);
+  assert.equal(await q('next-city').textContent(), 'TOKYO');
+  assert.deepEqual((await journey()).road, pausedRoad.road);
   await advanceUntil(async () => (await q('city').innerText()) !== 'NAKANO');
   assert.equal(await q('city').innerText(), 'TOKYO');
   assert.equal(await q('next-city').textContent(), 'CHIBA');
   const tokyo = await journey();
+  assert.equal(tokyo.road, undefined);
   assert.deepEqual(
     tokyo.drive.rows.map((r) => r.name),
     ['NAKANO'],
@@ -152,10 +180,23 @@ export async function checkHappyJapan(page) {
   assert.equal(await q('city').innerText(), 'TOKYO');
   assert.ok((await remaining()) < distance);
   assert.equal((await journey()).drive.rows.length, 1);
+  // Closing the page flushes the last frames between periodic writes.
+  const beforeHide = (await journey()).road.progress;
+  await reload();
+  const hidden = await journey();
+  assert.ok(hidden.road.progress > beforeHide);
+  assert.equal(hidden.road.to, 'CHIBA');
+  assert.equal(await q('city').textContent(), 'TOKYO');
+  assert.equal(await q('next-city').textContent(), 'CHIBA');
+  await q('resume').click();
+  assert.equal(await q('city').textContent(), 'TOKYO');
+  assert.ok((await remaining()) < distance);
+  assert.deepEqual((await journey()).drive.rows, tokyo.drive.rows);
   await advanceUntil(async () => (await q('city').innerText()) !== 'TOKYO');
   assert.equal(await q('city').innerText(), 'CHIBA');
   assert.ok(await q('overlay').isHidden());
   const chiba = await journey();
+  assert.equal(chiba.road, undefined);
   assert.equal(chiba.driveId, start.driveId);
   assert.deepEqual(
     chiba.drive.rows.map((r) => r.name),

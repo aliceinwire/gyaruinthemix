@@ -85,9 +85,9 @@ const phrases = {
   jpBonus: ['走破特典', 'Region bonus', 'Bonus regionale'],
   jpProgress: ['都道府県', 'Prefectures', 'Prefetture'],
   jpSave: [
-    '街を抜けるたびに自動でセーブ',
-    'Your drive is saved after each city.',
-    'Il viaggio si salva dopo ogni città.',
+    '次の街への移動中も自動セーブ',
+    'Autosave keeps your place between cities.',
+    'Salvataggio automatico anche tra le città.',
   ],
   jpCruise: ['ドライブ', 'Cruise', 'Viaggio'],
   jpHome: ['ただいま、東京', 'Back in Tokyo', 'Di nuovo a Tokyo'],
