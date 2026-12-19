@@ -51,6 +51,24 @@ export async function checkHappyRally(page) {
     .locator('[data-car-art]')
     .evaluateAll((els) => els.map((el) => el.toDataURL()));
   assert.notEqual(carArt[0], carArt[1]);
+  assert.equal(await page.locator('.garage-parts [data-target]').count(), 6);
+  assert.match(await page.locator('#tuning-total').innerText(), /0\/12 pt/);
+  for (const [part, values] of [
+    ['brakes', '+0% → +20%'],
+    ['armor', '0 HP → 1 HP'],
+    ['recharge', '+9/s → +11/s'],
+    ['chainWindow', '1.0 s → 1.2 s'],
+  ]) {
+    const button = page.locator('[data-target="' + part + '"]');
+    assert.equal(await button.locator('.part-value').innerText(), values);
+    await button.click();
+    assert.equal(await button.getAttribute('aria-pressed'), 'true');
+    assert.ok(
+      (await page.locator('#garage-next').innerText()).startsWith(
+        await button.locator('strong').innerText(),
+      ),
+    );
+  }
   await page.locator('[data-target="acceleration"]').click();
   await page.locator('.garage-album summary').click();
   await page.locator('summary[data-copy="tankBase"]').click();
@@ -168,6 +186,11 @@ export async function checkHappyRally(page) {
   await page.locator('#open-garage').click();
   await page.locator('[name="garage-car"][value="roadster"]').check();
   await page.locator('#rebuild-specialty').selectOption('launch');
+  assert.match(
+    await page.locator('#tuning-total').innerText(),
+    /Rebuild ready.*12 pt/,
+  );
+  assert.ok(await page.locator('[data-target="brakes"]').isEnabled());
   assert.match(await page.locator('#rebuild-effect').innerText(), /Brake/);
   const comparison = (key) =>
     page.locator('[data-compare="' + key + '"] td').allTextContents();
@@ -226,15 +249,33 @@ export async function checkHappyRally(page) {
   assert.equal(await checkpoint(), original);
   assert.ok(await page.locator('#tank-rebuild').isHidden());
   assert.equal(await page.locator('[data-crown]:visible').count(), 0);
+  const rivalProgress = await page.locator('#rival-title').innerText();
+  assert.match(rivalProgress, /draft kit/);
 
   // Regional stamps earned in previous sessions appear alongside classic stamps.
   await page.locator('#garage-dialog form button').click();
-  for (const city of ['SHINJUKU', 'CHOFU', 'KAWASAKI'])
-    garage.winRival('roadster', city, 'miki');
   for (const [round, perk] of ['launch', 'slalom', 'draftKit'].entries()) {
     assert.ok(garage.rebuild('roadster', round, perk));
+    if (round === 2) garage.target('roadster', 'chainWindow');
     for (let i = 0; i < 6; i++)
       garage.clear(garage.state().build, 'tuning' + round, i);
+    if (round === 1) {
+      await page.evaluate(
+        (pairs) => {
+          for (const [key, value] of pairs) localStorage.setItem(key, value);
+        },
+        [...entries],
+      );
+      await page.locator('#open-garage').click();
+      assert.equal(
+        await page.locator('#tuning-total').innerText(),
+        rivalProgress,
+      );
+      assert.ok(await page.locator('#rebuild-choices').isHidden());
+      await page.locator('#garage-dialog form button').click();
+      for (const city of ['SHINJUKU', 'CHOFU', 'KAWASAKI'])
+        garage.winRival('roadster', city, 'miki');
+    }
   }
   await page.evaluate(
     ({ cities, pairs }) => {
@@ -253,6 +294,8 @@ export async function checkHappyRally(page) {
   assert.ok(Math.abs(box.width / box.height - 29 / 16) < 0.05);
   const gen = page.locator('[data-generation="roadster"]');
   assert.equal(await gen.innerText(), 'GEN 3');
+  assert.match(await page.locator('#chain-guide').textContent(), /1\.6 s/);
+  assert.deepEqual(await comparison('chainWindow'), ['Lv 3', 'Lv 0']);
   assert.match(await page.locator('#prestige-guide').innerText(), /Gen 4/);
   assert.deepEqual(await comparison('repeatPoints'), ['+4', '+5']);
   assert.deepEqual(await comparison('stampPoints'), ['+5', '+6']);
@@ -263,6 +306,20 @@ export async function checkHappyRally(page) {
     await page.locator('#rebuild-effect').innerText(),
     /\+1 boost.*\+25/,
   );
+  for (const [perk, points, unit] of [
+    ['passTune', 50, 'boost'],
+    ['landingTune', 150, 'HP'],
+  ]) {
+    await page.locator('#rebuild-specialty').selectOption(perk);
+    assert.ok(await page.locator('[data-compare="' + perk + '"]').isVisible());
+    assert.deepEqual(await comparison(perk), ['+0', '+1']);
+    assert.deepEqual(await comparison('score'), ['+0', '+' + points]);
+    assert.ok(
+      (await page.locator('#rebuild-effect').innerText()).includes(
+        '+1 ' + unit,
+      ),
+    );
+  }
   await page.locator('#rebuild-specialty').selectOption('burstTune');
   assert.ok(await page.locator('[data-compare="heartTune"]').isHidden());
   assert.deepEqual(await comparison('burstTune'), ['+0', '+1']);
@@ -274,6 +331,7 @@ export async function checkHappyRally(page) {
   await page.locator('#garage-rebuild').click();
   await page.locator('#rebuild-bonuses').waitFor();
   assert.equal(await gen.innerText(), 'GEN 4');
+  assert.match(await page.locator('#chain-guide').textContent(), /within 1 s/);
   assert.ok(await crown.isVisible());
   assert.equal(await page.locator('.tune-meter .earned').count(), 0);
   assert.ok(await page.locator('#rebuild-choices').isHidden());
