@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import sharp from 'sharp';
+import { fileURLToPath } from 'node:url';
 import { createCarArt } from '../src/games/happy/car-evolution.js';
+import { PARKED_CREW, paintPanels } from '../src/games/happy/car-paint.js';
 import { cometArt } from '../src/games/happy/comet-art.js';
 import { CARS } from '../src/games/happy/garage.js';
 import atlas from '../src/games/happy/sprites.json' with { type: 'json' };
@@ -18,6 +21,13 @@ function canvas() {
     getContext() {
       return this;
     },
+    get canvas() {
+      return this;
+    },
+    getImageData() {
+      return { data: new Uint8ClampedArray(this.width * this.height * 4) };
+    },
+    putImageData() {},
     copies: [],
     drawImage(...args) {
       this.copies.push(args);
@@ -27,6 +37,65 @@ function canvas() {
     },
   };
 }
+
+test('rival paint follows the native body shading without tinting the crew, lights or transparent pixels', async () => {
+  const source = fileURLToPath(
+    new URL('../public/game/art/sprites.png', import.meta.url),
+  );
+  for (const [pose, cell] of [...atlas.cars, atlas.sideCar].entries()) {
+    const { x: left, y: top, width, height } = cell;
+    const original = await sharp(source)
+      .extract({ left, top, width, height })
+      .ensureAlpha()
+      .raw()
+      .toBuffer();
+    const coat = (input, model, finish) => {
+      let pixels;
+      paintPanels(
+        {
+          canvas: cell,
+          getImageData: () => ({ data: Buffer.from(input) }),
+          putImageData: (image) => {
+            pixels = image.data;
+          },
+        },
+        pose,
+        model,
+        finish,
+      );
+      const shades = new Set();
+      let changed = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        assert.equal(pixels[i + 3], original[i + 3]);
+        const x = (i / 4) % width,
+          y = Math.floor(i / 4 / width);
+        const lamp = REAR_LAMPS[pose]?.some(
+          (l) => x >= l.x && x < l.x + l.w && y >= l.y && y < l.y + l.h,
+        );
+        const crew =
+          pose === 3 &&
+          PARKED_CREW.some(
+            ([a, b, w, h]) => x >= a && x < a + w && y >= b && y < b + h,
+          );
+        const color = pixels.readUInt32BE(i);
+        if (crew || lamp || !original[i + 3])
+          assert.equal(color, original.readUInt32BE(i));
+        if (color !== input.readUInt32BE(i)) {
+          changed++;
+          shades.add(color);
+        }
+      }
+      assert.ok(changed > 150, finish + ' on pose ' + pose);
+      assert.ok(shades.size >= 6);
+      return pixels;
+    };
+    const sprint = coat(original, 'roadster', 'sprint');
+    for (const { id } of RIVALS) {
+      const base = coat(original, 'roadster', id);
+      assert.deepEqual(coat(sprint, 'sprint', id), base);
+    }
+  }
+});
 
 test('Comet bodywork fits the chassis, both lamp masks and the parked crew', (t) => {
   const previous = globalThis.document;

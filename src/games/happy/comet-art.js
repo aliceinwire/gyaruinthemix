@@ -1,4 +1,5 @@
 import { createCanvas } from './canvas.js';
+import { PARKED_CREW } from './car-paint.js';
 
 // Native body pixels. Keep the cockpit, lamps and pipes on the common chassis
 // anchors so passengers, indicators and exhaust effects follow each view.
@@ -155,15 +156,7 @@ export function cometArt(art) {
   parked.drawImage(sideCar, 0, 0, 52, 24, 0, 18, 52, 24);
   parked.drawImage(sideCar, 53, 0, 23, 24, 52, 18, 23, 24);
   // Restore the two original crew members in front of the parked car.
-  for (const [x, y, w, h] of [
-    [18, 0, 35, 25],
-    [26, 25, 9, 9],
-    [40, 25, 10, 7],
-    [24, 34, 10, 5],
-    [22, 39, 12, 5],
-    [38, 32, 13, 7],
-    [36, 39, 15, 5],
-  ])
+  for (const [x, y, w, h] of PARKED_CREW)
     parked.drawImage(art.cars[3], x, y, w, h, x, y, w, h);
   return { cars, sideCar };
 }
