@@ -61,24 +61,9 @@ export function createMeet(storage) {
     db.read('club.' + format) === '1' ? 0 : format === 'Relay' ? 3 : 1;
   const canRelay = (roster) =>
     roster.invited.length >= 2 && tickets() >= cost('Relay');
-  const booking = (roster) =>
-    db.read('format') === 'Relay' && canRelay(roster) ? 'Relay' : 'Duel';
-
   return {
-    menu(t, { garage }) {
-      const roster = garage.rivals();
-      const selected = booking(roster);
-      const actions = formats.map((id) => ({
-        id,
-        label:
-          t('meet' + id) +
-          ' · ' +
-          (cost(id)
-            ? t('meetTickets') + ' ' + cost(id) + ' · ' + wins(id) + '/2'
-            : t('meetFree')),
-        selected: id === selected,
-        disabled: id === 'Relay' && !canRelay(roster),
-      }));
+    menu(t) {
+      const actions = [];
       for (const id of formats)
         if (cost(id) && wins(id) === 2)
           actions.push({
@@ -93,26 +78,36 @@ export function createMeet(storage) {
           t('meetTickets') +
           ' ' +
           tickets(),
+        ...formats.map(
+          (id) =>
+            t('meet' + id) +
+            (cost(id) ? ' ' + wins(id) + '/2' : ' · ' + t('meetFree')),
+        ),
         t('meetGuide'),
       ];
       if (formats.some(cost)) text.push(t('meetReset'));
-      return { title: t('meetTitle'), text: text.join(' '), actions };
+      return {
+        title: t('meetTitle'),
+        summary: text.slice(0, 3).join(' · '),
+        text: text.join(' '),
+        actions,
+      };
     },
-    act(id, { garage }) {
-      if (id === 'Duel' || (id === 'Relay' && canRelay(garage.rivals())))
-        db.write('format', id);
+    act(id) {
       const gift = formats.find((format) => id === 'give' + format);
       if (!gift || !cost(gift) || wins(gift) < 2) return;
       db.write('club.' + gift, '1');
-      db.write('format', gift);
       db.write('fans', '0');
       db.write('tickets', '1');
       for (const format of formats) db.write('wins.' + format, '0');
     },
     begin(run) {
       const road = sceneForStage(run.checkpoint, run.routeChoices);
-      const format = booking(run.rivals);
-      run.club.state = {
+      const format =
+        road.index > 1 && canRelay(run.rivals) && !run.club.team?.lead
+          ? 'Relay'
+          : 'Duel';
+      run.club.meet = {
         city: road.name,
         format,
         target: road.index === 0 ? 0 : goal(format),
@@ -123,7 +118,7 @@ export function createMeet(storage) {
       };
     },
     beforeRival(run, { road }) {
-      const s = run.club.state;
+      const s = run.club.meet;
       if (
         s.target !== 2 ||
         s.count !== 1 ||
@@ -140,7 +135,7 @@ export function createMeet(storage) {
       s.gate = run.progress + 1.5;
     },
     tick(run, { won }) {
-      const s = run.club.state;
+      const s = run.club.meet;
       if (s.original && run.duel) {
         run.rivals = s.original;
         s.original = null;
@@ -155,7 +150,7 @@ export function createMeet(storage) {
       }
     },
     finish(run, result) {
-      const s = run.club.state;
+      const s = run.club.meet;
       if (s.settled || s.city !== result.name) return;
       s.settled = true;
       // A shortened road can end before a second driver reaches the grid.
@@ -179,7 +174,7 @@ export function createMeet(storage) {
       return { key: 'meetCrowd', value: fans() };
     },
     cue(run, t) {
-      const s = run.club.state;
+      const s = run.club.meet;
       if (!s.target) return t('meetGather');
       return (
         t('meet' + s.format) +
@@ -195,13 +190,13 @@ export function createMeet(storage) {
 
 // Sort the line and both pennants with the roadside scenery at their actual depth.
 export function meetGate(run) {
-  const world = PLAYER_Z + distanceAt(run.club.state.gate);
+  const world = PLAYER_Z + distanceAt(run.club.meet.gate);
   const z = world - distanceAt(run.progress);
   if (z >= 20 && z <= 450) return { type: 'meet', z, world };
 }
 
 export function drawMeet(ctx, run, project, text) {
-  const s = run.club.state;
+  const s = run.club.meet;
   const gate = meetGate(run);
   if (!gate) return;
   const { z } = gate;

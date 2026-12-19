@@ -143,8 +143,11 @@ function race(run, duel, gap, pace, dt, roadWidth) {
   duel.passDirection = duel.preview = null;
   const width = contactWidth(duel.rival.width, roadWidth);
   if (run.airborne) {
-    duel.charge = duel.burst = 0;
-    duel.phase = 'chase';
+    // A ramp can carry an already charged pass over the other car.
+    if (duel.phase !== 'passing' || duel.burst <= 0) {
+      duel.charge = duel.burst = 0;
+      duel.phase = 'chase';
+    }
     if (gap <= -BUMPER && Math.abs(run.lane) <= 1.32) winPass(run, duel);
     return;
   }

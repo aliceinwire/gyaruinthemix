@@ -279,7 +279,14 @@ export async function checkHappyJapan(page) {
   await q('pause').click();
   await q('jp-open').click();
   await q('jp-album').click();
-  assert.equal(await q('jp-ending').inputValue(), 'kanto-0');
+  // The Tokyo pass also completed the restoration goal on this Tour.
+  assert.deepEqual(
+    await q('jp-ending')
+      .locator('option[value^="kanto-"]')
+      .evaluateAll((options) => options.map((o) => o.value)),
+    ['kanto-0', 'kanto-2'],
+  );
+  assert.equal(await q('jp-ending').inputValue(), 'kanto-2');
   await page.locator('#jp-dialog form button').click();
 
   // Resume before the last crossing with the other eight regions complete.

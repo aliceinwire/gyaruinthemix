@@ -415,6 +415,12 @@ export function saveRun(storage, run) {
 }
 export function writeSave(storage, data) {
   try {
+    // A backgrounded Tour must not replace a different drive's checkpoint
+    // with its last road position when the tab closes.
+    if (data.road) {
+      const current = loadSave(storage);
+      if (current && current.driveId !== data.driveId) return false;
+    }
     storage.setItem(SAVE_KEY, JSON.stringify(data));
     return true;
   } catch {

@@ -83,7 +83,7 @@ const report = { race: 'teamRace', service: 'teamService', both: 'teamBoth' };
 // The scout stays on the other carriageway. The two roads overlap near
 // the split, so only reveal her after her full footprint clears our road.
 export function drawScout(ctx, run, m, project, carArt) {
-  const { fork, scout } = run.club.state;
+  const { fork, scout } = run.club.team;
   const side = fork && run.routeChoices[fork.id];
   if (!side || run.crash) return;
   const age = run.progress - fork.time;
@@ -228,7 +228,7 @@ export function createTeam(storage) {
         (id) => ticket === [run.driveId, side, id].join('.'),
       );
     const car = parked(ctx);
-    run.club.state = {
+    run.club.team = {
       scout: car ? ctx.garage.state(car).build : { id: 'sprint' },
       lead,
       crew: captain ? drivers : [lead],
@@ -240,20 +240,24 @@ export function createTeam(storage) {
       from: invite && otherExit(fork, side),
       start: run.elapsed,
     };
+    if (ctx.teamLead === false) {
+      run.club.team.lead = null;
+      return;
+    }
     if (
       lead &&
       (!run.rivals.preferred || run.rivals.preferred.id === lead.id)
     ) {
       const next = run.rivals.invited.find((r) => r.id !== lead.id);
       if (next) run.rivals = { ...run.rivals, preferred: next };
-      else run.club.state.lead = null;
+      else run.club.team.lead = null;
     }
   }
 
   // Use the rival's real body, wake and pass checks, without crediting a teammate
   // as a competitive win. Leave time for the challenger even if the tow is missed.
   function beforeRival(run, { road, control, pace, dt }) {
-    const s = run.club.state;
+    const s = run.club.team;
     if (!s.lead || !road.index || run.trial) return false;
     if (!run.duel && road.end - run.progress < 10) {
       s.lead = null;
@@ -295,7 +299,7 @@ export function createTeam(storage) {
   }
 
   function tick(run, { won }) {
-    const s = run.club.state;
+    const s = run.club.team;
     if (won && s.invite && s.invite !== 'service' && s.paid === undefined) {
       run.score += 500;
       s.paid = run.elapsed;
@@ -303,7 +307,7 @@ export function createTeam(storage) {
   }
 
   function finish(run, result) {
-    const { fork, mission } = run.club.state;
+    const { fork, mission } = run.club.team;
     if (run.trial) return;
     let reward;
     if (result.win) {
@@ -324,7 +328,7 @@ export function createTeam(storage) {
   }
 
   function cue(run, t) {
-    const { fork, from, invite, start, paid } = run.club.state;
+    const { fork, from, invite, start, paid } = run.club.team;
     if (run.elapsed - paid < 2) return t('teamWin');
     if (invite && run.elapsed - start < 4)
       return from + ' · ' + t(report[invite]);

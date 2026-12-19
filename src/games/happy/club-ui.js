@@ -1,4 +1,3 @@
-import { cityNamed } from './itinerary.js';
 import { RIVALS } from './rivals.js';
 
 function position(id, i, t) {
@@ -23,84 +22,84 @@ function position(id, i, t) {
 
 export function clubControls(club, t, changed) {
   const root = document.getElementById('club');
-  const title = document.getElementById('club-title');
   const order = document.getElementById('club-order');
-  const text = document.getElementById('club-text');
-  const actions = document.getElementById('club-actions');
-  const note = document.getElementById('club-note');
+  const progress = document.getElementById('club-progress');
+  const upgrades = document.getElementById('club-upgrades');
   const preview = document.getElementById('club-project-art');
 
-  let lockedMode;
   root.addEventListener('click', (event) => {
-    const button = event.target.closest('button');
+    const button = event.target.closest('button[data-action]');
     if (!button || button.disabled) return;
-    const { mode, action } = button.dataset;
-    if (mode && lockedMode) return;
-    if (mode) club.select(mode);
-    else club.act(root.dataset.selected, action, lockedMode);
+    const { source, action } = button.dataset;
+    club.act(source, action);
     changed();
-    // Restore keyboard focus when an upgrade replaces its own button.
-    if (action) {
-      const next = [...actions.children].find(
-        (item) => item.dataset.action === action && !item.disabled,
-      );
-      (next || root.querySelector('[data-mode][aria-pressed="true"]')).focus({
-        preventScroll: true,
-      });
-    }
+    const next = [...root.querySelectorAll('button')].find(
+      (b) =>
+        b.dataset.source === source &&
+        b.dataset.action === action &&
+        !b.disabled,
+    );
+    (next || root.querySelector('summary')).focus({ preventScroll: true });
   });
 
   return (run, renderer, build, livery) => {
     root.hidden = run.trial;
     if (root.hidden) return;
-    lockedMode =
-      !run.drive && run.japan && run.status === 'paused' && run.japan.goal
-        ? run.japan.activity
-        : undefined;
-    const mode = lockedMode ?? club.selected();
-    root.dataset.selected = mode;
-    for (const button of root.querySelectorAll('[data-mode]')) {
-      button.disabled = !!lockedMode && button.dataset.mode !== mode;
-      button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
-    }
-    const fixed = lockedMode && ['meet', 'team', 'show', 'tour'].includes(mode);
-    const menu = fixed
-      ? { title: run.japan.label, text: run.japan.hint }
-      : club.menu(t, mode);
-    title.hidden = !menu;
-    title.textContent = menu?.title || '';
-    text.textContent = menu?.text || t('clubTour');
-    order.hidden = !menu?.order;
-    order.replaceChildren(
-      ...(menu?.order || []).map((id, i) => position(id, i, t)),
-    );
-    preview.hidden = !menu?.project;
-    if (renderer && menu?.project)
+    const series = club.menu(t, 'series');
+    order.setAttribute('aria-label', series.title);
+    order.replaceChildren(...series.order.map((id, i) => position(id, i, t)));
+    progress.replaceChildren();
+    upgrades.replaceChildren();
+    const project = club.menu(t, 'project');
+    preview.hidden = !project.project;
+    if (renderer && project.project)
       renderer.drawGarageCar(
         preview,
         build.id,
         build.generation,
         livery,
-        menu.project,
+        project.project,
       );
-    actions.replaceChildren(
-      ...(menu?.actions || []).map((item) => {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.dataset.action = item.id;
-        button.textContent = item.label;
-        button.disabled = Boolean(item.disabled);
-        if (item.selected != null)
-          button.setAttribute('aria-pressed', String(item.selected));
-        return button;
-      }),
-    );
-    const paused = run.status === 'paused';
-    note.hidden = !paused && !menu;
-    note.textContent = lockedMode
-      ? t('jpGoalMode')
-      : paused && run.checkpoint < cityNamed('KAGOSHIMA').index
-        ? t('clubNext').replace('{mode}', t('club_' + (run.club?.id || 'tour')))
-        : t('clubRoads');
+
+    // Standings and earned upgrades are a single list. Nothing here changes
+    // which encounters the next city can offer.
+    for (const source of ['series', 'show', 'meet', 'pit', 'team', 'project']) {
+      const item =
+        source === 'series'
+          ? series
+          : source === 'project'
+            ? project
+            : club.menu(t, source);
+      const actions = item.actions.filter((action) => {
+        if (source === 'pit' && ['pitBay', 'pitGap'].includes(action.id))
+          return false;
+        if (source === 'team' && ['race', 'service'].includes(action.id))
+          return false;
+        if (source === 'project' && action.selected) return false;
+        return !action.disabled;
+      });
+      if (!actions.length && ['pit', 'team'].includes(source)) continue;
+      const row = document.createElement('div');
+      const label = document.createElement('p');
+      label.textContent =
+        !actions.length && item.summary ? item.summary : item.text;
+      row.append(label);
+      if (actions.length) {
+        const buttons = document.createElement('div');
+        buttons.className = 'tour-actions';
+        for (const action of actions) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.dataset.source = source;
+          button.dataset.action = action.id;
+          button.textContent = action.label;
+          if (action.selected != null)
+            button.setAttribute('aria-pressed', String(action.selected));
+          buttons.append(button);
+        }
+        row.append(buttons);
+      }
+      (source === 'project' ? upgrades : progress).append(row);
+    }
   };
 }

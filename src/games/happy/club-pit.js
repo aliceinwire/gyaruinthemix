@@ -1,4 +1,5 @@
 import { DRIVE_CITIES, sceneForStage } from './itinerary.js';
+import { exitTime } from './drive-network.js';
 import { profileStorage } from './profile-storage.js';
 import { NAV, PLAYER_Z } from './route.js';
 import { passingLaneClear, TRAFFIC } from './traffic.js';
@@ -15,7 +16,6 @@ export const pitCopy = {
     pitChief: 'チーフに昇格',
     pitChiefTitle: 'チーフ',
     pitReset: '育成をやり直しても2人で整備',
-    pitWatch: 'ちゃなに覚えてほしい予告を選んでな',
     pitBay: 'ピット予告',
     pitGap: '追い抜き予告',
     pitBook: 'メモをまとめて予告をずっと使う',
@@ -38,7 +38,6 @@ export const pitCopy = {
     pitChief: 'Promote crew chief',
     pitChiefTitle: 'Crew chief',
     pitReset: 'Restart training with paired service forever',
-    pitWatch: 'Choose which call Chana learns',
     pitBay: 'Early pit call',
     pitGap: 'Early gap call',
     pitBook: 'Publish roadbook to keep this call',
@@ -61,7 +60,6 @@ export const pitCopy = {
     pitChief: 'Promuovi il caposquadra',
     pitChiefTitle: 'Caposquadra',
     pitReset: 'Riparti da zero mantenendo il lavoro in coppia',
-    pitWatch: 'Scegli quale avviso impara Chana',
     pitBay: 'Avviso box',
     pitGap: 'Avviso varco',
     pitBook: 'Pubblica il roadbook per conservare l’avviso',
@@ -77,10 +75,15 @@ export const pitCopy = {
 
 // Keep the service lane clear of route decisions and scheduled traffic.
 // A displaced vehicle can still close it during the approach.
-function serviceBay(road) {
+function serviceBay(road, run) {
   const fork = !road.region && NAV.FORKS.find((f) => f.city === road.name);
-  const start = fork ? fork.time + 3.75 : road.start + 4;
+  const start = Math.max(
+    fork ? fork.time + 3.75 : 0,
+    road.start + (run.club.show ? 8 : 4),
+  );
+  const gate = exitTime(run, road);
   for (let time = start; time < road.end - 1.5; time += 0.5) {
+    if (gate !== undefined && time > gate - 3) break;
     for (const lane of [-1, 1]) {
       if (
         !TRAFFIC.some(
@@ -132,7 +135,7 @@ export function createPit(storage) {
       const text = [
         t('pitGuide') + ' ' + t('pitTraining') + ' ' + training + '/2',
         t(grade) + (chief ? ' · ' + t('pitChiefTitle') + ' ✓' : ''),
-        t('pitWatch'),
+        t(watch) + ' ' + notes(watch) + '/2',
       ];
       const actions = watches.map((id) => ({
         id,
@@ -166,8 +169,8 @@ export function createPit(storage) {
       const { chief, training, watch, published, notes } = state();
       const road = sceneForStage(run.checkpoint, run.routeChoices);
       const rank = (key) => (published(key) || key === watch ? notes(key) : 0);
-      run.club.state = {
-        ...serviceBay(road),
+      run.club.pit = {
+        ...serviceBay(road, run),
         city: road.name,
         watch,
         lead: 1.8 + rank('pitBay') * 0.75,
@@ -177,7 +180,7 @@ export function createPit(storage) {
       };
     },
     beforeTraffic(run, { input, dt }) {
-      const bay = run.club.state;
+      const bay = run.club.pit;
       if (bay.done || bay.time == null) return;
       if (bay.started == null) {
         if (
@@ -205,12 +208,12 @@ export function createPit(storage) {
       run.speed = 310;
     },
     beforeRival(run) {
-      const bay = run.club.state;
+      const bay = run.club.pit;
       if (run.duel && bay.gap)
         run.duel.notes = Math.max(run.duel.notes, bay.gap);
     },
     tick(run) {
-      const bay = run.club.state;
+      const bay = run.club.pit;
       if (
         bay.watch === 'pitGap'
           ? run.duel
@@ -219,7 +222,7 @@ export function createPit(storage) {
         bay.observed = true;
     },
     finish(run, result) {
-      const bay = run.club.state;
+      const bay = run.club.pit;
       if (bay.city !== result.name) return;
       if (bay.done) db.write('stop.' + bay.city, '1');
       if (bay.observed) db.write(bay.watch + '.' + bay.city, '1');
@@ -229,7 +232,7 @@ export function createPit(storage) {
         return { key: bay.watch, value: crew.notes(bay.watch) + '/2' };
     },
     cue(run, t) {
-      const bay = run.club.state;
+      const bay = run.club.pit;
       if (bay.done) return run.elapsed - bay.done < 1.2 ? t('pitDone') : '';
       if (bay.started != null)
         return t(
@@ -248,7 +251,7 @@ export function createPit(storage) {
 }
 
 export function drawPit(ctx, run, project) {
-  const bay = run.club.state;
+  const bay = run.club.pit;
   if (bay.done || bay.started != null || !open(run, bay)) return;
   const z = PLAYER_Z + Math.max(0, bay.time - run.progress) * 42;
   ctx.save();
@@ -277,7 +280,7 @@ export function drawPit(ctx, run, project) {
 }
 
 export function drawMechanics(ctx, run, x, y) {
-  const bay = run.club.state;
+  const bay = run.club.pit;
   if (bay.started == null || bay.done || run.crash) return;
   const age = run.elapsed - bay.started;
   const bob = run.reducedMotion ? 0 : Math.round(Math.sin(age * 14) * 2);

@@ -63,7 +63,7 @@ test('postcards keep the finish car and its fitted panels across reloads and lat
   const { japan, enter, finish, storage } = setup();
   const trip = enter('chubu', 1, JAPAN_SCENES.chubu.length - 1);
   trip.build = { ...trip.build, id: 'sprint', generation: 2, livery: 'aya' };
-  trip.club.state.project = { id: 9, model: 1, stage: 4 };
+  trip.club.shop.project = { id: 9, model: 1, stage: 4 };
   finish(trip);
   const card = { region: 'chubu', goal: 0 };
   const appearance = {
@@ -106,7 +106,8 @@ test('nine regions each have three localized endings, plus the Tokyo finale', ()
       const choices = goals.options(region, translate);
       assert.equal(choices.length, region === 'tokyo' ? 1 : 3);
       for (const [id, option] of choices.entries()) {
-        for (const key of ['title', 'scene', 'objective', 'perk', 'activity'])
+        assert.ok(!('activity' in option));
+        for (const key of ['title', 'scene', 'objective', 'perk'])
           assert.ok(option[key]?.length > 0, key);
         assert.equal(goals.earned(region, id), id === 0);
         assert.equal(option.progress, id ? '0/' + option.target : '');
@@ -128,35 +129,44 @@ test('nine regions each have three localized endings, plus the Tokyo finale', ()
 test('a failed goal becomes available on a later road without revisiting the cleared region', () => {
   const { japan, club, storage, enter, finish } = setup();
   const jump = enter('hokkaido', 1, 0);
-  assert.equal(jump.club.state.style, 'truck');
+  assert.ok(jump.club.show && jump.club.pit);
   jump.lane = 1;
-  for (let i = 0; i < 500 && !jump.club.state.hits; i++) step(jump, {}, 1 / 60);
-  assert.equal(jump.club.state.hits, 1);
+  for (let i = 0; i < 500 && !jump.club.show.jumps; i++) step(jump, {}, 1 / 60);
+  assert.equal(jump.club.show.jumps, 1);
   finish(jump);
   for (const i of [1, 2, 3]) finish(enter('hokkaido', 1, i));
   assert.equal(japan.available('hokkaido', 0), true);
   assert.equal(japan.available('hokkaido', 1), false);
   assert.equal(japan.options('hokkaido', en)[1].progress, '1/3');
   const retry = enter('hokkaido', 1);
-  retry.club.state.hits = 2;
+  retry.club.show.jumps = 2;
   finish(retry);
   assert.equal(japan.options('hokkaido', en)[1].progress, '1/3');
-  club.select('show');
-  club.act('show', 'truck');
   const next = japan.open({ region: 'tohoku', goal: 0 });
   for (let i = 0; i < 2; i++) {
     japan.begin(next, club);
-    assert.ok(next.club.state.landings >= 1);
-    next.club.state.hits = 1;
+    assert.ok(next.club.show.landings >= 1);
+    next.club.show.jumps = 1;
     finish(next);
   }
   assert.equal(createJapan(storage).available('hokkaido', 1), true);
   assert.equal(japan.options('hokkaido', en)[1].progress, '3/3');
   const echo = enter('chugoku', 2);
-  assert.equal(echo.club.state.style, 'echo');
-  echo.club.state.hits = 3;
+  assert.ok(echo.club.show && echo.club.series);
+  echo.club.show.gold = 3;
   finish(echo);
   assert.ok(echo.japan.controls.earned('chugoku', 2));
+});
+
+test('a single Tour checkpoint credits gold hearts, a landing and a duel together', () => {
+  const { enter, finish, japan } = setup();
+  const run = enter('kanto', 0, 1);
+  Object.assign(run.club.show, { jumps: 1, gold: 2 });
+  pass(run);
+  finish(run);
+  assert.equal(japan.options('chugoku', en)[2].progress, '2/3');
+  assert.equal(japan.options('hokkaido', en)[1].progress, '1/3');
+  assert.equal(japan.options('kansai', en)[1].progress, '1/2');
 });
 
 test('actual teammates and relay drivers must pass before checkpoint settlement', () => {
@@ -182,7 +192,7 @@ test('actual teammates and relay drivers must pass before checkpoint settlement'
     assert.ok(!goals.earned(region, goal));
     club.finish(run, run.checkpointResult);
     japan.settle(run, run.checkpointResult);
-    assert.ok(goals.earned(region, goal));
+    assert.ok(goals.earned(region, goal), region);
     if (region === 'chubu') {
       assert.equal(run.japanLeg.winIds.size, 1);
       assert.equal(japan.options('tohoku', en)[1].progress, '1/2');
@@ -198,7 +208,7 @@ test('team invitations rotate guest leads, crediting each driver once', () => {
     [2, 'aya'],
   ]) {
     const run = enter('tohoku', 1, index);
-    const lead = run.club.state.lead;
+    const lead = run.club.team.lead;
     assert.equal(lead.id, id);
     assert.notEqual(run.rivals.preferred.id, id);
     run.duel = { rival: lead, teammate: true, assisted: true };
@@ -241,9 +251,9 @@ test('league position, clean passes and an explicitly risked purse count separat
   const goals = first.japan.controls;
   assert.ok(goals.earned('tohoku', 2));
   assert.ok(!goals.earned('kyushu', 1));
-  club.act('series', 'risk', 'series');
+  club.act('series', 'risk');
   const second = enter('kanto', 1, 2);
-  assert.equal(second.club.state.risk, true);
+  assert.equal(second.club.series.risk, true);
   pass(second, 'aya');
   finish(second);
   assert.ok(goals.earned('kyushu', 1));
@@ -268,8 +278,8 @@ test('project endings distinguish a repaired car, an improved bid and a second m
   finish(keep);
   assert.ok(goals.earned('kyushu', 2));
   assert.ok(!goals.earned('chubu', 1));
-  club.act('project', 'sell0', 'project');
-  club.act('project', 'buy1', 'project');
+  club.act('project', 'sell0');
+  club.act('project', 'buy1');
   finish(enter('chubu', 1, 3));
   const next = enter('chubu', 1, 4);
   pass(next);
@@ -282,8 +292,8 @@ test('crew training, local duel wins and nine regional perks use the relevant ac
   const all = chapters;
   for (let i = 0; i < 2; i++) {
     const pit = enter('hokkaido', 2, i);
-    assert.equal(pit.club.state.paired, i === 1);
-    pit.club.state.done = 3;
+    assert.equal(pit.club.pit.paired, i === 1);
+    pit.club.pit.done = 3;
     finish(pit);
     assert.equal(pit.japan.controls.earned('hokkaido', 2), i === 1);
     assert.equal(pit.japan.controls.earned('shikoku', 2), i === 1);
@@ -292,11 +302,11 @@ test('crew training, local duel wins and nine regional perks use the relevant ac
     finish(host);
     assert.equal(host.japan.controls.earned('kansai', 1), i === 1);
   }
-  assert.equal(enter('kansai', 1, 2, all).club.state.fee, 0);
+  assert.equal(enter('kansai', 1, 2, all).club.meet.fee, 0);
   assert.equal(enter('tohoku', 2, 1, all).chain.points, 1);
   const show = enter('hokkaido', 1, 0, all);
-  assert.equal(show.club.state.echo, true);
-  assert.equal(show.club.state.landings, 1);
+  assert.equal(show.club.show.echo, true);
+  assert.equal(show.club.show.landings, 1);
   const car = enter('chubu', 1, 1, all);
   Object.assign(car, { health: 60, boost: 40 });
   car.japan.controls.tick(car, { heart: true });
@@ -304,8 +314,9 @@ test('crew training, local duel wins and nine regional perks use the relevant ac
   pass(car);
   assert.equal(car.boost, 65);
   assert.equal(car.health, 65);
-  assert.equal(car.chain.points, 1);
-  assert.equal(setup().enter('hokkaido', 2, 0, all).club.state.paired, true);
+  // Tohoku's starting charge stacks with Okinawa's first heart.
+  assert.equal(car.chain.points, 2);
+  assert.equal(setup().enter('hokkaido', 2, 0, all).club.pit.paired, true);
 });
 
 test('a sold restoration and invalid progress cannot unlock postcards', () => {
@@ -315,7 +326,7 @@ test('a sold restoration and invalid progress cannot unlock postcards', () => {
   pass(debut);
   finish(debut);
   const sold = enter('chubu', 1, 2);
-  club.act('project', 'sell0', 'project');
+  club.act('project', 'sell0');
   pass(sold);
   finish(sold);
   assert.ok(!sold.japan.controls.earned('kyushu', 2));

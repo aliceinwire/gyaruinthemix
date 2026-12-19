@@ -73,8 +73,7 @@ export function roadDuel(duel, scene) {
 // progress earned on this leg, never the activity object or its callbacks.
 export function roadActivity({ club, japanLeg: leg }) {
   if (!club && !leg) return;
-  const state = club?.state;
-  const result = { id: club?.id, passes: club?.passes ?? leg.passes };
+  const result = { id: club && 'tour', passes: club?.passes ?? leg.passes };
   if (leg) {
     result.leg = {
       firstHeart: leg.firstHeart,
@@ -86,27 +85,20 @@ export function roadActivity({ club, japanLeg: leg }) {
   if (!club) return result;
   result.hearts = club.hearts;
   if (club.win) result.win = { id: club.win.id, slingshot: club.win.slingshot };
-  if (club.id === 'series')
-    result.series = {
-      passes: state.passes,
-      beaten: [...state.beaten],
-      locked: state.locked,
-      encountered: state.encountered,
-      won: state.won,
-      next: state.next,
-      committed: state.fork === null,
-    };
-  if (club.id === 'show') result.hits = state.hits;
-  if (club.id === 'pit')
-    result.pit = { done: state.done, observed: state.observed };
-  if (club.id === 'team')
-    result.team = { paid: state.paid, lead: state.lead?.id };
-  if (club.id === 'meet')
-    result.meet = {
-      first: state.first,
-      count: state.count,
-      second: state.second,
-    };
+  const { series, show, pit, team, meet } = club;
+  result.series = {
+    passes: series.passes,
+    beaten: [...series.beaten],
+    locked: series.locked,
+    encountered: series.encountered,
+    won: series.won,
+    next: series.next,
+    committed: series.fork === null,
+  };
+  result.show = { gold: show.gold, jumps: show.jumps, target: show.target };
+  result.pit = { done: pit.done, observed: pit.observed };
+  result.team = { paid: team.paid, lead: team.lead?.id };
+  result.meet = { first: meet.first, count: meet.count, second: meet.second };
   return result;
 }
 
@@ -120,8 +112,7 @@ export function restoreRoadActivity(run, road) {
     leg.slings = new Set(drivers(data.leg.slings));
     if (!club) leg.passes = count(data.passes);
   }
-  if (!club || club.id !== data?.id) return;
-  const { state } = club;
+  if (!club || !data) return;
   club.passes = count(data.passes);
   if (
     Number.isInteger(data.hearts) &&
@@ -137,7 +128,8 @@ export function restoreRoadActivity(run, road) {
       slingshot: data.win.slingshot === true,
     };
   const { series, pit, team, meet } = data;
-  if (club.id === 'series' && series) {
+  if (series) {
+    const state = club.series;
     state.passes = count(series.passes, 4);
     state.beaten = drivers(series.beaten);
     state.locked = series.locked === true;
@@ -147,16 +139,39 @@ export function restoreRoadActivity(run, road) {
       state.next = series.next;
     if (series.committed === true) state.fork = null;
   }
-  if (club.id === 'show') state.hits = count(data.hits);
-  if (club.id === 'pit' && pit) {
+  if (data.show) {
+    const state = club.show;
+    state.gold = count(data.show.gold);
+    state.jumps = count(data.show.jumps, 2);
+    state.hits = state.gold + state.jumps;
+    const target = data.show.target;
+    if (
+      Number.isFinite(target?.time) &&
+      target.time > run.progress &&
+      target.time - run.progress <= 1.56 &&
+      count(target.depth, 4) &&
+      Array.isArray(target.lanes) &&
+      target.lanes.length > 0 &&
+      target.lanes.length <= 2 &&
+      target.lanes.every((lane) => [-1, 0, 1].includes(lane))
+    )
+      state.target = {
+        time: target.time,
+        depth: target.depth,
+        lanes: [...target.lanes],
+        split: target.split === true,
+      };
+  }
+  if (pit) {
+    const state = club.pit;
     state.observed = pit.observed === true;
     if (Number.isFinite(pit.done)) state.done = pit.done;
   }
-  if (club.id === 'team' && team) {
-    if (Number.isFinite(team.paid)) state.paid = team.paid;
-    if (!team.lead) state.lead = null;
-  }
-  if (club.id === 'meet' && meet) {
+  if (Number.isFinite(team?.paid)) club.team.paid = team.paid;
+  if ((team && !team.lead) || (run.duel && !run.duel.teammate))
+    club.team.lead = null;
+  if (meet) {
+    const state = club.meet;
     state.first = driver(meet.first)?.id;
     state.count = count(meet.count, state.target);
     state.second = meet.second === true;

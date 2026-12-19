@@ -13,7 +13,7 @@ export const projectCopy = {
     projectBay: '初売却で作業場が2台分に',
     projectPair: 'もう1台も走行中に整備',
     projectBuy: '仕入れる',
-    projectDrive: '乗る',
+    projectDrive: '優先して整備',
     projectSell: 'リカに売る',
     projectOffer: 'リカの買取額',
     projectWin: '次の勝利で査定＋2 cr',
@@ -30,7 +30,7 @@ export const projectCopy = {
     projectBay: 'First sale opens a second bay',
     projectPair: 'Both bays fit panels as you drive',
     projectBuy: 'Source',
-    projectDrive: 'Drive',
+    projectDrive: 'Work on first',
     projectSell: 'Sell to Rika',
     projectOffer: 'Rika offers',
     projectWin: 'Win again for +2 cr',
@@ -47,7 +47,7 @@ export const projectCopy = {
     projectBay: 'La prima vendita apre un secondo posto',
     projectPair: 'Monti i pannelli su entrambe le auto guidando',
     projectBuy: 'Compra',
-    projectDrive: 'Guida',
+    projectDrive: 'Dai priorità',
     projectSell: 'Vendi a Rika',
     projectOffer: 'Offerta di Rika',
     projectWin: 'Rivinci per altri 2 cr',
@@ -188,15 +188,15 @@ export function createProject(storage) {
     },
     begin(run) {
       const { bays } = load(db);
-      run.club.state = { project: bays[0], bays, until: run.elapsed + 4 };
+      run.club.shop = { project: bays[0], bays, until: run.elapsed + 4 };
     },
     tick(run, frame) {
-      const { project } = run.club.state;
+      const { project } = run.club.shop;
       if (frame.heart && project?.stage >= 2)
         run.boost = Math.min(100, run.boost + bonus(project));
     },
     finish(run, result) {
-      const entry = run.club.state;
+      const entry = run.club.shop;
       if (run.trial || entry.done || !entry.project) return;
       entry.done = true;
       const s = load(db);
@@ -219,7 +219,7 @@ export function createProject(storage) {
         : { key: 'projectOffer', value: bid(p) + ' cr' };
     },
     cue(run, t) {
-      const { project: p, until } = run.club.state;
+      const { project: p, until } = run.club.shop;
       if (run.elapsed > until) return '';
       if (p?.stage >= 2) return t('projectOffer') + ' · ' + bid(p) + ' cr';
       return progress(t, p);

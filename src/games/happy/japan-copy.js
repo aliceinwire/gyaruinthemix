@@ -77,11 +77,6 @@ const phrases = {
     'Three tracks to Tokyo. Everybody in for the last one!',
     'Tre brani a Tokyo. L’ultimo lo cantiamo tutte insieme!',
   ],
-  jpGoalMode: [
-    '走行中に目標の達成度を記録',
-    'Goals are tracked as you drive.',
-    'I progressi si registrano mentre guidi.',
-  ],
   jpBonus: ['走破特典', 'Region bonus', 'Bonus regionale'],
   jpProgress: ['都道府県', 'Prefectures', 'Prefetture'],
   jpSave: [
@@ -89,7 +84,6 @@ const phrases = {
     'Autosave keeps your place between cities.',
     'Salvataggio automatico anche tra le città.',
   ],
-  jpCruise: ['ドライブ', 'Cruise', 'Viaggio'],
   jpHome: ['ただいま、東京', 'Back in Tokyo', 'Di nuovo a Tokyo'],
   jpMovie: ['エンディング', 'Ending', 'Finale'],
   jpEmpty: [

@@ -1,104 +1,41 @@
-#garage-dialog #club {
-  border-top: 0;
-  padding-top: 0;
+.tour-guide {
+  font-size: 0.86rem;
+  color: #f3dced;
 }
-.club-head {
+#club {
+  display: flow-root;
+  font-size: 0.855rem;
+}
+#club:not([open]) > :not(summary) {
+  display: none;
+}
+#club-progress > div,
+#club-upgrades > div {
+  border-top: 1px solid var(--line);
+  padding-block: 0.4rem;
+}
+#club .tour-actions {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-.club-head h3 {
-  font-size: 1rem;
-}
-.club-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  flex-wrap: wrap;
   gap: 5px;
 }
 #club button {
+  flex: 1 1 auto;
   font-size: 0.82rem;
   font-weight: bold;
   padding: 6px 8px;
   overflow-wrap: anywhere;
 }
-.club-head button {
-  min-width: 5rem;
-}
-.club-grid button {
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: 4px;
-  background: #301b36;
-}
-.club-grid svg {
-  color: #ff97c9;
-  shape-rendering: crispEdges;
-}
-.club-grid button:nth-child(3n + 2) svg {
-  color: #8bfff1;
-}
-.club-grid button:nth-child(3n) svg {
-  color: #ffe193;
-}
 #club button[aria-pressed='true'] {
   color: #fff;
   background: #592340;
   border-color: var(--pink);
-  box-shadow: inset 0 -3px #ff71af;
-}
-#club button:disabled {
-  cursor: default;
-}
-.club-card {
-  font-size: 0.855rem;
-  margin-top: 0.6rem;
-  display: flow-root;
-}
-#club:not([data-selected='tour']) .club-card {
-  background: #301931;
-  padding: 0.7rem;
-  border-left: 3px solid var(--pink);
-}
-#garage-dialog #club-text {
-  white-space: pre-line;
-  margin: 0.25rem 0 0;
-}
-#club-title {
-  color: #ffb9da;
-  font-size: 0.93rem;
-}
-#club-note {
-  display: block;
-  margin-top: 0.55rem;
-  color: #a6edea;
-  font-size: 0.8rem;
-}
-#club-actions:not(:empty) {
-  clear: both;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  padding-top: 0.6rem;
-}
-#club-actions button {
-  flex: 1 1 auto;
 }
 #club-project-art {
   width: min(42%, 152px);
   float: right;
   image-rendering: pixelated;
-  margin: 0 0 4px 8px;
-}
-@media (min-width: 480px) {
-  .club-grid button {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-  }
+  margin: 0.5rem 0 4px 8px;
 }
 #club-order:not([hidden]) {
   display: grid;

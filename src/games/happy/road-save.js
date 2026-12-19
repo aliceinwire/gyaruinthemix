@@ -47,6 +47,7 @@ export function roadSnapshot(run, checkpoint) {
     run.crash ||
     run.voyage ||
     run.airborne ||
+    run.club?.show?.ramp?.started ||
     run.club?.servicing ||
     (run.japan && !run.drive) ||
     controlAt(run.progress).phase !== 'road' ||

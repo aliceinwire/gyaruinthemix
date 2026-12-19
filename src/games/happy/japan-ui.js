@@ -72,11 +72,7 @@ export function japanPlanner({ japan, t, sound, rally, renderer, reduced }) {
     row.classList.toggle('earned', earned);
     const text = document.createElement('span');
     const title = document.createElement('strong');
-    title.textContent = [
-      id === 'tokyo' ? '' : t(index ? 'club_' + item.activity : 'jpCruise'),
-      item.title,
-      earned ? '✓' : item.progress,
-    ]
+    title.textContent = [item.title, earned ? '✓' : item.progress]
       .filter(Boolean)
       .join(' · ');
     const hint = document.createElement('small');

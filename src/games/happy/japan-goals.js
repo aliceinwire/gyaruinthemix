@@ -8,48 +8,44 @@ export { japanGoalCopy } from './japan-goal-copy.js';
 // The first ending in each region is earned simply by arriving.
 const challenges = {
   hokkaido: [
-    ['show', 'landings', 3],
-    ['pit', 'stops', 2],
+    ['landings', 3],
+    ['stops', 2],
   ],
   tohoku: [
-    ['team', 'helpers', 2],
-    ['series', 'passes', 4],
+    ['helpers', 2],
+    ['passes', 4],
   ],
   kanto: [
-    ['series', 'places', 7],
-    ['project', 'cover', 1],
+    ['places', 7],
+    ['cover', 1],
   ],
   chubu: [
-    ['project', 'models', 2],
-    ['team', 'double', 1],
+    ['models', 2],
+    ['double', 1],
   ],
   kansai: [
-    ['meet', 'duels', 2],
-    ['team', 'slings', 3],
+    ['duels', 2],
+    ['slings', 3],
   ],
   chugoku: [
-    ['team', 'invites', 2],
-    ['show', 'echo', 3],
+    ['invites', 2],
+    ['echo', 3],
   ],
   shikoku: [
-    ['meet', 'relay', 1],
-    ['pit', 'pair', 1],
+    ['relay', 1],
+    ['pair', 1],
   ],
   kyushu: [
-    ['series', 'stake', 1],
-    ['project', 'keep', 1],
+    ['stake', 1],
+    ['keep', 1],
   ],
   okinawa: [
-    ['team', 'friends', 3],
-    ['tour', 'islands', 4],
+    ['friends', 3],
+    ['islands', 4],
   ],
   tokyo: [],
 };
-const targets = Object.fromEntries(
-  Object.values(challenges)
-    .flat()
-    .map(([, id, target]) => [id, target]),
-);
+const targets = Object.fromEntries(Object.values(challenges).flat());
 const cities = new Set(
   Object.values(JAPAN_SCENES)
     .flat()
@@ -70,7 +66,7 @@ function validMark(key, value) {
   return cities.has(value);
 }
 function goalFor(region, goal) {
-  return challenges[region]?.[goal - 1] || ['tour'];
+  return challenges[region]?.[goal - 1] || [];
 }
 function islandCount(visited) {
   const honshu = ['tohoku', 'kanto', 'chubu', 'kansai', 'chugoku'];
@@ -112,36 +108,32 @@ export function createJapanGoals(storage) {
   }
   function options(region, t, visited = []) {
     if (!Object.hasOwn(challenges, region)) return [];
-    return [['tour'], ...challenges[region]].map(
-      ([activity, key, target = 0], goal) => {
-        const n = count(key, visited);
-        return {
-          activity,
-          title: t('jpEnd_' + region + goal),
-          scene: t('jpScene_' + region + goal),
-          objective: t(
-            key ? 'jpGoal_' + key : region === 'tokyo' ? 'jpTokyo' : 'jpArrive',
-          ),
-          perk: reward(region, t),
-          target,
-          count: n,
-          progress: key ? n + '/' + target : '',
-        };
-      },
-    );
+    return [[], ...challenges[region]].map(([key, target = 0], goal) => {
+      const n = count(key, visited);
+      return {
+        title: t('jpEnd_' + region + goal),
+        scene: t('jpScene_' + region + goal),
+        objective: t(
+          key ? 'jpGoal_' + key : region === 'tokyo' ? 'jpTokyo' : 'jpArrive',
+        ),
+        perk: reward(region, t),
+        target,
+        count: n,
+        progress: key ? n + '/' + target : '',
+      };
+    });
   }
   function earned(region, goal, visited = []) {
     if (!Object.hasOwn(challenges, region)) return false;
     if (goal === 0) return true;
     if (goal !== 1 && goal !== 2) return false;
-    const [, key, target] = goalFor(region, goal);
+    const [key, target] = goalFor(region, goal);
     return Boolean(key && count(key, visited) >= target);
   }
 
   function prepare(run, visited = []) {
     const trip = run.japan;
-    const [activity, key] = goalFor(trip.objective ?? trip.region, trip.goal);
-    trip.activity = trip.goal === 0 ? trip.cruiseActivity || 'tour' : activity;
+    const [key] = goalFor(trip.objective ?? trip.region, trip.goal);
     // Local crews can invite drivers without awarding any garage victories.
     run.rivals = {
       invited: RIVALS,
@@ -161,72 +153,49 @@ export function createJapanGoals(storage) {
   function equip(run, visited = run.japanLeg.perks) {
     const leg = run.japanLeg;
     leg.perks = visited;
-    const state = run.club?.state;
-    if (!state) return;
-    switch (run.club.id) {
-      case 'show':
-        if (leg.key === 'landings') state.style = 'truck';
-        if (leg.key === 'echo') {
-          state.style = 'echo';
-          state.split = false;
-        }
-        if (visited.includes('hokkaido'))
-          state.landings = Math.max(state.landings, 1);
-        if (visited.includes('chugoku')) state.echo = true;
-        break;
-      case 'pit':
-        if (visited.includes('shikoku')) state.paired = true;
-        break;
-      case 'series':
-        if (visited.includes('tohoku'))
-          run.chain.points = Math.max(run.chain.points, 1);
-        break;
-      case 'meet':
-        if (leg.key === 'relay' || leg.key === 'duels') {
-          const relay = leg.key === 'relay';
-          state.format = relay ? 'Relay' : 'Duel';
-          state.target = run.checkpoint === 0 ? 0 : relay ? 2 : 1;
-          // The regional relay invitation covers both drivers' entries.
-          state.fee = relay ? 0 : Math.min(state.fee, 1);
-        }
-        if (state.format === 'Duel' && visited.includes('kansai'))
-          state.fee = 0;
-        break;
-      case 'team': {
-        if (!run.checkpoint) break;
-        if (leg.key === 'slings' || leg.key === 'friends') {
-          // Leave the whole stage to the named opponent in a solo challenge.
-          state.lead = null;
-          const prior = seen(leg.key);
-          const rival = RIVALS.find(
-            (r) =>
-              !prior.has(r.id) &&
-              (leg.key !== 'friends' || !run.rivalNotes?.[r.id]),
-          );
-          if (rival) run.rivals = { ...run.rivals, preferred: rival };
-          break;
-        }
-        if (leg.key || !state.lead) {
-          const helped = seen('helpers');
-          const lead =
-            (helped.size < targets.helpers &&
-              RIVALS.find((r) => !helped.has(r.id))) ||
-            state.lead ||
-            RIVALS[(run.checkpoint - 1) % RIVALS.length];
-          state.lead = lead;
-          if (!state.crew.includes(lead)) state.crew = [lead];
-          if (run.rivals.preferred === lead)
-            run.rivals = {
-              ...run.rivals,
-              preferred: RIVALS.find((r) => r !== lead),
-            };
-        }
-        if (state.lead) {
-          state.from = sceneForStage(run.checkpoint - 1, run.routeChoices).name;
-          state.invite = 'race';
-        }
-        break;
-      }
+    if (!run.club) return;
+    const { show, pit, meet, team } = run.club;
+    if (visited.includes('hokkaido'))
+      show.landings = Math.max(show.landings, 1);
+    if (visited.includes('chugoku')) show.echo = true;
+    if (visited.includes('shikoku')) pit.paired = true;
+    if (visited.includes('tohoku'))
+      run.chain.points = Math.max(run.chain.points, 1);
+    const teamGoal = ['helpers', 'double', 'invites'].includes(leg.key);
+    if (leg.key === 'relay' || leg.key === 'duels' || teamGoal) {
+      const relay = leg.key === 'relay';
+      if (relay) team.lead = null;
+      meet.format = relay ? 'Relay' : 'Duel';
+      meet.target = run.checkpoint === 0 ? 0 : relay ? 2 : 1;
+      meet.fee = relay ? 0 : Math.min(meet.fee, 1);
+    }
+    if (meet.format === 'Duel' && visited.includes('kansai')) meet.fee = 0;
+    if (!run.checkpoint) return;
+    if (leg.key === 'slings' || leg.key === 'friends') {
+      team.lead = null;
+      const prior = seen(leg.key);
+      const rival = RIVALS.find(
+        (r) =>
+          !prior.has(r.id) &&
+          (leg.key !== 'friends' || !run.rivalNotes?.[r.id]),
+      );
+      if (rival) run.rivals = { ...run.rivals, preferred: rival };
+    } else if (teamGoal) {
+      const helped = seen('helpers');
+      const lead =
+        (helped.size < targets.helpers &&
+          RIVALS.find((r) => !helped.has(r.id))) ||
+        team.lead ||
+        RIVALS[(run.checkpoint - 1) % RIVALS.length];
+      team.lead = lead;
+      if (!team.crew.includes(lead)) team.crew = [lead];
+      if (run.rivals.preferred === lead)
+        run.rivals = {
+          ...run.rivals,
+          preferred: RIVALS.find((r) => r !== lead),
+        };
+      team.from = sceneForStage(run.checkpoint - 1, run.routeChoices).name;
+      team.invite = 'race';
     }
   }
   function tick(run, frame = {}) {
@@ -235,7 +204,7 @@ export function createJapanGoals(storage) {
     const { perks } = leg;
     if (run.duel?.teammate && run.duel.assisted) leg.helper = run.duel.rival.id;
     if (frame.heart) {
-      if (perks.includes('chubu') && run.club?.state.project)
+      if (perks.includes('chubu') && run.club?.shop.project)
         run.boost = Math.min(100, run.boost + 5);
       if (perks.includes('okinawa') && !leg.firstHeart) {
         leg.firstHeart = true;
@@ -256,7 +225,7 @@ export function createJapanGoals(storage) {
     if (!leg || leg.settled || run.trial || result?.index !== leg.index) return;
     leg.settled = true;
     const { name } = result;
-    const { id, state, passes = leg.passes, win } = run.club || {};
+    const { passes = leg.passes, win } = run.club || {};
     const recruited = RIVALS.filter((r) => run.rivalNotes?.[r.id] > 0).map(
       (r) => r.id,
     );
@@ -271,48 +240,29 @@ export function createJapanGoals(storage) {
         'passes',
         ...Array.from({ length: Math.min(passes, 4) }, (_, i) => name + i),
       );
-    if (!state) return;
-    switch (id) {
-      case 'show':
-        if (state.style === 'truck') {
-          if (state.hits) credit('landings', name);
-        } else if (state.style === 'echo' && !state.split && state.hits) {
-          credit(
-            'echo',
-            ...Array.from(
-              { length: Math.min(state.hits, 3) },
-              (_, i) => name + i,
-            ),
-          );
-        }
-        break;
-      case 'pit':
-        if (state.done) {
-          credit('stops', name);
-          if (state.paired) credit('pair', name);
-        }
-        break;
-      case 'team':
-        if (state.paid != null && win) credit('invites', name);
-        break;
-      case 'series': {
-        const ahead = state.passes + state.beaten.length;
-        credit('places', ...Array.from({ length: ahead }, (_, i) => String(i)));
-        if (win && state.risk) credit('stake', name);
-        break;
-      }
-      case 'project':
-        if (win && state.project?.stage >= 1 && state.retained !== false) {
-          credit('cover', name);
-          credit('models', String(state.project.model));
-          if (state.project.stage >= 2) credit('keep', name);
-        }
-        break;
-      case 'meet':
-        if (state.target > 0 && state.count === state.target)
-          credit(state.target === 2 ? 'relay' : 'duels', name);
-        break;
+    if (!run.club) return;
+    const { show, pit, team, series, shop, meet } = run.club;
+    if (show.jumps) credit('landings', name);
+    if (show.gold)
+      credit(
+        'echo',
+        ...Array.from({ length: Math.min(show.gold, 3) }, (_, i) => name + i),
+      );
+    if (pit.done) {
+      credit('stops', name);
+      if (pit.paired) credit('pair', name);
     }
+    if (team.paid != null && win) credit('invites', name);
+    const ahead = series.passes + series.beaten.length;
+    credit('places', ...Array.from({ length: ahead }, (_, i) => String(i)));
+    if (win && series.risk) credit('stake', name);
+    if (win && shop.project?.stage >= 1 && shop.retained !== false) {
+      credit('cover', name);
+      credit('models', String(shop.project.model));
+      if (shop.project.stage >= 2) credit('keep', name);
+    }
+    if (meet.count) credit('duels', name);
+    if (meet.count === 2) credit('relay', name);
   }
   return { options, earned, reward, prepare, equip, tick, settle };
 }

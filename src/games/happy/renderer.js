@@ -1571,7 +1571,7 @@ async function makeRenderer(canvas) {
           h: sprite.height,
         },
       );
-    if (activeGame?.club?.id === 'pit') drawMechanics(ctx, activeGame, x, y);
+    if (activeGame?.club?.pit) drawMechanics(ctx, activeGame, x, y);
     ctx.restore();
   }
   function accident(n, m) {
@@ -1943,15 +1943,12 @@ async function makeRenderer(canvas) {
     }
   }
   function currentBody() {
-    return projectBody(
-      carArt(activeGame?.build),
-      activeGame?.club?.state.project,
-    );
+    return carArt(activeGame?.build);
   }
   function drawActivity(m) {
-    const mode = activeGame?.club?.id;
+    const tour = activeGame?.club;
     if (
-      !mode ||
+      !tour ||
       activeGame.crash ||
       controlAt(activeGame.progress).phase !== 'road'
     )
@@ -1961,9 +1958,9 @@ async function makeRenderer(canvas) {
     ctx.beginPath();
     ctx.rect(0, 32, 320, 250);
     ctx.clip();
-    if (mode === 'pit') drawPit(ctx, activeGame, point);
-    if (mode === 'show') drawShow(ctx, activeGame, point);
-    if (mode === 'team') drawScout(ctx, activeGame, m, project, carArt);
+    if (tour.pit) drawPit(ctx, activeGame, point);
+    if (tour.show) drawShow(ctx, activeGame, point);
+    if (tour.team) drawScout(ctx, activeGame, m, project, carArt);
     ctx.restore();
   }
   function sea(m, drawArrival) {
@@ -2097,7 +2094,7 @@ async function makeRenderer(canvas) {
           ? []
           : NAV.objects(m.travel, m.routeChoices, activeGame?.routePreview)),
       );
-      if (activeGame?.club?.id === 'meet' && !activeGame.crash) {
+      if (activeGame?.club?.meet?.target && !activeGame.crash) {
         const gate = meetGate(activeGame);
         if (gate) objects.push(gate);
       }
@@ -2312,10 +2309,7 @@ async function makeRenderer(canvas) {
       return ctx.getImageData(0, 0, SIZE, SIZE).data;
     },
     drawCrossing(target, type, age, game) {
-      const { sideCar } = projectBody(
-        carArt(game.build),
-        game.club?.state.project,
-      );
+      const { sideCar } = carArt(game.build);
       drawTransfer(target.getContext('2d'), type, age, game.reducedMotion, {
         coasts: a.crossings,
         portraits: a.portraits,
