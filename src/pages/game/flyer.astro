@@ -1,0 +1,410 @@
+---
+import '../../games/flyer/flyer.css';
+import { canonicalUrl } from '../../data/urls.mjs';
+import { CHAIN_GOAL } from '../../games/happy/chain.js';
+const icons = {
+  audio: 'M3 9v6h4l5 4V5L7 9H3Z M16 9q3 3 0 6 M19 5q7 7 0 14',
+  mute: 'M3 9v6h4l5 4V5L7 9H3Z M16 9l6 6m0-6-6 6',
+  game: 'M8 5h8q4 0 5 6l1 5q0 6-6 0H8q-6 6-6 0l1-5q1-6 5-6ZM6 11h4m-2-2v4m7-1h.1m2.9-2h.1',
+  ticket: 'M2 5h20v4a3 3 0 0 0 0 6v4H2v-4a3 3 0 0 0 0-6V5ZM15 5v2m0 4v2m0 4v2',
+  pin: 'M12 22S4 14 4 9a8 8 0 1 1 16 0q0 5-8 13ZM15 9a3 3 0 1 0-6 0a3 3 0 1 0 6 0Z',
+  calendar: 'M3 6h18v15H3zM3 11h18M8 3v5m8-5v5',
+  clock: 'M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0ZM12 6v6l4 2',
+  trophy: 'M7 4h10v6q0 6-5 6t-5-6zM7 6H2q0 7 6 7M17 6h5q0 7-6 7M12 16v4m-4 1h8',
+  pause: 'M8 5v14m8-14v14',
+  close: 'M5 5l14 14M19 5L5 19',
+  replay: 'M3 10A9 9 0 1 1 4 17M3 4v6h6',
+  share: 'M12 3v12m-5-7 5-5 5 5M5 12H3v9h18v-9h-2',
+  save: 'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',
+  qr: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h2v2m0 5h-2v-2m7-5v3m-2 2v2h2',
+  disc: 'M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0ZM15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0ZM5.5 12A6.5 6.5 0 0 1 12 5.5',
+};
+import { event } from '../../games/flyer/event.js';
+const clip = import.meta.env.FLYER_THEME_PREVIEW;
+---
+
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#100627" />
+    <meta name="robots" content="noindex, noarchive" />
+    <title>GYARUINTHEMIX | Bounce Reactor · {event.title} デモ</title>
+    <meta
+      name="description"
+      content="ギャルインザミックスの遊べるフライヤー。ありねぇとちゃなと一緒に、新宿から渋谷まで夜の街をドライブ！ 架空のイベントを使ったデモ版です"
+    />
+    <link rel="icon" href="/game/flyer/flower.svg" />
+    <link rel="preload" as="image" href="/game/flyer/night-drive.webp" />
+    <link
+      rel="preload"
+      as="font"
+      type="font/ttf"
+      href="/game/flyer/BarlowCondensed_700Bold_Italic.ttf"
+      crossorigin="anonymous"
+    />
+  </head>
+  <body data-view="cover">
+    <svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      {
+        Object.entries(icons).map(([key, d]) => (
+          <symbol id={'i-' + key} viewBox="0 0 24 24">
+            <path d={d} />
+          </symbol>
+        ))
+      }
+      <symbol id="i-play" viewBox="0 0 24 24"
+        ><path fill="currentColor" d="M6 3l15 9-15 9Z"></path></symbol
+      >
+      <symbol id="i-heart" viewBox="0 0 16 15"
+        ><path
+          stroke="none"
+          fill="currentColor"
+          d="M2 1h4v2h4V1h4v2h2v6h-2v2h-2v2h-2v2H6v-2H4v-2H2V9H0V3h2Z"
+        ></path><path fill="white" stroke="none" d="M2 4h3v2H2Z"></path></symbol
+      >
+    </svg>
+    <main>
+      <section id="cover" aria-labelledby="title">
+        <img
+          class="art"
+          src="/game/flyer/night-drive.webp"
+          alt=""
+          draggable="false"
+          fetchpriority="high"
+        />
+        <div class="sky" aria-hidden="true">
+          {Array.from({ length: 12 }, () => <i />)}
+        </div>
+        <header>
+          <div class="brand">
+            <img
+              width="41"
+              height="41"
+              src="/game/flyer/flower.svg"
+              alt=""
+            />GYARUINTHEMIX
+          </div>
+          <nav aria-label="ゲーム設定">
+            <button
+              class="tool"
+              data-sound
+              aria-label="サウンド"
+              aria-pressed="true"
+              ><svg><use href="#i-audio"></use></svg><span>SOUND ON</span
+              ></button
+            >
+            <button class="tool" data-open="how" aria-label="遊び方"
+              ><svg><use href="#i-game"></use></svg><span>遊び方</span></button
+            >
+            <button
+              class="tool qr"
+              data-open="phone"
+              aria-label="スマホ用QRコード"
+              title="スマホで遊ぶ"><svg><use href="#i-qr"></use></svg></button
+            >
+          </nav>
+        </header>
+        <div class="poster">
+          <div class="headline">
+            <h1 id="title">
+              <img
+                src="/game/flyer/title.svg"
+                width="708"
+                height="292"
+                alt="Bounce Reactor"
+              />
+            </h1>
+            <div class="ribbon"><i></i>{event.title}<i></i></div>
+          </div>
+          <div class="invite">
+            <div class="date">
+              <time datetime={event.date.replaceAll('.', '-')}
+                >{event.date}</time
+              ><b>{event.weekday}</b><span>OPEN {event.open}</span>
+            </div>
+            <div class="venue">
+              <svg><use href="#i-pin"></use></svg>{event.city} / {event.venue}
+              <span class="sample">DEMO</span>
+            </div>
+            <div class="lineup">{event.lineup}</div>
+            <div class="actions">
+              <button class="key primary" data-race
+                ><svg><use href="#i-play"></use></svg>PLAY GAME</button
+              >
+              <button class="key" data-open="details"
+                ><svg><use href="#i-ticket"></use></svg>EVENT INFO</button
+              >
+            </div>
+            <div id="load-error" role="alert" hidden>
+              画像を読み込めなかったで、もう一度プレイを押してな
+            </div>
+          </div>
+        </div>
+        <footer>
+          <div class="record">
+            <svg><use href="#i-trophy"></use></svg>BEST SCORE <output data-best
+              >000000</output
+            >
+          </div>
+          <p>ギャルインザミックス<span></span>HARD BOUNCE / BOUNCE RAP</p>
+        </footer>
+      </section>
+      <section id="game" aria-label="新宿から渋谷へドライブ" hidden>
+        <canvas
+          id="road"
+          width="640"
+          height="360"
+          tabindex="0"
+          aria-label="左右にスワイプ、または左右キーで車線変更"></canvas>
+        <div class="hud">
+          <div class="points">
+            <small>SCORE</small><output id="score">000000</output><div
+              class="hearts"
+            >
+              <svg><use href="#i-heart"></use></svg><output id="hearts"
+                >0</output
+              ><div class="cells">
+                {Array.from({ length: CHAIN_GOAL }, () => <i />)}
+              </div>
+            </div>
+          </div>
+          <div class="direction">
+            <div><span id="district">新宿</span><span>渋谷</span></div><div
+              class="progress"
+            >
+              <div id="distance"></div>
+            </div>
+          </div>
+          <div class="game-tools">
+            <button
+              class="tool"
+              data-sound
+              aria-pressed="true"
+              aria-label="サウンド"
+              ><svg><use href="#i-audio"></use></svg></button
+            >
+            <button class="tool" id="pause" aria-label="一時停止"
+              ><svg><use href="#i-pause"></use></svg></button
+            >
+          </div>
+        </div>
+        <div id="notice" aria-live="polite"></div>
+        <div class="controls">
+          <button class="wheel" id="left" aria-label="左へ"
+            ><svg viewBox="0 0 28 24"
+              ><path d="M14 3 5 12l9 9m10-18-9 9 9 9"></path></svg
+            ></button
+          >
+          <div class="center-console">
+            <p id="tip">左右に移動して<br />ハートを集めよう</p>
+            <div class="meter" hidden>
+              <strong id="speed"></strong>
+              <span>km/h</span>
+            </div>
+          </div>
+          <button class="wheel" id="right" aria-label="右へ"
+            ><svg viewBox="0 0 28 24"
+              ><path d="m4 3 9 9-9 9m10-18 9 9-9 9"></path></svg
+            ></button
+          >
+        </div>
+        <a
+          class="credit"
+          href="https://www.openstreetmap.org/copyright"
+          target="_blank"
+          rel="noopener noreferrer">© OpenStreetMap contributors</a
+        >
+      </section>
+      <section id="finish" hidden aria-labelledby="finish-title">
+        <div class="result">
+          <p class="eyebrow" id="finish-title">SHIBUYA <em>FINISH!</em></p>
+          <div id="pass">
+            <div class="photo">
+              <img src="/game/flyer/night-drive.webp" alt="" /><img
+                src="/game/flyer/title.svg"
+                alt="Bounce Reactor"
+              />
+            </div>
+            <div class="result-body">
+              <div class="row">
+                <span>YOUR SCORE</span><strong id="new" hidden>NEW BEST</strong
+                ><output id="final-score"></output>
+              </div>
+              <div class="stats">
+                <span
+                  ><svg><use href="#i-heart"></use></svg><b id="final-hearts"
+                  ></b></span
+                ><span
+                  ><svg><use href="#i-clock"></use></svg><b id="time"></b></span
+                ><span
+                  ><svg><use href="#i-trophy"></use></svg><b data-best
+                  ></b></span
+                >
+              </div>
+              <div class="stub">
+                <strong>{event.title}</strong><span
+                  >{`${event.date} ${event.weekday}`} / {event.venue}</span
+                ><span>DEMO ・ 記念カード</span>
+              </div>
+            </div>
+          </div>
+          <div class="actions">
+            <button class="key primary" data-open="details"
+              ><svg><use href="#i-ticket"></use></svg>EVENT INFO</button
+            >
+            <button class="key" data-race
+              ><svg><use href="#i-replay"></use></svg>RETRY</button
+            >
+          </div>
+          <div class="links">
+            <button id="share"
+              ><svg><use href="#i-share"></use></svg>スコアをシェア</button
+            ><button id="home">タイトルに戻る</button>
+          </div>
+        </div>
+      </section>
+    </main>
+    <dialog id="how" aria-labelledby="help-title">
+      <button class="close" aria-label="閉じる" data-close
+        ><svg><use href="#i-close"></use></svg></button
+      >
+      <h2 id="help-title">HOW TO PLAY</h2>
+      <p class="intro">
+        ありねぇが運転、ちゃながナビ<br />新宿から渋谷のフロアまで約30秒！
+      </p>
+      <ul>
+        <li>
+          <svg><use href="#i-game"></use></svg><div>
+            <b>左右にスワイプ</b><p>
+              ボタンや左右キーでも車線変更できるで<br
+              />アクセルは自動やから、前の車をよけてな
+            </p>
+          </div>
+        </li>
+        <li>
+          <svg><use href="#i-heart"></use></svg><div>
+            <b>ハートを集めて加速</b><p>
+              ハートと追い抜きでゲージをためよう<br
+              />満タンになると自動でブースト！
+            </p>
+          </div>
+        </li>
+        <li>
+          <svg><use href="#i-trophy"></use></svg><div>
+            <b>渋谷でゴール</b><p>
+              完走したらスコア入りの記念カードをシェアできるで
+            </p>
+          </div>
+        </li>
+      </ul>
+      <button class="key primary" data-race
+        ><svg><use href="#i-play"></use></svg>PLAY GAME</button
+      >
+    </dialog>
+    <dialog id="details" aria-labelledby="event-title">
+      <button class="close" aria-label="閉じる" data-close
+        ><svg><use href="#i-close"></use></svg></button
+      >
+      <p class="kicker">GYARUINTHEMIX</p><h2 id="event-title">{event.title}</h2>
+      <div class="banner">
+        <img src="/game/flyer/night-drive.webp" alt="" />
+      </div>
+      <div class="schedule">
+        <p>
+          <svg><use href="#i-calendar"></use></svg>{
+            `${event.date} ${event.weekday}`
+          }
+          <span>OPEN {event.open}</span>
+        </p>
+        <p><svg><use href="#i-pin"></use></svg>{event.city} / {event.venue}</p>
+        <p><svg><use href="#i-disc"></use></svg>{event.lineup}</p>
+        <p>
+          <svg><use href="#i-ticket"></use></svg>前売 2,000円 <span
+            >当日 2,500円</span
+          >
+        </p>
+      </div>
+      <p class="demo">
+        <span class="sample">DEMO</span>架空のイベントです<br
+        />チケットの販売・予約はありません
+      </p>
+      <a
+        class="key primary"
+        href={canonicalUrl('/live/')}
+        target="_blank"
+        rel="noopener noreferrer">公式の出演情報を見る</a
+      >
+      <a
+        class="under"
+        href={canonicalUrl('/game/')}
+        target="_blank"
+        rel="noopener noreferrer">Bounce Reactor 本編を遊ぶ</a
+      >
+    </dialog>
+    <dialog id="phone" aria-labelledby="qr-title">
+      <button class="close" aria-label="閉じる" data-close
+        ><svg><use href="#i-close"></use></svg></button
+      >
+      <h2 id="qr-title">PLAY ON MOBILE</h2><img
+        src="/game/flyer/qr.svg"
+        width="216"
+        height="216"
+        alt="フライヤーをスマホで開くQRコード"
+      />
+      <p>カメラで読み取ってスマホで遊ぶ</p>
+      {
+        clip && (
+          <p class="demo">
+            限定プレビュー用
+            <br />
+            同じアカウントでログインしてな
+          </p>
+        )
+      }
+    </dialog>
+    <dialog id="break" aria-labelledby="pause-title">
+      <h2 id="pause-title">PAUSE</h2>
+      <p class="intro">左右に移動してハートを集めよう</p>
+      <button class="key primary" id="resume"
+        ><svg><use href="#i-play"></use></svg>RESUME</button
+      >
+      <button class="key" data-race
+        ><svg><use href="#i-replay"></use></svg>RETRY</button
+      >
+      <button class="under" id="leave">タイトルに戻る</button>
+    </dialog>
+    <dialog id="sharing" aria-labelledby="share-title">
+      <button class="close" aria-label="閉じる" data-close
+        ><svg><use href="#i-close"></use></svg></button
+      >
+      <h2 id="share-title">SCORE CARD</h2>
+      <canvas
+        id="card"
+        aria-label="スコア入りの記念カード"
+        width="1080"
+        height="1350"></canvas>
+      <a
+        id="download"
+        class="key primary"
+        download="GYARUINTHEMIX-Night-Drive.png"
+        ><svg><use href="#i-save"></use></svg>画像を保存</a
+      >
+      <div class="links">
+        <button id="native" hidden
+          ><svg><use href="#i-share"></use></svg>シェアする</button
+        ><button id="copy" class="under">投稿文をコピー</button>
+      </div>
+      <textarea hidden readonly id="share-text" aria-label="投稿文"></textarea>
+    </dialog>
+    {clip && <audio preload="none" id="preview" src={clip} loop />}
+    <div id="radio" hidden></div>
+    <script>
+      import '../../games/flyer/main.js';
+    </script>
+  </body>
+</html>
