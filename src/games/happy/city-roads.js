@@ -23,10 +23,63 @@ export function streetMaterial(profile) {
   return cache.get(key);
 }
 
-export function drawStreetRow(ctx, row, cross, street, palette, bridge) {
+// A scanline is measured outwards from the curb. Keep drainage channels,
+// ploughed snow and loading aprons on their own side of the edge stripe.
+function regionalWalk(ctx, row, road, street, world) {
+  const { scale, y } = row;
+  if (scale < 0.075) return;
+  for (const side of [-1, 1]) {
+    if (street.verge === 'CHIBA' && side === 1) continue;
+    const edge = side < 0 ? road.left : road.right;
+    const strip = (start, width, color) => {
+      const x = Math.round(edge + side * start * scale);
+      const far = Math.round(edge + side * (start + width) * scale);
+      if (x === far) return;
+      ctx.fillStyle = color;
+      ctx.fillRect(Math.min(x, far), y, Math.abs(x - far), 1);
+    };
+    const phase = world + (side === 1 ? 26 : 0);
+    if (street.verge === 'CHIBA') {
+      const bay = phase % 156;
+      strip(7, 4, bay < 21 && Math.floor(bay) % 3 ? '#3d4250' : '#59616a');
+      strip(30, 3, '#a1ada6');
+      if (bay > 30 && bay < 105) {
+        strip(33, 136, '#78828a');
+        if (bay < 33 || bay > 102) strip(33, 136, '#d8d2b6');
+        strip(40, 13, '#59616a');
+        strip(40, Math.min(13, Math.max(0, (bay % 26) - 7)), '#d8be91');
+      }
+    } else if (street.verge === 'SAPPORO') {
+      const depth =
+        8 + Math.round(3 * Math.sin(phase / 8) + 2 * Math.sin(phase / 3));
+      strip(4, depth + 4, '#4a667a');
+      strip(4, depth + 1, '#8fc8bd');
+      strip(4, depth, '#eeeecc');
+      strip(39, 14 + depth, '#eeeecc');
+      strip(53 + depth, depth, '#a1ada6');
+      if (phase % 41 < 15) strip(42, 9, '#d8d2b6');
+    } else {
+      strip(8, 3, '#614c48');
+      strip(24, 5, phase % 10 < 2 ? '#b4916c' : '#d8be91');
+      strip(45, 8, '#614c48');
+      strip(53, 45, phase % 104 < 62 ? '#608b61' : '#876a58');
+      if (phase % 104 < 62) strip(53, 4, '#82a465');
+    }
+  }
+}
+
+export function drawStreetRow(
+  ctx,
+  row,
+  cross,
+  street,
+  palette,
+  bridge,
+  localWorld = row.world,
+) {
   if (bridge) return;
   const p = row.scale,
-    world = row.world,
+    world = street.verge ? localWorld : row.world,
     type = street.treatment,
     stone = [
       'castle',
@@ -70,6 +123,7 @@ export function drawStreetRow(ctx, row, cross, street, palette, bridge) {
         1,
       );
     }
+    if (street.verge) regionalWalk(ctx, row, road, street, world);
     if (p > 0.06 && (stone || brick)) {
       const period = street.tileSpacing * p,
         shift = (Math.floor(world / street.tileSpacing) % 2) * period * 0.5;

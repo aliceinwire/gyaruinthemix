@@ -3,6 +3,7 @@ import { drawRoadMap } from './road-map.js';
 import { drawDriveSign, drawExitRow } from './drive-sign.js';
 import { createLandmarkSprites } from './landmarks.js';
 import { createCityBuildings } from './city-art.js';
+import { regionalSprites } from './regional-art.js';
 import { propDimensions } from './building-layout.js';
 import { createCityScenery, createCityBackdrops } from './city-scenery.js';
 import {
@@ -530,6 +531,7 @@ async function makeRenderer(canvas) {
   a.cityBuildings = createCityBuildings(a.citySheets);
   a.cityScenery = createCityScenery(PALETTE, a.vegetationSheet);
   a.japanTrees = japanTrees();
+  a.regional = regionalSprites(text);
   a.japanCrowd = crowdSprites();
   a.cityBackdrops = createCityBackdrops(a.cityBuildings, PALETTE);
   const lights = dep8.createVehicleLights(ctx, PALETTE, a.cars);
@@ -785,6 +787,11 @@ async function makeRenderer(canvas) {
     );
     ctx.globalAlpha = 1;
   }
+  function roadTunnel(m, world) {
+    return m.japan
+      ? m.japan.tunnels?.find((t) => world >= t.start && world < t.end)
+      : tunnelAtWorld(world, m.routeChoices);
+  }
   function ground(m) {
     const exit = !m.player?.crash && m.player?.exitSign;
     const gate =
@@ -874,7 +881,7 @@ async function makeRenderer(canvas) {
         ctx.fillRect(x - curb, y, curb, 1);
         ctx.fillRect(right, y, curb, 1);
       }
-      const shelter = !m.japan && tunnelAtWorld(world, m.routeChoices);
+      const shelter = roadTunnel(m, world);
       ctx.fillStyle =
         shelter && shelter.kind === 'closed'
           ? PALETTE[Math.floor(world / 96) % 2 ? 1 : 11]
@@ -890,7 +897,16 @@ async function makeRenderer(canvas) {
         drawRoadHaze(ctx, r, cross, m.weather.fog, haze);
         drawWetRoad(ctx, r, cross, m.weather.wet, PALETTE[55]);
       }
-      drawStreetRow(ctx, r, cross, mat, PALETTE, bridge);
+      if (!shelter || !m.japan)
+        drawStreetRow(
+          ctx,
+          r,
+          cross,
+          mat,
+          PALETTE,
+          bridge,
+          approach ? world - m.japan.end + approach.road.start : world,
+        );
       const line = Math.max(1, Math.round(1.5 * p));
       for (const road of cross.roads) {
         ctx.fillStyle = mat.edge;
@@ -1355,8 +1371,8 @@ async function makeRenderer(canvas) {
     return c;
   }
   const fixtureCache = new Map();
-  function routeSprite(route) {
-    const key = route.join('-');
+  function routeSprite(route, district) {
+    const key = district ? [...route, district].join('-') : route.join('-');
     if (fixtureCache.has(key)) return fixtureCache.get(key);
     const c = createCanvas(100, 30),
       g = c.getContext('2d');
@@ -1365,8 +1381,24 @@ async function makeRenderer(canvas) {
     g.fillRect(0, 0, 100, 30);
     g.strokeStyle = PALETTE[9];
     g.strokeRect(1, 1, 98, 28);
-    text(g, route[0], 5, 5, 9);
-    text(g, route[1], 5, 17, 9);
+    if (district) {
+      const digits = route[0].slice(1);
+      for (let i = 0; i < 21; i++) {
+        const inset = i < 3 ? 3 - i : Math.max(0, Math.floor((i - 4) * 0.63));
+        g.fillStyle = PALETTE[9];
+        g.fillRect(4 + inset, 4 + i, 26 - inset * 2, 1);
+        if (i > 0 && i < 20) {
+          g.fillStyle = PALETTE[13];
+          g.fillRect(6 + inset, 4 + i, 22 - inset * 2, 1);
+        }
+      }
+      text(g, digits, 17 - 3 * digits.length, 9);
+      text(g, route[1], 34, 5);
+      text(g, district, 34, 17);
+    } else {
+      text(g, route[0], 5, 5, 9);
+      text(g, route[1], 5, 17, 9);
+    }
     fixtureCache.set(key, c);
     return c;
   }
@@ -2009,9 +2041,13 @@ async function makeRenderer(canvas) {
         Math.sign(follow) * Math.max(0, Math.abs(follow) - 1) * 72;
       PLAYER[n] = { lane: activeGame.lane, velocity: activeGame.velocity };
     }
-    m.tunnel = m.japan ? null : tunnelAt(t, m.routeChoices);
+    m.tunnel = m.japan
+      ? roadTunnel(m, m.travel + R.PLAYER_Z)
+      : tunnelAt(t, m.routeChoices);
     m.crew = crewMotion(m, activeGame ?? undefined);
-    m.shelter = m.japan ? 0 : tunnelCover(t, m.routeChoices);
+    m.shelter = m.japan
+      ? Number(Boolean(m.tunnel))
+      : tunnelCover(t, m.routeChoices);
     if (m.shelter)
       m.weather = { ...m.weather, rain: m.weather.rain * (1 - m.shelter) };
     m.noIndicators = noIndicators;
@@ -2074,7 +2110,13 @@ async function makeRenderer(canvas) {
       const preview = m.previewDistance !== undefined;
       ground(m);
       const roadOcclusion = createRoadOcclusion(m);
-      const tunnelOcclusion = m.japan ? () => true : drawTunnels(m);
+      const tunnelOcclusion =
+        !m.japan ||
+        m.japan.tunnels?.some(
+          (t) => t.end > m.travel + 8 && t.start < m.travel + 3200,
+        )
+          ? drawTunnels(m)
+          : () => true;
       if (!preview) drawActivity(m);
       const objects = m.japan
         ? m.japan.objects(m.travel)
@@ -2110,8 +2152,7 @@ async function makeRenderer(canvas) {
             near = spansRoad ? structureSpan(o, m).near : o.z,
             limit = m.geometry.clipAt(near, outside || o.type === 'pier');
           if (limit <= 32) continue;
-          const objectTunnel =
-            !m.japan && tunnelAtWorld(o.world, m.routeChoices);
+          const objectTunnel = roadTunnel(m, o.world);
           if (objectTunnel) {
             const side = o.side || Math.sign(o.lateral || 0);
             if (
@@ -2200,20 +2241,32 @@ async function makeRenderer(canvas) {
             const p = project(o.z, m),
               k = p.scale;
             const x = Math.round(p.center - p.half - 6 * k),
-              y = Math.round(p.y);
+              y = Math.round(p.y),
+              width = Math.round((o.district ? 268 : 140) * k),
+              top = y - Math.round((o.district ? 286 : 147) * k);
             ctx.fillStyle = PALETTE[7];
             ctx.fillRect(
               x,
-              y - Math.round(147 * k),
-              Math.max(1, Math.round(3 * k)),
-              Math.round(147 * k),
+              top,
+              Math.max(1, Math.round((o.district ? 6 : 3) * k)),
+              y - top,
             );
+            if (o.district) {
+              ctx.fillStyle = PALETTE[35];
+              ctx.fillRect(
+                x,
+                top + Math.round(78 * k),
+                width,
+                Math.max(1, Math.round(5 * k)),
+              );
+              ctx.fillRect(x, top, Math.max(1, Math.round(2 * k)), y - top);
+            }
             ctx.drawImage(
-              routeSprite(o.route),
+              routeSprite(o.route, o.district),
               x,
-              y - Math.round(147 * k),
-              Math.round(140 * k),
-              Math.round(42 * k),
+              top,
+              width,
+              Math.round((o.district ? 80 : 42) * k),
             );
           } else if (o.type === 'signal') signal(o, m);
           else prop(o, m);

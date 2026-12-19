@@ -176,6 +176,36 @@ try {
   await writeFile(join(root, japanPath), japanPrefix);
   git('add', japanPath);
   assert.equal(scan('staged').status, 0);
+  // History scans include records from branches outside the current checkout.
+  await mkdir(join(root, 'src/games/flyer'), { recursive: true });
+  for (const [path, name, value] of [
+    [
+      'src/games/flyer/course.js',
+      'recordKey',
+      'gyaruinthemix.flyer.shibuya.v1',
+    ],
+    [
+      'tests/game-happy-garage.test.mjs',
+      'key',
+      'gyaruinthemix.happy.garage.v1.roadster.ranks',
+    ],
+  ]) {
+    const declaration = (id) => `const ${name} = '${id}';\n`;
+    await writeFile(join(root, path), declaration(value));
+    git('add', path);
+    assert.equal(scan('staged').status, 0, `public storage name in ${path}`);
+    commit();
+    assert.equal(scan('history').status, 0);
+
+    await writeFile(join(root, 'other.mjs'), declaration(value));
+    git('add', 'other.mjs');
+    assert.equal(scan('staged').status, 1, `only permitted in ${path}`);
+    git('rm', '-f', 'other.mjs');
+    await writeFile(join(root, path), declaration(fakeStorageSecret));
+    git('add', path);
+    assert.equal(scan('staged').status, 1, `reject other values in ${path}`);
+    git('restore', '--staged', '--worktree', path);
+  }
   const install = () =>
     spawnSync('bash', ['scripts/install-hooks.sh'], {
       cwd: root,

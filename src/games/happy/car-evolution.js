@@ -1,16 +1,16 @@
 import { createCanvas } from './canvas.js';
+import { paintPanels } from './car-paint.js';
 import { EXHAUSTS, REAR_LAMPS, rebuildColor } from './vehicle-lights.js';
 
 const INK = '#110022';
 const PEARL = '#fff4da';
 const GOLD = '#ffcc66';
-const PINK = '#ff55aa';
-const TEAL = '#2ba6aa';
 
-function repaint(source, draw) {
+function repaint(source, pose, id, livery, draw) {
   const sprite = createCanvas(source.width, source.height);
   const ctx = sprite.getContext('2d');
   ctx.drawImage(source, 0, 0);
+  if (livery !== 'stock') paintPanels(ctx, pose, id, livery);
   draw((color, x, y, width = 1, height = 1) => {
     ctx.fillStyle = color;
     ctx.fillRect(x, y, width, height);
@@ -18,45 +18,109 @@ function repaint(source, draw) {
   return sprite;
 }
 
-function checkers(rect, x, y, columns) {
-  for (let i = 0; i < columns; i++) {
-    rect(i % 2 ? TEAL : PEARL, x + i * 2, y, 2, 2);
-    rect(i % 2 ? PEARL : TEAL, x + i * 2, y + 2, 2, 2);
+const petals = [
+  '    www    ',
+  '   wpppw   ',
+  'ww wpprw gg',
+  'wpppprrgwww',
+  ' wppprgpprw',
+  '  rrgggrrw ',
+  ' wprrpprw  ',
+  'wpppw wppw ',
+  ' www   www ',
+];
+const bud = [
+  '  ww   ',
+  'w ppw g',
+  'wprpgww',
+  ' rggppw',
+  'wprrpw ',
+  'ww wppw',
+  '    ww ',
+];
+function flower(rect, x, y, pattern) {
+  const colors = { w: PEARL, p: '#ff6f9a', r: '#941048', g: GOLD };
+  pattern.forEach((line, row) => {
+    for (let i = 0; i < line.length; i++)
+      if (line[i] !== ' ') rect(colors[line[i]], x + i, y + row);
+  });
+}
+
+function checkers(rect, x, y, columns, size) {
+  for (let row = 0; row < size * 2; row++) {
+    const left = x - (size === 3 && row >= size ? 1 : 0);
+    for (let i = 0; i < columns; i++) {
+      const dark = (i + Math.floor(row / size)) % 2;
+      const shade = row === size * 2 - 1;
+      rect(
+        dark ? (shade ? INK : '#162750') : shade ? '#73dace' : PEARL,
+        left + i * size,
+        y + row,
+        size,
+      );
+    }
   }
 }
 
-// The same motif wraps from the doors to the centre panel between the lamps.
-function decals(rect, livery, x, y, side) {
+// The rear panel narrows on turns. Keep each design inside the lamp cutouts
+// and repeat its leading edge on the fender facing the camera.
+function rearPaint(rect, livery, cx, y, pose) {
+  const turn = pose === 1 ? -1 : pose === 2 ? 1 : 0;
   if (livery === 'miki') {
-    const petals = [
-      '  www  ',
-      'w ppp w',
-      'wpppppw',
-      ' ppgpp ',
-      'wwpppww',
-      'wpp ppw',
-      ' w   w ',
-    ];
-    const colors = { w: PEARL, p: PINK, g: GOLD };
-    for (const offset of side ? [-10, 0, 10] : [-5, 5]) {
-      petals.forEach((line, row) => {
-        for (let i = 0; i < line.length; i++)
-          if (line[i] !== ' ')
-            rect(colors[line[i]], x + offset - 3 + i, y - 3 + row);
-      });
+    for (const side of [-1, 1]) {
+      rect('#98104c', cx + (side < 0 ? -9 : 3), y, 7, 3);
+      rect('#ff8fac', cx + (side < 0 ? -9 : 3), y + 1, 7);
+      rect(GOLD, cx + side * 7, y, 1, 3);
     }
+    flower(rect, cx - 3, y - 2, bud);
+    if (turn) flower(rect, turn < 0 ? 8 : 41, y - 4, bud);
   } else if (livery === 'aya') {
-    const columns = side ? 14 : 8;
-    rect('#21485c', x - columns - 1, y - 3, columns * 2 + 2, 6);
-    checkers(rect, x - columns, y - 2, columns);
+    rect('#162750', cx - 8, y - 2, 16);
+    checkers(rect, cx - 8, y - 1, 8, 2);
+    rect('#39cfae', cx - 8, y + 3, 16);
+    if (turn) checkers(rect, turn < 0 ? 10 : 42, y - 3, 3, 2);
   } else if (livery === 'rin') {
-    for (const dx of [-5, 1]) {
-      for (let row = 0; row < 8; row++) {
-        const left = x + dx + (side ? 2 - Math.floor(row / 2) : 0);
-        rect(INK, left - 1, y - 4 + row, 6);
-        rect(GOLD, left, y - 4 + row, 3);
-        rect(PEARL, left, y - 4 + row);
-      }
+    for (let row = 0; row < 9; row++) {
+      const left = cx - 6 + turn * Math.floor((8 - row) / 3);
+      rect(INK, left, y - 5 + row, 12);
+      rect('#ffb524', left + 2, y - 5 + row, 3);
+      rect('#ffb524', left + 7, y - 5 + row, 3);
+      rect(PEARL, left + 2, y - 5 + row);
+      rect(PEARL, left + 7, y - 5 + row);
+    }
+    if (turn) rect(INK, turn < 0 ? 9 : 42, y - 3, 5, 2);
+  }
+}
+
+function sidePaint(rect, livery, parked) {
+  const dy = parked ? 18 : 0;
+  if (livery === 'miki') {
+    flower(rect, 9, 6 + dy, bud);
+    if (parked) return;
+    rect('#b61352', 21, 14, 31, 2);
+    rect(PEARL, 22, 14, 29);
+    flower(rect, 22, 12, bud);
+    flower(rect, 30, 10, petals);
+    flower(rect, 43, 11, bud);
+  } else if (livery === 'aya') {
+    checkers(rect, 10, 8 + dy, 4, 2);
+    if (parked) return;
+    rect(INK, 24, 11, 30);
+    checkers(rect, 24, 12, 10, 3);
+    rect('#5eead5', 21, 18, 29);
+  } else if (livery === 'rin') {
+    rect(INK, 9, 8 + dy, 9, 4);
+    rect(GOLD, 11, 8 + dy, 2, 4);
+    rect(PEARL, 15, 8 + dy, 1, 4);
+    if (parked) return;
+    rect(INK, 21, 12, 31, 5);
+    rect(GOLD, 21, 13, 31);
+    rect(PEARL, 21, 15, 31);
+    for (let row = 0; row < 9; row++) {
+      const x = 38 - row;
+      rect(INK, x, 10 + row, 10);
+      rect(GOLD, x + 2, 10 + row, 2);
+      rect(PEARL, x + 6, 10 + row, 2);
     }
   }
 }
@@ -65,7 +129,7 @@ function rear(rect, pose, sprint, tier, trim, livery) {
   const [left, right] = REAR_LAMPS[pose];
   const cx = Math.floor((left.x + left.w + right.x) / 2);
   const y = left.y;
-  decals(rect, livery, cx, y + 2, false);
+  rearPaint(rect, livery, cx, y, pose);
   if (!tier) return;
 
   // Dual polished exhausts and a coloured lip below the brake lamps.
@@ -87,6 +151,8 @@ function rear(rect, pose, sprint, tier, trim, livery) {
   const end = right.x + right.w + (pose === 0 ? 3 : 1);
   rect(INK, start, top, end - start, 3);
   rect(trim, start + 1, top, end - start - 2, sprint ? 1 : 2);
+  rect(PEARL, start + 3, top, 7);
+  rect(PEARL, end - 8, top, 3);
   for (const dx of [-1, 1]) {
     const tip = dx < 0 ? start : end - 3;
     const mount = dx < 0 ? left.x + 2 : right.x + 3;
@@ -107,19 +173,7 @@ function rear(rect, pose, sprint, tier, trim, livery) {
 function profile(rect, sprint, tier, trim, livery, parked) {
   // The parked pose has both crew members in front of the doors.
   const dy = parked ? 18 : 0;
-  // Carry a smaller version on the rear quarter, clear of both crew members.
-  if (livery === 'miki') {
-    rect(PEARL, 2, 11 + dy, 5, 2);
-    rect(PINK, 3, 10 + dy, 3, 4);
-    rect(GOLD, 4, 11 + dy, 1, 2);
-  } else if (livery === 'aya') {
-    checkers(rect, 2, 10 + dy, 3);
-  } else if (livery === 'rin') {
-    rect(INK, 2, 10 + dy, 5, 4);
-    rect(GOLD, 3, 10 + dy, 1, 4);
-    rect(GOLD, 5, 10 + dy, 1, 4);
-  }
-  if (!parked) decals(rect, livery, 36, 15, true);
+  sidePaint(rect, livery, parked);
   if (!tier) return;
   for (const x of [13, parked ? 59 : 60]) {
     rect(INK, x - 3, 14 + dy, 7, 7);
@@ -140,7 +194,7 @@ function profile(rect, sprint, tier, trim, livery, parked) {
     rect(trim, 21, 19, 31);
   }
   if (tier < 2) return;
-  const w = sprint ? 19 : 14;
+  const w = sprint ? (parked ? 18 : 19) : 14;
   rect(INK, 5, 4 + dy, 2, 5);
   rect(INK, 0, 3 + dy, w, 3);
   rect(trim, 1, 3 + dy, w - 2);
@@ -166,14 +220,14 @@ export function createCarArt(bodies) {
     if (!variants.has(key)) {
       const sprint = id === 'sprint';
       const side = (sprite, parked) =>
-        repaint(sprite, (rect) =>
+        repaint(sprite, parked ? 3 : 4, id, livery, (rect) =>
           profile(rect, sprint, tier, trim, livery, parked),
         );
       variants.set(key, {
         cars: base.cars.map((sprite, pose) =>
           pose === 3
             ? side(sprite, true)
-            : repaint(sprite, (rect) =>
+            : repaint(sprite, pose, id, livery, (rect) =>
                 rear(rect, pose, sprint, tier, trim, livery),
               ),
         ),

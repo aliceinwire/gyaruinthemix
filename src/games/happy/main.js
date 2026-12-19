@@ -386,7 +386,7 @@ function storeRoad(immediate = false) {
   const data = roadSnapshot(run, checkpointSave);
   nextRoadSave = run.elapsed + (data ? 2 : 0.25);
   if (!data) return;
-  if (!writeSave(storage, data)) {
+  if (!writeSave(storage, data, saved)) {
     $('live-status').textContent = t('savingOff');
     return false;
   }

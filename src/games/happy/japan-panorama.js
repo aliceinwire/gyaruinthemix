@@ -3,7 +3,7 @@ import { createCanvas } from './canvas.js';
 
 // Heights along the skyline, followed by details in drawing order. These
 // silhouettes belong to the far shore or the neighbourhood beyond the road.
-// The three mapped crossings are drawn independently by the road renderer.
+// Mapped crossings are drawn independently by the road renderer.
 const views = {
   HAKODATE: [
     [30, 39, 26, 14, 12, 6, 6, 9, 11, 19],
@@ -544,12 +544,22 @@ const colours = {
   ],
 };
 
+const aobayama = [
+  [24, 40, 47, 36, 31, 18, 27, 23, 32, 42, 38, 46],
+  (p) => {
+    p.pines(-20, 360, 19);
+    p.grove(-20, 108, 26);
+    p.grove(88, 121, 12);
+    p.grove(209, 131, 20);
+  },
+];
+
 const width = 360,
   height = 64;
 // Draw in whole pixels, measured up from the horizon. Extend 20px beyond
 // either edge to accommodate every bend without stretching the artwork.
-export function paintPanorama(ctx, scene, sky, seed) {
-  const [heights, details] = views[scene.name];
+export function paintPanorama(ctx, scene, sky, seed, view = views[scene.name]) {
+  const [heights, details] = view;
   const snow = scene.region === 'hokkaido';
   const night = sky === 'twilight';
   const warm = night || sky === 'sunset';
@@ -862,20 +872,41 @@ export function paintPanorama(ctx, scene, sky, seed) {
 }
 
 const cache = new WeakMap();
-export function drawPanorama(ctx, m, horizon) {
-  if (!cache.has(m.scene)) {
+function panorama(m, view) {
+  const key = view ?? m.scene;
+  if (!cache.has(key)) {
     const art = createCanvas(width, height);
     paintPanorama(
       art.getContext('2d'),
       m.scene,
       m.japan.weather.to,
       m.japan.seed,
+      view,
     );
-    cache.set(m.scene, art);
+    cache.set(key, art);
   }
-  ctx.drawImage(
-    cache.get(m.scene),
-    Math.round(-20 - m.bend * 0.14),
-    Math.round(horizon) - height,
-  );
+  return cache.get(key);
+}
+
+export function drawPanorama(ctx, m, horizon) {
+  const x = Math.round(-20 - m.bend * 0.14),
+    y = Math.round(horizon) - height;
+  const { scene } = m;
+  if (scene.name !== 'SENDAI') {
+    ctx.drawImage(panorama(m), x, y);
+    return;
+  }
+  const [entry, exit] = scene.tunnelSpans[0];
+  const fraction = (m.t - scene.start) / scene.duration;
+  const west = Math.min(1, Math.max(0, (fraction - entry) / (exit - entry)));
+  const alpha = ctx.globalAlpha;
+  if (west < 1) {
+    ctx.globalAlpha = alpha * (1 - west);
+    ctx.drawImage(panorama(m), x, y);
+  }
+  if (west > 0) {
+    ctx.globalAlpha = alpha * west;
+    ctx.drawImage(panorama(m, aobayama), x, y);
+  }
+  ctx.globalAlpha = alpha;
 }

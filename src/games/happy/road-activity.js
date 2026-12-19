@@ -51,16 +51,11 @@ export function roadDuel(duel, scene) {
     burst,
     ended,
   };
-  for (const key of [
-    'notes',
-    'draftLane',
-    'passDirection',
-    'preview',
-    'impactAt',
-    'impactSide',
-    'sway',
-  ])
+  for (const key of ['notes', 'draftLane', 'impactAt', 'impactSide', 'sway'])
     if (Number.isFinite(duel[key])) copy[key] = duel[key];
+  for (const key of ['passDirection', 'preview'])
+    if (duel[key] === 'left' || duel[key] === 'right') copy[key] = duel[key];
+  if (phase === 'ready' && !copy.passDirection) copy.phase = 'drafting';
   for (const key of ['closed', 'teammate', 'assisted', 'touching'])
     if (duel[key] === true) copy[key] = true;
   const hit = duel.trafficHit;

@@ -413,14 +413,20 @@ export function loadSave(storage) {
 export function saveRun(storage, run) {
   return writeSave(storage, snapshot(run));
 }
-export function writeSave(storage, data) {
+export function writeSave(storage, data, expected) {
   try {
-    // A backgrounded Tour must not replace a different drive's checkpoint
-    // with its last road position when the tab closes.
-    if (data.road) {
+    // A direct road save still needs to belong to the active drive.
+    if (expected === undefined && data.road) {
       const current = loadSave(storage);
       if (current && current.driveId !== data.driveId) return false;
     }
+    // A pagehide flush can run after another drive replaced or cleared the slot.
+    if (
+      expected !== undefined &&
+      storage.getItem(SAVE_KEY) !==
+        (expected === null ? null : JSON.stringify(expected))
+    )
+      return false;
     storage.setItem(SAVE_KEY, JSON.stringify(data));
     return true;
   } catch {

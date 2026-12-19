@@ -65,6 +65,11 @@ export async function checkHappyMiki(page) {
       );
       await page.reload();
       await page.locator('#resume:not([disabled])').waitFor();
+      assert.equal(
+        await page.evaluate((key) => localStorage.getItem(key), SAVE_KEY),
+        entries.get(SAVE_KEY),
+        'leaving the previous drive must preserve the new Shinjuku save',
+      );
       await page.locator('#language').selectOption('en');
       await page.locator('#control-mode').selectOption('gestures');
       await page.locator('#resume').click();

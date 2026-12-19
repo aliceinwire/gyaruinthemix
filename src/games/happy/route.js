@@ -81,24 +81,24 @@ function course(scene, start, end, times) {
     return { east: (x - lon) * eastScale, north: y - lat, length };
   });
   const scale = (end - start) / length;
-  const position = sampleRoad(
-    path.map((p, i) => ({
-      east: p.east * scale,
-      north: p.north * scale,
-      world: start + (times ? times[i] * RATE : p.length * scale),
-    })),
-    start,
-    start,
-    end,
-  );
-  return (travel, z) => projectRoad(position, travel + PLAYER_Z, travel + z, z);
+  const stations = path.map((p, i) => ({
+    east: p.east * scale,
+    north: p.north * scale,
+    world: start + (times ? times[i] * RATE : p.length * scale),
+  }));
+  const position = sampleRoad(stations, start, start, end);
+  return {
+    stations: stations.map((p) => p.world),
+    lateral: (travel, z) =>
+      projectRoad(position, travel + PLAYER_Z, travel + z, z),
+  };
 }
 
 // A compressed highway can contain several hairpins in one screenful.
 // Average projected headings across adjacent camera positions so a tight
 // bend cannot flip the camera as the car passes the apex.
 export function drivingCourse(points, start, end, times) {
-  const lateral = course({ points }, start, end, times);
+  const { lateral } = course({ points }, start, end, times);
   const depths = [8, PLAYER_Z, 48, 96, 192, 384, 768, 1500, 3000, 6000];
   const step = 24;
   const count = Math.ceil((end - start) / step);
@@ -132,7 +132,7 @@ export function japanCourse(scene) {
   if (courses.has(scene)) return courses.get(scene);
   const start = distanceAt(scene.start) + PLAYER_Z,
     end = distanceAt(scene.end) + PLAYER_Z;
-  const lateral = course(scene, start, end);
+  const { lateral, stations } = course(scene, start, end);
   const at = (f) => start + (end - start) * f;
   const deck = scene.bridge &&
     scene.bridgeSpan && {
@@ -155,7 +155,7 @@ export function japanCourse(scene) {
     );
   };
 
-  const result = { start, end, lateral, height, bridgeAt, deck };
+  const result = { start, end, lateral, height, bridgeAt, deck, stations };
   courses.set(scene, result);
   return result;
 }
