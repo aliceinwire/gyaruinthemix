@@ -279,7 +279,8 @@ export async function checkHappyJapan(page) {
   assert.equal(await q('city').innerText(), 'NAHA');
   await advanceUntil(() => q('jp-skip').isVisible(), 30000);
   assert.match(await q('jp-crossing-name').innerText(), /那覇.*石垣/);
-  assert.equal(await q('city').innerText(), '→ ISHIGAKI');
+  assert.equal(await q('city').innerText(), 'NAHA');
+  assert.equal(await q('next-city').innerText(), 'ISHIGAKI');
   const atSea = await progress();
   assert.equal(await q('drive-controls').evaluate((el) => el.inert), true);
   await q('pause').click();
@@ -306,6 +307,34 @@ export async function checkHappyJapan(page) {
   assert.ok((await frame()) !== moving);
   assert.equal(await progress(), atSea);
   await q('jp-skip').click();
+  const control = () => page.locator('body').getAttribute('data-control');
+  await page.clock.runFor(200);
+  assert.equal(await control(), 'boat');
+  assert.ok(await q('jp-skip').isHidden());
+  assert.equal(await q('drive-controls').evaluate((el) => el.inert), false);
+  await page.keyboard.down('ArrowRight');
+  await page.keyboard.down('ArrowUp');
+  await page.clock.runFor(650);
+  await page.keyboard.up('ArrowRight');
+  await page.keyboard.up('ArrowUp');
+  assert.ok((await q('boost').evaluate((el) => el.value)) < 100);
+  await q('pause').click();
+  const underway = await journey();
+  assert.equal(underway.voyage.type, 'ishigaki');
+  assert.ok(underway.voyage.lane > 0);
+  await reload();
+  await q('resume').click();
+  assert.equal(await control(), 'boat');
+  assert.deepEqual((await journey()).voyage, underway.voyage);
+  assert.equal(await q('city').innerText(), 'NAHA');
+  await page.keyboard.down('ArrowDown');
+  await page.clock.runFor(4100);
+  assert.equal(await control(), 'boat');
+  assert.equal(await progress(), atSea);
+  await page.keyboard.up('ArrowDown');
+  await advanceUntil(async () => (await control()) === 'car');
+  assert.equal((await journey()).voyage, undefined);
+  assert.equal(await q('city').innerText(), 'ISHIGAKI');
   await advanceUntil(
     async () =>
       (await q('ending-actions').isVisible()) ||

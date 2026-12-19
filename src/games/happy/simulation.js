@@ -8,7 +8,7 @@ import {
   updateExit,
   validDrive,
 } from './drive-network.js';
-import { roadLink, roadTime, stageTime } from './road-links.js';
+import { ports, roadLink, roadTime, stageTime } from './road-links.js';
 import { createChain, breakChain, chargeChain, advanceChain } from './chain.js';
 import { cityEvent } from './chain-events.js';
 import { tourRivals, stepRival } from './rivals.js';
@@ -22,8 +22,8 @@ import {
   clearRecoveryLane,
 } from './traffic.js';
 import { ROLL_LIMIT, RETURN_AT, CRASH_SECONDS } from './crash.js';
-import { controlAt, advanceBoat } from './controls.js';
-import { state as boatState } from './boat.js';
+import { controlAt, advanceBoat, vehicleTime } from './controls.js';
+import { LEGS, state as boatState } from './boat.js';
 import { restoreResults, completeCity } from './results.js';
 import {
   cityIndexAt,
@@ -60,6 +60,31 @@ for (let time = 3, id = 0; time < 706; time += 2.35, id++) {
   )
     continue;
   PICKUPS.push({ id, time, lane, mode: control.kind });
+}
+
+// Use the full-length playable ferry for every regional crossing.
+const ferry = LEGS[0];
+const waterHearts = PICKUPS.filter(
+  (heart) => heart.mode === 'boat' && heart.time < ferry.slow,
+);
+
+function board(run, type, saved) {
+  const time = saved?.time ?? ferry.helm;
+  const [from, to] = ports[type];
+  run.voyage = { type, from, to, time };
+  run.control = controlAt(time).kind;
+  run.controlEpoch++;
+  run.club = null;
+  run.velocity = run.boatYaw = 0;
+  run.lane = run.cameraLane = Number.isFinite(saved?.lane)
+    ? clamp(saved.lane, -1.6, 1.6)
+    : 0;
+  run.speed = Number.isFinite(saved?.speed)
+    ? clamp(saved.speed, 0, 42.5)
+    : boatState(time).speed;
+  run.boosting = false;
+  run.brakingTime = run.exitTime = 0;
+  run.collected.clear();
 }
 
 const chofu = cityNamed('CHOFU');
@@ -243,8 +268,21 @@ export function createRun(save, spec = stock, build = starterBuild) {
     eventTime: 0,
     reducedMotion: false,
   };
-  // A reload starts stationary in the centre, sometimes directly under a
-  // passing car. Keep the normal traffic when driving through the same gate.
+  // A saved helm must match both the last completed stage and the arrival pier.
+  if (save?.voyage && drive) {
+    const { type, time } = save.voyage;
+    const scene = sceneForStage(checkpoint, routeChoices);
+    if (
+      typeof type === 'string' &&
+      type === roadLink(run, scene)?.inbound &&
+      ports[type][0] === drive.rows.at(-1).name &&
+      Number.isFinite(time) &&
+      time >= ferry.helm &&
+      time < ferry.end
+    )
+      board(run, type, save.voyage);
+  }
+  // A road reload can put the stationary car directly under passing traffic.
   if (save) clearRecoveryLane(run);
   return run;
 }
@@ -308,6 +346,16 @@ export function snapshot(run) {
     version: 2,
     driveId: run.driveId,
     ...(run.drive ? { drive: structuredClone(run.drive) } : {}),
+    ...(run.voyage
+      ? {
+          voyage: {
+            type: run.voyage.type,
+            time: run.voyage.time,
+            lane: run.lane,
+            speed: run.speed,
+          },
+        }
+      : {}),
     // Fatal retries also write a save. Keep only the last completed city's chain.
     chain: { ...run.chain.checkpoint },
     ...(run.tuned ? { tuned: true } : {}),
@@ -348,10 +396,17 @@ export function saveRun(storage, run) {
   }
 }
 export function cityAt(run) {
+  if (run.voyage) return run.voyage.from;
   const index = run.crash?.fatal ? run.checkpoint : cityIndexAt(run.progress);
   return sceneForStage(index, run.routeChoices).name;
 }
 export function visiblePickups(run) {
+  if (run.voyage) {
+    const { time } = run.voyage;
+    return waterHearts.filter(
+      (heart) => heart.time > time && heart.time < time + 4,
+    );
+  }
   const road = sceneForStage(run.checkpoint, run.routeChoices);
   const next =
     road &&
@@ -434,8 +489,10 @@ export function step(run, input, dt) {
   let left = Math.min(dt, 0.25);
   while (left > 1e-8 && run.status === 'running') {
     const h = Math.min(left, 1 / 120);
-    const stage = run.checkpoint;
+    const stage = run.checkpoint,
+      voyage = run.voyage;
     tick(run, run.controlEpoch === initialEpoch ? frameInput : {}, h);
+    if (voyage && !run.voyage) break;
     // Settle the regional objective before starting the next timed leg.
     if ((run.japan || run.turn || run.drive) && run.checkpoint !== stage) break;
     left -= h;
@@ -447,6 +504,35 @@ function finishCity(run) {
   run.chain.checkpoint = { points, count, linked };
   run.checkpointResult.reserveUsed = run.tank.used;
   run.tank.used = false;
+}
+function collectHearts(run, hearts, previous, oldLane, frame) {
+  const progress = vehicleTime(run);
+  const driving = run.control === 'car';
+  for (const o of hearts) {
+    if (
+      run.collected.has(o.id) ||
+      o.time < previous ||
+      (run.voyage && o.time === previous) ||
+      o.time > progress
+    )
+      continue;
+    const u = (o.time - previous) / (progress - previous || 1);
+    const reach = heartReach(driving ? run.build.steering : 0);
+    if (Math.abs(oldLane + (run.lane - oldLane) * u - o.lane) < reach) {
+      run.collected.add(o.id);
+      if (frame) frame.heart = true;
+      run.hearts++;
+      if (driving) {
+        chargeTank(run.tank);
+        chargeChain(run, 'heart');
+      }
+      run.combo++;
+      run.score += 100 + run.combo * 25;
+      const refill = driving && run.build.specialty === 'slalom' ? 16 : 8;
+      run.boost = Math.min(100, run.boost + refill);
+      notify(run, 'heart');
+    }
+  }
 }
 function tick(run, input, dt) {
   run.elapsed += dt;
@@ -487,7 +573,7 @@ function tick(run, input, dt) {
     }
     return;
   }
-  const previous = run.progress,
+  const previous = vehicleTime(run),
     control = controlAt(previous),
     guided = control.kind === 'automatic',
     sailing = control.kind === 'boat';
@@ -561,8 +647,10 @@ function tick(run, input, dt) {
   run.speed += (targetSpeed - run.speed) * (1 - Math.exp(-response * dt));
   const drain = driving ? 27 - 3 * run.build.acceleration : 27;
   run.boost = clamp(run.boost + dt * (boosting ? -drain : 9), 0, 100);
-  const road = sceneForStage(cityIndexAt(previous), run.routeChoices);
-  const grip = sailing ? 1.8 : road.type === 'mountain' ? 2.25 : 2.8;
+  const road = run.voyage
+    ? null
+    : sceneForStage(cityIndexAt(previous), run.routeChoices);
+  const grip = sailing ? 1.8 : road?.type === 'mountain' ? 2.25 : 2.8;
   const oldLane = run.lane;
   const reversing = steer * run.velocity < 0;
   const steeringResponse = driving
@@ -595,22 +683,33 @@ function tick(run, input, dt) {
   }
   const pace = driving ? NAV.routePace(previous, run.routeChoices) : 1;
   const link = driving ? roadLink(run, road, previous) : undefined;
-  run.progress = Math.min(
-    run.japan?.end ?? END,
+  const rate = guided ? (run.voyage ? 2 : 1) : (run.speed / 340) * pace;
+  const progress = Math.min(
+    run.voyage ? ferry.end : (run.japan?.end ?? END),
     sailing
       ? advanceBoat(previous, run.speed, dt)
-      : stageTime(
-          roadTime(previous, link) +
-            dt * (guided ? 1 : (run.speed / 340) * pace),
-          link,
-        ),
+      : stageTime(roadTime(previous, link) + dt * rate, link),
   );
+  run.score += dt * (guided ? 2 : sailing ? run.speed / 14.5 : run.speed / 34);
+  if (run.voyage) {
+    run.voyage.time = progress;
+    if (sailing) collectHearts(run, waterHearts, previous, oldLane);
+    if (progress === ferry.end) {
+      run.voyage = null;
+      run.control = 'car';
+      run.controlEpoch++;
+      run.lane = run.velocity = run.cameraLane = run.boatYaw = 0;
+      run.speed = 175;
+      run.collected.clear();
+    }
+    return;
+  }
+  run.progress = progress;
   advanceTraffic(run, dt, previous);
   if (!guided && !sailing) {
     NAV.updateRouteChoice(run, previous);
     updateExit(run, road);
   }
-  run.score += dt * (guided ? 2 : sailing ? run.speed / 14.5 : run.speed / 34);
   // A fixed step may straddle a checkpoint. Never run the old city's
   // activity on the new road while the checkpoint is being settled.
   const club =
@@ -654,26 +753,7 @@ function tick(run, input, dt) {
     }
   }
   if (!guided && !run.airborne) {
-    for (const o of pickupsFor(run, road, link)) {
-      if (run.collected.has(o.id) || o.time < previous || o.time > run.progress)
-        continue;
-      const u = (o.time - previous) / (run.progress - previous || 1);
-      const reach = heartReach(driving ? run.build.steering : 0);
-      if (Math.abs(oldLane + (run.lane - oldLane) * u - o.lane) < reach) {
-        run.collected.add(o.id);
-        if (frame) frame.heart = true;
-        run.hearts++;
-        if (driving) {
-          chargeTank(run.tank);
-          chargeChain(run, 'heart');
-        }
-        run.combo++;
-        run.score += 100 + run.combo * 25;
-        const refill = driving && run.build.specialty === 'slalom' ? 16 : 8;
-        run.boost = Math.min(100, run.boost + refill);
-        notify(run, 'heart');
-      }
-    }
+    collectHearts(run, pickupsFor(run, road, link), previous, oldLane, frame);
   }
   const victory = run.rivalVictory;
   if (!club?.activity.beforeRival?.(run, frame))
@@ -781,5 +861,6 @@ export function advanceDrive(run, japan) {
   run.endingElapsed = 0;
   run.control = 'car';
   attachRoad(run, japan);
+  if (target.crossing) board(run, target.crossing);
   return target.crossing;
 }

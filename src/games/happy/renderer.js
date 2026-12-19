@@ -52,7 +52,7 @@ import { visiblePickups } from './simulation.js';
 import { crashPose } from './crash.js';
 import { CRASH_ART } from './crash-characters.js';
 import { drawEndingResults, drawScoreCard } from './ending-results.js';
-import { controlAt } from './controls.js';
+import { controlAt, vehicleTime } from './controls.js';
 import * as dep0 from './route.js';
 import { JAPAN_SCENES, sceneForStage } from './itinerary.js';
 import { cityProfile } from './city-profiles.js';
@@ -198,6 +198,7 @@ const GLYPHS = {
   7: '11111/00001/00010/00100/01000/01000/01000',
   8: '01110/10001/10001/01110/10001/10001/01110',
   9: '01110/10001/10001/01111/00001/00001/01110',
+  '%': '11001/11010/00010/00100/01000/01011/10011',
   '/': '00001/00010/00010/00100/01000/01000/10000',
   '-': '00000/00000/00000/11111/00000/00000/00000',
   ':': '00000/00100/00100/00000/00100/00100/00000',
@@ -1680,30 +1681,60 @@ async function makeRenderer(canvas) {
     ctx.fillRect(0, 30, 320, 1);
     ctx.fillRect(0, 282, 320, 2);
     text(ctx, 'GYARUINTHEMIX', 8, 5, 20);
+    const voyage = activeGame?.voyage;
     const driving =
       activeGame &&
       ['running', 'paused'].includes(activeGame.status) &&
       !activeGame.crash &&
       controlAt(t).kind === 'car';
+    if (activeGame && controlAt(t).kind === 'boat') {
+      // Compare our position with the next heart before it reaches the bow.
+      const laneX = (lane) => 160 + Math.round(lane * 27);
+      ctx.fillStyle = PALETTE[5];
+      ctx.fillRect(116, 11, 89, 2);
+      for (const lane of [-1, 0, 1]) ctx.fillRect(laneX(lane), 9, 1, 6);
+      const target = visiblePickups(activeGame)[0];
+      if (target) {
+        const x = laneX(target.lane);
+        ctx.fillStyle = PALETTE[20];
+        ctx.fillRect(x - 3, 4, 3, 2);
+        ctx.fillRect(x + 1, 4, 3, 2);
+        for (let i = 0; i < 4; i++)
+          ctx.fillRect(x - 3 + i, 6 + i, 7 - i * 2, 1);
+      }
+      ctx.fillStyle = PALETTE[29];
+      for (let i = 0; i < 4; i++)
+        ctx.fillRect(laneX(activeGame.lane) - i, 11 + i, 1 + i * 2, 1);
+    }
     if (driving && activeGame.exitSign)
       drawDriveSign(ctx, activeGame.exitSign, text, PALETTE);
     if (driving && m.position) drawRoadMap(ctx, m.link, m.position);
     text(
       ctx,
-      driving
-        ? m.position
-          ? m.position.label
-          : m.scene.region
-            ? m.scene.road + ' / ' + m.scene.place
-            : WORLD.cityPlaceAt(m.scene, t)
-        : 'HAPPY RETRO BOUNCE REACTOR',
+      voyage
+        ? voyage.from +
+            ' / ' +
+            voyage.to +
+            '   ' +
+            Math.floor((100 * m.boat.distance) / m.boat.leg.totalDistance) +
+            '%'
+        : driving
+          ? m.position
+            ? m.position.label
+            : m.scene.region
+              ? m.scene.road + ' / ' + m.scene.place
+              : WORLD.cityPlaceAt(m.scene, t)
+          : 'HAPPY RETRO BOUNCE REACTOR',
       8,
       17,
       9,
     );
-    const name = activeGame?.crash?.fatal
-        ? (sceneForStage(activeGame.checkpoint, m.routeChoices) ?? m.scene).name
-        : m.scene.name,
+    const name = voyage
+        ? 'PORT ' + voyage.to
+        : activeGame?.crash?.fatal
+          ? (sceneForStage(activeGame.checkpoint, m.routeChoices) ?? m.scene)
+              .name
+          : m.scene.name,
       seconds = Math.floor(activeGame?.elapsed ?? t),
       clock =
         String(Math.floor(seconds / 60)).padStart(2, '0') +
@@ -1853,9 +1884,11 @@ async function makeRenderer(canvas) {
     a.cars = currentBody().cars;
     const t = Math.min(
         SECONDS - 0.02,
-        Math.max(0, activeGame?.progress ?? n / FPS),
+        Math.max(0, activeGame ? vehicleTime(activeGame) : n / FPS),
       ),
-      m = motion(t, activeGame?.routeChoices, activeGame);
+      m = activeGame?.voyage
+        ? motion(t)
+        : motion(t, activeGame?.routeChoices, activeGame);
     if (activeGame) {
       Object.assign(m, music(activeGame.musicTime ?? activeGame.elapsed));
       if (m.port) {
@@ -1887,14 +1920,15 @@ async function makeRenderer(canvas) {
     ctx.beginPath();
     ctx.rect(0, 32, 320, 250);
     ctx.clip();
-    skyline(m);
+    if (!activeGame?.voyage) skyline(m);
     if (m.scene.region) {
       ctx.save();
       if (m.profile.to !== m.scene) ctx.globalAlpha = 1 - m.profile.mix;
       drawJapanHorizon(ctx, m);
       ctx.restore();
     }
-    if (!m.scene.region || !m.profile.to.region) distant(m);
+    if (!activeGame?.voyage && (!m.scene.region || !m.profile.to.region))
+      distant(m);
     if (m.profile.to.region && m.profile.to !== m.scene && m.profile.mix > 0) {
       ctx.save();
       ctx.globalAlpha = m.profile.mix;
@@ -2113,7 +2147,7 @@ async function makeRenderer(canvas) {
       activeGame = game;
       // Rounding up on the last frame would show the next atlas entry
       // before we know which road the player is actually entering.
-      const frameNumber = game.progress * FPS;
+      const frameNumber = vehicleTime(game) * FPS;
       const n = Math.min(SECONDS * FPS - 1, Math.floor(frameNumber));
       if (game.status !== 'finished') {
         endingBackground = null;

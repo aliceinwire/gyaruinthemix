@@ -14,6 +14,9 @@ export const CONTROL_WINDOWS = LEGS.map((leg) => {
   return { leg, turn: high };
 });
 
+// Regional water legs have their own clock. The road clock stays at the pier.
+export const vehicleTime = (run) => run.voyage?.time ?? run.progress;
+
 export function controlAt(t) {
   if (t < LEGS[0].start) return { kind: 'car', phase: 'road' };
   for (const { leg, turn } of CONTROL_WINDOWS) {

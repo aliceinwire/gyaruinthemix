@@ -273,11 +273,10 @@ test('bridge approaches keep towers, cables and road height on the destination d
   }
 });
 
-test('ferries, flights and the last stop never draw another city across the water', () => {
+test('ferries and the last stop never draw another city across the water', () => {
   for (const args of [
     ['AOMORI', 'tohoku', 1],
     ['HAKODATE', 'hakodate'],
-    ['MATSUYAMA'],
     ['KAGOSHIMA', 'saga'],
     ['NAHA'],
     ['ISHIGAKI'],
@@ -285,11 +284,7 @@ test('ferries, flights and the last stop never draw another city across the wate
     const m = approach(...args);
     assert.equal(m.japan.approach, undefined);
     if (m.scene.name === 'ISHIGAKI') assert.equal(m.japan, japanRoad(m.scene));
-    else
-      assert.equal(
-        m.link.destination,
-        m.scene.name === 'NAHA' ? 'AIRPORT' : 'PORT',
-      );
+    else assert.equal(m.link.destination, 'PORT');
     assert.ok(m.japan.objects(m.travel).every((o) => o.world < m.japan.end));
   }
 });

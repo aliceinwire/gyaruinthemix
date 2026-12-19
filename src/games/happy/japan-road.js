@@ -80,13 +80,16 @@ const skies = {
   okinawa: ['clear', 'showers', 'clear', 'sunset'],
 };
 
+export const streetProfile = (name) =>
+  cityProfile(neighbourhoods[name] ?? name);
+
 const towerRange = 5500;
 const backgroundRange = 1900;
 const roads = new WeakMap();
 export function japanRoad(scene) {
   if (roads.has(scene)) return roads.get(scene);
   const course = japanCourse(scene);
-  const skin = cityProfile(neighbourhoods[scene.name] ?? scene.name);
+  const skin = streetProfile(scene.name);
   const mat = { ...streetMaterial({ from: skin, to: skin, mix: 0 }) };
   const snow = scene.region === 'hokkaido';
   if (snow)

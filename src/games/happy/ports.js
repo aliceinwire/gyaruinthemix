@@ -364,7 +364,7 @@ function roadNetwork(view) {
       MARK.road('destination-coast', arterial, view.shore + 50),
       MARK.road('destination-access', p.destination, view.shore - 143),
     ];
-  if (view.leg.destination === 'NAHA')
+  if (!view.voyage && view.leg.destination === 'NAHA')
     roads.push(MARK.road('next-access', nextNaha, view.shore - 143));
   if (view.leg.destination === 'ISHIGAKI') {
     roads.push(MARK.road('beach-access', pavedBeachAccess, view.shore - 143));
@@ -396,12 +396,16 @@ function portSigns(view) {
       type: 'sign',
       x: -24,
       z: view.shore + 7,
-      label: view.leg.destination === 'ISHIGAKI' ? 'P79' : 'R58',
+      label: view.voyage
+        ? 'PORT'
+        : view.leg.destination === 'ISHIGAKI'
+          ? 'P79'
+          : 'R58',
       yaw: 0,
       panelOffset: -8,
     },
   ];
-  if (view.leg.destination === 'NAHA')
+  if (!view.voyage && view.leg.destination === 'NAHA')
     signs.push({
       type: 'sign',
       x: NAHA_OFFSET.x + 220,
@@ -451,6 +455,7 @@ function filmTravel(b, t) {
 }
 function playableView(view, player, t) {
   if (!player) return view;
+  view.voyage = player.voyage;
   const { leg } = view;
   if (t >= leg.helm && t < leg.dock) {
     view.navigation = { x: player.lane * 22, yaw: player.boatYaw || 0 };

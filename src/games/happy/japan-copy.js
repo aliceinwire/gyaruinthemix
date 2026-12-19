@@ -112,17 +112,12 @@ const phrases = {
     'Kagoshima to Motobu · Car ferry',
     'Da Kagoshima a Motobu · Traghetto auto',
   ],
-  jpCrossing_hiroshima: [
-    '松山から広島へ、フェリーで瀬戸内海を渡ろ',
-    'Matsuyama to Hiroshima · Car ferry',
-    'Da Matsuyama a Hiroshima · Traghetto auto',
+  jpCrossing_ishigaki: [
+    '那覇から石垣へ、うちらの船で出航やで',
+    'Naha to Ishigaki · Take the helm',
+    'Da Naha a Ishigaki · Prendi il timone',
   ],
-  jpCrossing_flight: [
-    '那覇から石垣へ、車は貨物船でうちらは飛行機やで',
-    'Naha to Ishigaki · Car by ship, crew by air',
-    'Da Naha a Ishigaki · Auto via mare, equipaggio in aereo',
-  ],
-  jpSkip: ['スキップ', 'Skip', 'Salta'],
+  jpSkip: ['操船する', 'Take the helm', 'Al timone'],
   jpMap: ['全国の道路データ', 'Japan road data', 'Dati stradali del Giappone'],
   jp_hokkaido: ['北海道', 'Hokkaido', 'Hokkaido'],
   jp_tohoku: ['東北', 'Tohoku', 'Tohoku'],

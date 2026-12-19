@@ -5,14 +5,13 @@ import { sceneForStage } from './itinerary.js';
 const cache = new WeakMap();
 const clamp = (u) => Math.max(0, Math.min(1, u));
 
-// Both sides of a sea crossing have a drivable approach. The crossing itself
-// still uses its own ship or aircraft, never a road over open water.
-const terminals = {
-  north: ['AOMORI_PORT', 'HAKODATE_PORT'],
-  south: ['HAKODATE_PORT', 'AOMORI_PORT'],
-  hiroshima: ['MATSUYAMA_PORT', 'HIROSHIMA_PORT'],
-  motobu: ['KAGOSHIMA_PORT', 'MOTOBU_PORT'],
-  flight: ['NAHA_AIRPORT', 'ISHIGAKI_AIRPORT'],
+// Only crossings without a road connection use the ship. Both approaches
+// are part of the road network, including the short drive off the pier.
+export const ports = {
+  north: ['AOMORI', 'HAKODATE'],
+  south: ['HAKODATE', 'AOMORI'],
+  motobu: ['KAGOSHIMA', 'MOTOBU'],
+  ishigaki: ['NAHA', 'ISHIGAKI'],
 };
 
 function measure(data, scene, next, crossing, inbound) {
@@ -52,11 +51,7 @@ function measure(data, scene, next, crossing, inbound) {
   const times = length.map((d) => timeAt((d / length.at(-1)) * data.meters));
   const seconds = times.at(-1);
   const start = inbound ? scene.start : scene.end;
-  const destination = crossing
-    ? crossing === 'flight'
-      ? 'AIRPORT'
-      : 'PORT'
-    : next.name;
+  const destination = crossing ? 'PORT' : next.name;
   return {
     ...data,
     points,
@@ -77,13 +72,7 @@ function arrival(run, scene) {
   if (path === 'hokkaido' && scene.name === 'HAKODATE') return 'north';
   if (path === 'morioka' && scene.name === 'AOMORI') return 'south';
   if (path === 'okinawa' && scene.name === 'NAGO') return 'motobu';
-  if (path === 'okinawa' && scene.name === 'ISHIGAKI') return 'flight';
-  if (
-    path === 'main' &&
-    scene.name === 'HIROSHIMA' &&
-    run.drive.rows?.at(-1)?.name === 'MATSUYAMA'
-  )
-    return 'hiroshima';
+  if (path === 'okinawa' && scene.name === 'ISHIGAKI') return 'ishigaki';
 }
 
 export function roadLink(run, scene, t = run?.progress) {
@@ -93,7 +82,7 @@ export function roadLink(run, scene, t = run?.progress) {
     crossing;
   const inbound = t < scene.start + 1 && arrival(run, scene);
   if (inbound) {
-    key = terminals[inbound][1] + '>' + roadKey(scene);
+    key = ports[inbound][1] + '_PORT>' + roadKey(scene);
   } else {
     if (
       t < scene.end - 2 ||
@@ -111,7 +100,10 @@ export function roadLink(run, scene, t = run?.progress) {
           ? {}
           : run.routeChoices,
     );
-    key = roadKey(scene) + '>' + (terminals[crossing]?.[0] ?? roadKey(next));
+    key =
+      roadKey(scene) +
+      '>' +
+      (crossing ? ports[crossing][0] + '_PORT' : roadKey(next));
   }
   const data = roads[key];
   if (!data) return;

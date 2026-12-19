@@ -76,9 +76,8 @@ test('every reachable exit, shared approach, return and terminal connects to its
   const terminals = {
     north: ['AOMORI_PORT', 'HAKODATE_PORT'],
     south: ['HAKODATE_PORT', 'AOMORI_PORT'],
-    hiroshima: ['MATSUYAMA_PORT', 'HIROSHIMA_PORT'],
     motobu: ['KAGOSHIMA_PORT', 'MOTOBU_PORT'],
-    flight: ['NAHA_AIRPORT', 'ISHIGAKI_AIRPORT'],
+    ishigaki: ['NAHA_PORT', 'ISHIGAKI_PORT'],
   };
   function visit(path, scene) {
     const from = roadKey(scene);
@@ -256,4 +255,43 @@ test('Tokyo Bay bends and Rainbow Bridge move with the car between Tokyo and Chi
   const cars = trafficOnRoad(run.progress, run.traffic, scene, link.next);
   assert.ok(cars.length > 0);
   assert.ok(cars.every((car) => car.z > PLAYER_Z));
+});
+
+test('Matsuyama returns to Hiroshima by road across the Shimanami Kaido decks', () => {
+  const scene = JAPAN_SCENES.shikoku.at(-1);
+  const run = Object.assign(createRun(), {
+    status: 'running',
+    drive: { path: 'shikoku' },
+    routeChoices: { japan: 'shikoku' },
+    speed: 340,
+    checkpoint: scene.index,
+    progress: scene.end - 0.8,
+  });
+  assert.equal(scene.name, 'MATSUYAMA');
+  const link = roadLink(run, scene);
+  assert.equal(link.destination, 'HIROSHIMA');
+  assert.equal(link.crossing, undefined);
+  assert.ok(link.meters > 180000 && link.meters < 190000);
+  assert.equal(link.bridges.length, 9);
+  const at = (meters) =>
+    motion(
+      stageTime(scene.end + link.timeAt(meters), link),
+      run.routeChoices,
+      run,
+    );
+  assert.match(at(47000).position.label, /IMABARI E76/);
+  assert.match(at(96500).position.label, /ONOMICHI E76/);
+  assert.match(at(120000).position.label, /E2/);
+  for (const [start, end, kind] of link.bridges) {
+    const deck = at((start + end) / 2);
+    assert.equal(deck.japan.bridgeAt(deck.travel + PLAYER_Z).kind, kind);
+    assert.equal(deck.port, null);
+    assert.equal(point(PLAYER_Z, deck).y, 268);
+    for (const edge of [start, end]) {
+      const before = point(350, at(edge - 0.01));
+      const after = point(350, at(edge + 0.01));
+      for (const key of ['center', 'y', 'half'])
+        assert.ok(Math.abs(before[key] - after[key]) < 1);
+    }
+  }
 });

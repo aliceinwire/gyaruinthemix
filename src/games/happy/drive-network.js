@@ -84,11 +84,11 @@ const joins = {
   fukui: { NAGOYA: to('main', 'OTSU') },
   kansai: { OSAKA: to('main', 'KOBE') },
   chugoku: { ONOMICHI: to('main', 'HIROSHIMA') },
-  shikoku: { MATSUYAMA: to('main', 'HIROSHIMA', 'hiroshima') },
+  shikoku: { MATSUYAMA: to('main', 'HIROSHIMA') },
   kyushu: { NAGASAKI: to('saga', 'SAGA') },
   saga: { KAGOSHIMA: to('okinawa', null, 'motobu') },
   kumamoto: { KUMAMOTO: to('saga', 'KAGOSHIMA') },
-  okinawa: { NAHA: to('okinawa', 'ISHIGAKI', 'flight') },
+  okinawa: { NAHA: to('okinawa', 'ISHIGAKI', 'ishigaki') },
 };
 const guides = {
   kanto: 'NAKANO → TOKYO → CHIBA',

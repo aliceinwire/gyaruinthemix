@@ -14,6 +14,8 @@ import {
   nextStop,
   regionGuide,
 } from '../src/games/happy/drive-network.js';
+import { LEGS } from '../src/games/happy/boat.js';
+import { roadLink } from '../src/games/happy/road-links.js';
 import { COPY } from '../src/games/happy/i18n.js';
 import { NAV } from '../src/games/happy/route.js';
 import {
@@ -89,7 +91,11 @@ function roadTrip() {
       assert.equal(destination, null);
       return;
     }
-    assert.equal(cityAt(run), destination.name, scene.name);
+    assert.equal(
+      cityAt(run),
+      crossing ? scene.name : destination.name,
+      scene.name,
+    );
     assert.equal(run.checkpoint, destination.index);
     assert.equal(run.drive?.path ?? 'main', destination.path);
     assert.equal(run.japan?.region ?? null, destination.region);
@@ -98,14 +104,14 @@ function roadTrip() {
     assert.equal(run.health, health);
     assert.equal(run.elapsed, elapsed);
     assert.equal(run.driveId, driveId);
-    assert.ok(run.speed > 0);
+    if (!crossing) assert.ok(run.speed > 0);
     assert.ok(!run.exitSign);
     assert.ok(journeyProgress(run) > before);
     const save = snapshot(run);
     assert.ok(validSave(save));
     const resumed = createRun(save);
     attachRoad(resumed, japan);
-    assert.equal(cityAt(resumed), destination.name);
+    assert.equal(cityAt(resumed), cityAt(run));
     assert.equal(resumed.driveId, driveId);
     assert.deepEqual(resumed.drive, run.drive);
     if (run.drive)
@@ -113,6 +119,24 @@ function roadTrip() {
         run.drive.rows.map((row) => row.name),
         stops,
       );
+    if (crossing) {
+      assert.deepEqual(resumed.voyage, run.voyage);
+      assert.equal(run.control, 'boat');
+      const start = run.progress;
+      const rows = run.drive.rows.length;
+      for (let i = 0; i < 120 && run.voyage; i++) {
+        step(run, {}, 0.25);
+        assert.equal(run.progress, start);
+        assert.equal(run.drive.rows.length, rows);
+        assert.equal(run.duel, null);
+      }
+      assert.equal(run.voyage, null, crossing);
+      assert.equal(cityAt(run), destination.name);
+      assert.equal(run.control, 'car');
+      assert.equal(run.lane, 0);
+      assert.equal(run.speed, 175);
+      assert.equal(snapshot(run).voyage, undefined);
+    } else assert.ok(!run.voyage);
     begin();
   }
   return { run, drive, stops, japan, crossings, rally, club };
@@ -192,13 +216,7 @@ test('drive to Wakkanai and back, then cross Shikoku and Kyushu without a second
     'OKAYAMA',
     'TOTTORI',
   ]);
-  assert.deepEqual(crossings, [
-    'north',
-    'south',
-    'hiroshima',
-    'motobu',
-    'flight',
-  ]);
+  assert.deepEqual(crossings, ['north', 'south', 'motobu', 'ishigaki']);
   assert.deepEqual(stops.slice(-8), [
     'NAGASAKI',
     'SAGA',
@@ -295,7 +313,7 @@ test('the port connector never awards a skipped region and the mountain route re
   }
   assert.equal(run.status, 'finished');
   assert.deepEqual(japan.visited(), ['chubu', 'okinawa']);
-  assert.deepEqual(crossings, ['motobu', 'flight']);
+  assert.deepEqual(crossings, ['motobu', 'ishigaki']);
   const end = stops.indexOf('KANAZAWA');
   assert.deepEqual(stops.slice(end, end + 4), [
     'KANAZAWA',
@@ -348,6 +366,8 @@ test('every connected city repairs the car and charges Touring without paying fo
       run.health = 50;
       run.tank = { tune: 'touring', capacity: 27, charge: 0, used: true };
     }
+    // The inbound crossing is part of the split. Isolate the city reward.
+    const sailing = Math.floor(run.score) - run.ledger.startScore;
     drive(right);
     if (name === 'AOMORI') {
       visits++;
@@ -356,7 +376,7 @@ test('every connected city repairs the car and charges Touring without paying fo
       assert.equal(run.tank.charge, 1);
       assert.equal(run.tank.used, false);
       assert.equal(run.checkpointResult.reserveUsed, true);
-      const score = run.checkpointResult.score;
+      const score = run.checkpointResult.score - sailing;
       assert.ok(visits === 1 ? score >= 2000 : score >= 300 && score < 301);
       assert.equal(japan.visited().filter((id) => id === 'tohoku').length, 1);
     }
@@ -477,6 +497,88 @@ test('regional signs and city junctions commit at the right lane boundary', () =
       NAV.updateRouteChoice(run, junction.time - 0.01);
       assert.equal(nextStop(run), (right ? junction.right : junction.left)[1]);
     }
+  }
+});
+
+test('the helm moves the ferry while the road, rivals and city objectives wait at the pier', () => {
+  const trip = roadTrip();
+  const { run, japan } = trip;
+  const departures = ['NAKANO', 'UTSUNOMIYA'];
+  while (cityAt(run) !== 'AOMORI' && run.status === 'running') {
+    const right = departures[0] === cityAt(run);
+    if (right) departures.shift();
+    trip.drive(right);
+  }
+  const scene = sceneForStage(run.checkpoint, run.routeChoices);
+  assert.equal(scene.name, 'AOMORI');
+  run.turn = 1;
+  run.speed = 340;
+  run.progress = scene.end - 0.01;
+  step(run, {}, 0.05);
+  advanceDrive(run, japan);
+  assert.equal(run.voyage.from, 'AOMORI');
+  assert.equal(run.voyage.to, 'HAKODATE');
+  assert.equal(run.control, 'boat');
+  const pier = run.progress;
+  const { hearts, health } = run;
+  const saved = snapshot(run);
+  const cruise = createRun(saved);
+  attachRoad(cruise, japan);
+  cruise.status = 'running';
+  for (let i = 0; i < 20; i++) step(run, { brake: true }, 0.25);
+  assert.equal(run.voyage.time, LEGS[0].helm);
+  assert.equal(run.speed, 0);
+  assert.equal(run.progress, pier);
+  assert.ok(visiblePickups(run).every((pick) => pick.mode === 'boat'));
+  for (let i = 0; i < 8; i++) {
+    step(run, { boost: true, steer: i < 2 ? 1 : 0 }, 0.25);
+    step(cruise, {}, 0.25);
+    if (i === 1) assert.ok(run.boatYaw > 0);
+  }
+  assert.ok(run.voyage.time > cruise.voyage.time);
+  assert.ok(run.boost < cruise.boost);
+  assert.ok(run.hearts > hearts);
+  assert.ok(run.lane > 0);
+  assert.equal(run.health, health);
+  assert.equal(run.duel, null);
+  assert.equal(run.japanLeg, null);
+  assert.equal(run.progress, pier);
+  run.status = 'paused';
+  const paused = snapshot(run);
+  step(run, { boost: true }, 0.25);
+  assert.deepEqual(snapshot(run), paused);
+  const resume = createRun(paused);
+  attachRoad(resume, japan);
+  assert.deepEqual(resume.voyage, run.voyage);
+  assert.equal(resume.lane, run.lane);
+  assert.equal(resume.speed, run.speed);
+  assert.equal(cityAt(resume), 'AOMORI');
+  resume.status = 'running';
+  const rows = structuredClone(resume.drive.rows);
+  const epoch = resume.controlEpoch;
+  for (let i = 0; resume.voyage && i < 120; i++)
+    step(resume, { steer: -1 }, 0.25);
+  assert.equal(resume.control, 'car');
+  assert.equal(cityAt(resume), 'HAKODATE');
+  assert.ok(resume.controlEpoch >= epoch + 2);
+  assert.equal(resume.progress, pier);
+  assert.deepEqual(resume.drive.rows, rows);
+  assert.equal(resume.lane, 0);
+  assert.equal(resume.boatYaw, 0);
+  const landing = roadLink(
+    resume,
+    sceneForStage(resume.checkpoint, resume.routeChoices),
+  );
+  assert.equal(landing.inbound, 'north');
+  assert.equal(landing.destination, 'HAKODATE');
+  assert.equal(resume.collected.size, 0);
+  assert.equal(snapshot(resume).voyage, undefined);
+  for (const voyage of [
+    { type: 'ishigaki', time: 650 },
+    { type: 'north', time: 900 },
+    { type: 'north', time: null },
+  ]) {
+    assert.ok(!createRun({ ...paused, voyage }).voyage);
   }
 });
 
