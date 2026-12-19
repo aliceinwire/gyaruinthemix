@@ -1,22 +1,13 @@
 import { createCanvas } from './canvas.js';
+import { paintPanels } from './car-paint.js';
 
 // Keep the wheels, crew and lamp anchors of each pose; give the Sprint a
 // teal body and a raised rear wing, including its parked and side views.
-function sprintPose(original, wing, stripes) {
+function sprintPose(original, pose, wing, stripes) {
   const canvas = createCanvas(original.width, original.height);
   const ctx = canvas.getContext('2d');
   ctx.drawImage(original, 0, 0);
-  const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  const rgba = pixels.data;
-  for (let i = 0; i < rgba.length; i += 4) {
-    const [r, g, b] = rgba.subarray(i, i + 3);
-    if (rgba[i + 3] && r > 65 && b > g * 1.15 && r > b * 1.2) {
-      rgba[i] = Math.round(g * 0.7);
-      rgba[i + 1] = Math.round(r * 0.89);
-      rgba[i + 2] = Math.min(255, b + 54);
-    }
-  }
-  ctx.putImageData(pixels, 0, 0);
+  paintPanels(ctx, pose, 'roadster', 'sprint');
   const [x, y, width] = wing;
   ctx.fillStyle = '#111122';
   ctx.fillRect(x + 2, y + 1, 2, 3);
@@ -56,10 +47,11 @@ export function sprintArt(art) {
   ];
   return {
     cars: art.cars.map((sprite, i) =>
-      sprintPose(sprite, wings[i], deckStripes[i]),
+      sprintPose(sprite, i, wings[i], deckStripes[i]),
     ),
     sideCar: sprintPose(
       art.sideCar,
+      4,
       [1, 4, 15],
       [
         [19, 13, 32, 1],
