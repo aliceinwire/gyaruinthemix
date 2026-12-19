@@ -63,6 +63,17 @@ test('Echo sends one adjacent heart, keeps it clear of traffic and pays only onc
   );
 });
 
+test('an Echo heart pays the equipped car’s stacked road bonus once', () => {
+  const { run, advance, state } = session();
+  run.build = { ...run.build, ranks: { heartTune: 2, burstTune: 0 } };
+  run.boost = 30;
+  advance(3, 0, true);
+  advance(state.target.time, -1);
+  assert.equal(run.hearts, 1);
+  assert.equal(run.boost, 42);
+  assert.equal(run.score, 200);
+});
+
 test('Splitter banks left, links right and prints a permanent part without consuming regular hearts', () => {
   for (const side of [-1, 1]) {
     const { mode, run, state, db, advance } = session({

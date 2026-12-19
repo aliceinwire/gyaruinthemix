@@ -1,11 +1,11 @@
 import { drawCrown } from './car-evolution.js';
 import { LIVERY_WINS, REGION_GOAL } from './tour.js';
 import { RIVALS, TITLE_WINS } from './rivals.js';
+import { REWARDS, tuningThresholds } from './rebuild.js';
 import {
   CARS,
   CHAIN_PERKS,
   PARTS,
-  THRESHOLDS,
   finishPoints,
   heartReach,
 } from './garage.js';
@@ -13,26 +13,34 @@ import {
 const $ = (id) => document.getElementById(id);
 const reach = (level) => Math.round(100 * heartReach(level)) + '%';
 
-function compareBuild(build) {
+function compareBuild(build, perk) {
   const values = {
     steering: ['Lv ' + build.steering, 'Lv 0'],
     acceleration: ['Lv ' + build.acceleration, 'Lv 0'],
     reach: [reach(build.steering), reach(0)],
+    partCost: [0, 1].map((n) => tuningThresholds(build.generation + n).at(-1)),
     repeatPoints: [0, 1].map((n) => '+' + finishPoints(build.generation + n)),
     stampPoints: [0, 1].map(
       (n) => '+' + finishPoints(build.generation + n, true),
     ),
   };
+  if (Object.hasOwn(REWARDS, perk)) {
+    const rank = build.ranks?.[perk] ?? 0;
+    values[perk] = [rank, rank + 1].map((n) => '+' + n);
+    values.score = [rank, rank + 1].map((n) => '+' + n * REWARDS[perk]);
+  }
   for (const row of $('rebuild-preview').tBodies[0].rows) {
+    row.hidden = !values[row.dataset.compare];
+    if (row.hidden) continue;
     const [now, after] = values[row.dataset.compare];
     row.cells[1].textContent = now;
     row.cells[2].textContent = after;
   }
 }
 
-export function tuningGoal({ target, build, progress }, t) {
+export function tuningGoal({ target, build, progress, thresholds }, t) {
   if (!target) return t('fullTune');
-  const left = THRESHOLDS[build[target] + 1] - progress[target];
+  const left = thresholds[build[target] + 1] - progress[target];
   return t('nextPart').replace('{part}', t(target)).replace('{left}', left);
 }
 
@@ -45,12 +53,20 @@ export function garageControls({ garage, tour, rally, t, changed, locks }) {
     );
     if (values.includes(selected)) select.value = selected;
   }
+  function bonusText(perk, rank) {
+    return t(perk + 'Effect')
+      .replace('{rank}', rank)
+      .replace('{score}', rank * REWARDS[perk]);
+  }
   function showRebuild() {
     const perk = $('rebuild-specialty').value;
     $('rebuild-error').hidden = true;
-    $('rebuild-effect').textContent = perk
-      ? t(perk + 'Effect') + ' ' + t(CHAIN_PERKS[perk] + 'Burst')
-      : '';
+    if (perk) compareBuild(shown, perk);
+    $('rebuild-effect').textContent = Object.hasOwn(REWARDS, perk)
+      ? bonusText(perk, 1)
+      : perk
+        ? t(perk + 'Effect') + ' ' + t(CHAIN_PERKS[perk] + 'Burst')
+        : '';
   }
   function refresh(renderer, freeze) {
     const record = tour.state();
@@ -91,14 +107,19 @@ export function garageControls({ garage, tour, rally, t, changed, locks }) {
     $('garage-rate').textContent = t('workshopGuide').replace('{rate}', rate);
     for (const part of PARTS) {
       const button = document.querySelector('[data-target="' + part + '"]');
-      button.disabled = locked || shown[part] === THRESHOLDS.length - 1;
-      button.querySelectorAll('i').forEach((tick, i) => {
-        tick.classList.toggle('earned', i < state.progress[part]);
+      button.disabled = locked || shown[part] === state.thresholds.length - 1;
+      const max = state.thresholds.at(-1);
+      const ticks = button.querySelectorAll('i');
+      const filled = Math.floor((state.progress[part] * ticks.length) / max);
+      ticks.forEach((tick, i) => {
+        tick.classList.toggle('earned', i < filled);
       });
       button.setAttribute('aria-pressed', String(state.target === part));
       document.querySelector(
         '[data-part-progress="' + part + '"]',
-      ).textContent = t('partRank').replace('{rank}', shown[part]);
+      ).textContent =
+        t('partRank').replace('{rank}', shown[part]) +
+        (shown.ranks ? ' · ' + state.progress[part] + '/' + max : '');
     }
     $('garage-next').textContent = tuningGoal(state, t);
     $('heart-reach').textContent = t('reach') + ' · ' + reach(shown.steering);
@@ -179,10 +200,23 @@ export function garageControls({ garage, tour, rally, t, changed, locks }) {
       : state.unlocks.length === 2
         ? 'prestigeDone'
         : 'prestigeLocked';
-    $('prestige-guide').textContent =
-      shown.generation === 3
-        ? t(shown.crown ? 'crownWon' : 'crownGoal')
+    const next = shown.generation + 1;
+    $('prestige-guide').textContent = shown.crown
+      ? t(remaining.length ? 'repeatReady' : 'repeatGoal').replace(
+          '{gen}',
+          next,
+        )
+      : shown.generation === 3
+        ? t('crownGoal')
         : t(guide).replace('{rate}', rate + 1);
+    const bonuses = $('rebuild-bonuses');
+    bonuses.hidden = !shown.ranks;
+    for (const row of bonuses.querySelectorAll('[data-bonus]')) {
+      const perk = row.dataset.bonus;
+      const rank = shown.ranks?.[perk];
+      row.hidden = !rank;
+      row.textContent = rank ? bonusText(perk, rank) : '';
+    }
     $('garage-prestige').classList.toggle(
       'available',
       remaining.length > 0 && !locked,
@@ -205,7 +239,6 @@ export function garageControls({ garage, tour, rally, t, changed, locks }) {
       ? t(state.chainPerk + 'Burst')
       : '';
     $('rebuild-choices').hidden = locked || !remaining.length;
-    if (remaining.length) compareBuild(shown);
     const rebuild = $('rebuild-specialty');
     options(rebuild, remaining, rebuild.value);
     showRebuild();

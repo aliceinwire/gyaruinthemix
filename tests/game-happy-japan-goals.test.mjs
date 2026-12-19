@@ -77,6 +77,15 @@ test('postcards keep the finish car and its fitted panels across reloads and lat
   assert.deepEqual(createJapan(storage).photoCar(card), appearance);
   assert.equal(japan.photoCar({ region: 'kanto', goal: 0 }), undefined);
   const key = 'gyaruinthemix.happy.japan.v1.photo.chubu.0';
+  const veteran = { id: 'sprint', livery: 'rin', generation: 12, crown: true };
+  storage.setItem(key, JSON.stringify(veteran));
+  const reopened = createJapan(storage);
+  assert.equal(reopened.photoCar(card).generation, 12);
+  assert.equal(reopened.photoCar(card).crown, true);
+  for (const generation of [-1, 3.5, '4', null]) {
+    storage.setItem(key, JSON.stringify({ ...veteran, generation }));
+    assert.equal(reopened.photoCar(card), undefined);
+  }
   for (const item of [
     'broken',
     JSON.stringify({ ...appearance, id: 'unknown' }),

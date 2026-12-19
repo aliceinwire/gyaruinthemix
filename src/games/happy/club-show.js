@@ -2,6 +2,7 @@ import { chargeChain, CHAIN_GOAL } from './chain.js';
 import { exitTime } from './drive-network.js';
 import { profileStorage } from './profile-storage.js';
 import { chargeTank } from './rally.js';
+import { applyRebuildBonus } from './rebuild.js';
 import { NAV, PLAYER_Z } from './route.js';
 import { TRAFFIC, passingLaneClear } from './traffic.js';
 
@@ -111,6 +112,7 @@ function collect(run, state, bank) {
   run.combo++;
   run.score += 150 * ++state.hits;
   run.boost = Math.min(100, run.boost + 10);
+  applyRebuildBonus(run, 'heartTune');
   chargeTank(run.tank);
   chargeChain(run, 'heart');
   if (bank) run.chain.points = CHAIN_GOAL;

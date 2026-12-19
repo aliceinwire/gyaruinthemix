@@ -74,7 +74,7 @@ const REBUILD_COLORS = {
 };
 
 export function rebuildColor(id, generation) {
-  return REBUILD_COLORS[id][generation] ?? null;
+  return REBUILD_COLORS[id][Math.min(3, generation)] ?? null;
 }
 
 // The same stepped pool of light sits under the car in the garage and on the road.

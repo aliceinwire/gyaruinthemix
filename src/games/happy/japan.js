@@ -81,7 +81,8 @@ export function createJapan(storage) {
       );
       if (
         CARS.includes(id) &&
-        [0, 1, 2, 3].includes(generation) &&
+        Number.isSafeInteger(generation) &&
+        generation >= 0 &&
         ['stock', 'miki', 'aya', 'rin'].includes(livery) &&
         (!project ||
           ([0, 1, 2].includes(project.model) &&
@@ -92,7 +93,7 @@ export function createJapan(storage) {
           generation,
           livery,
           project,
-          ...(generation === 3 && crown === true ? { crown } : {}),
+          ...(generation >= 3 && crown === true ? { crown } : {}),
         };
     } catch {}
   }
