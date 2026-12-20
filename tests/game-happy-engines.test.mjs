@@ -85,6 +85,28 @@ test('a city pays once per driven car across retries, rebuilds and older saves',
   assert.equal(garage.state('sprint').build.engine, undefined);
 });
 
+test('a shared engine model has independent ownership and tuning on each car', () => {
+  const { garage, db, rally, fit, finish } = workshop('sprint');
+  finish(7);
+  assert.ok(fit('turbo'));
+  assert.ok(fit('turbo'));
+  garage.select('roadster');
+  const roadster = () => garage.state('roadster');
+  assert.equal(offer(roadster().shop, 'engine', 'turbo').cost, 6);
+  for (let i = 0; i < 7; i++) garage.clear(roadster().build, 'second', i);
+  for (let i = 0; i < 2; i++)
+    assert.ok(garage.fitPart('roadster', 'engine', 'turbo', roadster().shop));
+  assert.ok(
+    garage.fitPart('roadster', 'engine', 'stock', roadster().shop, true),
+  );
+  const loaded = createGarage(db, rally);
+  assert.equal(loaded.state('sprint').build.engine.level, 1);
+  assert.equal(loaded.state().shop.points, 0);
+  assert.ok(loaded.fitPart('roadster', 'engine', 'turbo', loaded.state().shop));
+  assert.equal(loaded.state().build.engine.level, 0);
+  assert.equal(loaded.state('sprint').build.engine.level, 1);
+});
+
 test('buying, fitting and upgrading are atomic and stale actions cannot spend twice', () => {
   const { db, rally, state, fit, finish } = workshop();
   finish(14);
@@ -162,6 +184,7 @@ test('each engine level changes actual road and boost speed with a distinct top 
     ['stock', 0, 340, 425, 2, 2],
     ['gt', 3, 355, 433, 5, 3],
     ['turbo', 6, 348, 450, 3, 4],
+    ['i6', 7, 352, 466, 3, 6, 'comet'],
     ['v6', 12, 360, 442, 4, 4, 'sprint'],
     ['super', 12, 384, 468, 6, 6, 'roadster'],
     ['rs', 15, 378, 486, 5, 7, 'sprint'],

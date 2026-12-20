@@ -25,6 +25,24 @@ function fit(shop, slot, id) {
   return readShop(JSON.stringify(result), 100, shop.car);
 }
 
+test('every car offers at least three distinct engines beyond its stock motor', () => {
+  for (const car of CARS) {
+    const choices = Object.keys(ENGINES).filter(
+      (id) => offer(initial(car), 'engine', id)?.action === 'buyPart',
+    );
+    assert.ok(choices.length >= 3, car);
+    const ratings = choices.map((id) => {
+      const { cruise, boost, gains } = ENGINES[id];
+      return [cruise, boost, ...gains].join('/');
+    });
+    assert.equal(new Set(ratings).size, choices.length);
+  }
+  const comet = initial('comet');
+  const turbo = equipment(fit(comet, 'engine', 'i6')).engine;
+  const v6 = equipment(fit(comet, 'engine', 'v6')).engine;
+  assert.ok(turbo.cruise < v6.cruise && turbo.boost > v6.boost);
+});
+
 test('each chassis restricts every slot and denies incompatible purchases and saves', () => {
   for (const car of CARS) {
     const base = initial(car);
@@ -50,6 +68,7 @@ test('each chassis restricts every slot and denies incompatible purchases and sa
       }
     }
     assert.equal(fits(car, 'engine', 'v8'), car === 'comet');
+    assert.equal(fits(car, 'engine', 'i6'), car === 'comet');
     assert.equal(fits(car, 'engine', 'super'), car === 'roadster');
     assert.equal(fits(car, 'engine', 'rs'), car === 'sprint');
   }

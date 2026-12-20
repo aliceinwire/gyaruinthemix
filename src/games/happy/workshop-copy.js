@@ -12,7 +12,7 @@ export const shopCopy = {
     maxEngine: '強化完了',
     engineEarned: 'パーツ＋1 pt',
     swapWarning:
-      '{next}に載せ替える？ {old}の強化は消えて、使ったポイントも戻らへんで。エンジンは残るから、またLv 0から使えるで',
+      '{next}に載せ替える？ {old}の強化は消えて、使ったポイントも戻らへんで。この車だけ、Lv 0から無料で載せ直せるで',
     confirmSwap: '載せ替える',
     cancelSwap: 'やめる',
     slot_engine: 'エンジン',
@@ -54,7 +54,7 @@ export const shopCopy = {
     maxEngine: 'Max level',
     engineEarned: 'Parts +1 pt',
     swapWarning:
-      'Fit {next}? Your {old} will lose all upgrades. Spent points won’t be refunded. You can refit it for free at Lv 0.',
+      'Fit {next}? Your {old} will lose all upgrades. Spent points won’t be refunded. You can refit it for free at Lv 0 on this car only.',
     confirmSwap: 'Confirm swap',
     cancelSwap: 'Cancel',
     slot_engine: 'Engine',
@@ -96,7 +96,7 @@ export const shopCopy = {
     maxEngine: 'Livello massimo',
     engineEarned: 'Ricambi +1 pt',
     swapWarning:
-      'Montare {next}? Perderai tutti i potenziamenti di {old} senza rimborso dei punti. Puoi rimontarlo gratis dal Lv 0.',
+      'Montare {next}? Perderai tutti i potenziamenti di {old} senza rimborso dei punti. Puoi rimontarlo gratis al Lv 0 solo su questa auto.',
     confirmSwap: 'Cambia motore',
     cancelSwap: 'Annulla',
     slot_engine: 'Motore',

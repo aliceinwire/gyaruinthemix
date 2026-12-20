@@ -230,7 +230,7 @@ export async function checkHappyRally(page) {
   await engine('stock').click();
   assert.match(
     await page.locator('#swap-message').innerText(),
-    /2\.0 Turbo Lv 1.*lose all upgrades/,
+    /2\.0 Turbo Lv 1.*lose all upgrades.*Lv 0 on this car only/,
   );
   await page.locator('#cancel-swap').click();
   assert.match(await current.innerText(), /351 \/ 454/);

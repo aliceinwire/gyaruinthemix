@@ -17,6 +17,14 @@ export const ENGINES = {
     boost: 450,
     gains: [3, 4],
   },
+  i6: {
+    name: '2.6 Turbo I6',
+    cars: ['comet'],
+    price: 7,
+    cruise: 352,
+    boost: 466,
+    gains: [3, 6],
+  },
   v6: {
     name: '3.2 V6',
     cars: ['sprint', 'comet'],
