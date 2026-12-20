@@ -22,6 +22,17 @@ export async function checkHappyRally(page) {
   }
   const checkpoint = () =>
     page.evaluate((key) => localStorage.getItem(key), SAVE_KEY);
+  const failNextSave = (suffix) =>
+    page.evaluate((ending) => {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key.endsWith(ending)) {
+          Storage.prototype.setItem = set;
+          throw new DOMException('Full', 'QuotaExceededError');
+        }
+        return set.call(this, key, value);
+      };
+    }, suffix);
   await page.clock.install();
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
   await page.evaluate(
@@ -36,6 +47,12 @@ export async function checkHappyRally(page) {
   await page.locator('#language').selectOption('en');
   await page.locator('#open-garage').click();
   assert.equal(await page.locator('#garage-title').innerText(), 'Garage');
+  const balance = page.locator('#engine-points');
+  const current = page.locator('#engine-current');
+  const engine = (id) => page.locator('[data-engine="' + id + '"] button');
+  assert.equal(await balance.innerText(), '0 pt');
+  assert.ok(await engine('gt').isDisabled());
+  assert.match(await current.innerText(), /340 \/ 425 km\/h/);
   assert.equal(await page.locator('#jp-garage, #launch-trial').count(), 0);
   assert.equal(
     await page
@@ -144,11 +161,13 @@ export async function checkHappyRally(page) {
     /2\/3/,
   );
   // Shinjuku was already stamped. The new Chofu exit adds two points.
+  assert.equal(await balance.innerText(), '2 pt');
   assert.equal(
     await page.locator('[data-target="acceleration"] .earned').count(),
     3,
   );
   await page.locator('[name="garage-car"][value="sprint"]').check();
+  assert.equal(await balance.innerText(), '0 pt');
   assert.match(
     await page.locator('[data-part-progress="acceleration"]').innerText(),
     /0\/3/,
@@ -185,6 +204,36 @@ export async function checkHappyRally(page) {
   );
   await page.locator('#open-garage').click();
   await page.locator('[name="garage-car"][value="roadster"]').check();
+  await page.locator('#engine-shop summary').click();
+  assert.equal(await balance.innerText(), '14 pt');
+  assert.match(await engine('turbo').innerText(), /Buy and fit\s+6 pt/);
+  await failNextSave('roadster.engines');
+  await engine('turbo').click();
+  await page.locator('#engine-error').waitFor();
+  assert.equal(await balance.innerText(), '14 pt');
+  assert.match(await current.innerText(), /340 \/ 425/);
+  await engine('turbo').click();
+  await page.locator('[data-engine="turbo"].installed').waitFor();
+  assert.ok(await page.locator('#engine-error').isHidden());
+  assert.equal(await balance.innerText(), '8 pt');
+  assert.ok(await engine('v6').isDisabled());
+  await engine('turbo').click();
+  await page
+    .locator('#engine-current')
+    .filter({ hasText: '351 / 454' })
+    .waitFor();
+  await engine('stock').click();
+  await page.locator('[data-engine="stock"].installed').waitFor();
+  assert.equal(await engine('turbo').innerText(), 'Fit free');
+  await engine('turbo').click();
+  await page.locator('[data-engine="turbo"].installed').waitFor();
+  assert.equal(await balance.innerText(), '7 pt');
+  assert.ok(
+    await page
+      .locator('#garage-dialog')
+      .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+  );
+  await page.locator('#engine-shop summary').click();
   await page.locator('#rebuild-specialty').selectOption('launch');
   assert.match(
     await page.locator('#tuning-total').innerText(),
@@ -198,16 +247,7 @@ export async function checkHappyRally(page) {
   assert.deepEqual(await comparison('reach'), ['72%', '48%']);
   assert.deepEqual(await comparison('repeatPoints'), ['+1', '+2']);
   assert.deepEqual(await comparison('stampPoints'), ['+2', '+3']);
-  await page.evaluate(() => {
-    const set = Storage.prototype.setItem;
-    Storage.prototype.setItem = function (key, value) {
-      if (key.endsWith('roadster.rebuild.0')) {
-        Storage.prototype.setItem = set;
-        throw new DOMException('Full', 'QuotaExceededError');
-      }
-      return set.call(this, key, value);
-    };
-  });
+  await failNextSave('roadster.rebuild.0');
   await page.locator('#garage-rebuild').click();
   await page.locator('#rebuild-error').waitFor();
   assert.equal(await page.locator('#rebuild-specialty').inputValue(), 'launch');
@@ -240,6 +280,8 @@ export async function checkHappyRally(page) {
   await page.locator('#start:not([disabled])').waitFor();
   await page.locator('#open-garage').click();
   assert.equal(await page.locator('#garage-specialty').inputValue(), 'launch');
+  assert.equal(await balance.innerText(), '7 pt');
+  assert.match(await current.innerText(), /2\.0 Turbo.*Lv 1.*351 \/ 454/);
   assert.ok(await page.locator('#garage-auto').isChecked());
   assert.equal(await page.locator('#tank-setup').inputValue(), 'traffic');
   assert.match(await page.locator('#car-records').innerText(), /CHOFU 00:/);

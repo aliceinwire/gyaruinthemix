@@ -589,6 +589,7 @@ function updateUI() {
       checkpoint.songs && t('jpRecords') + ' +' + checkpoint.songs,
       checkpoint.photos && t('jpArchive') + ' +' + checkpoint.photos,
       rewardText(checkpoint),
+      checkpoint.awards && t('engineEarned'),
       bonus && t(bonus.key) + ' · ' + bonus.value,
     ]
       .filter(Boolean)
@@ -1211,12 +1212,14 @@ function loop(now) {
       rally.complete(result, run.tank);
       if (result.newStamp) showStamp(result.name);
       result.sprintUnlocked = !hadSprint && garage.owns('sprint');
-      const reward = garage.clear(
-        run.build,
-        run.driveId,
-        run.drive?.completed ?? result.index,
-        result.newStamp,
-      );
+      const reward =
+        !run.trial &&
+        garage.clear(
+          run.build,
+          run.driveId,
+          run.drive?.completed ?? result.index,
+          result.newStamp,
+        );
       if (reward) {
         result.awards = reward.awards;
         const state = garage.state(run.build.id);

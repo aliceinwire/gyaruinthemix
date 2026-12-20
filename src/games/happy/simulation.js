@@ -14,6 +14,7 @@ import { createChain, breakChain, chargeChain, advanceChain } from './chain.js';
 import { cityEvent } from './chain-events.js';
 import { tourRivals, stepRival } from './rivals.js';
 import { heartReach, starterBuild } from './garage.js';
+import { ENGINES } from './engines.js';
 import { PARTS, brakeBonus, boostDrain, boostRecovery } from './tuning.js';
 import { applyRebuildBonus } from './rebuild.js';
 import { clamp, SCENES, NAV } from './route.js';
@@ -210,7 +211,7 @@ export function isTunedCar(build) {
     build.id !== 'roadster' ||
     PARTS.some((part) => build[part] > 0) ||
     build.specialty !== 'standard' ||
-    Boolean(build.draftKit || build.chainPerk)
+    Boolean(build.draftKit || build.chainPerk || build.engine)
   );
 }
 export function createRun(save, spec = stock, build = starterBuild) {
@@ -314,7 +315,7 @@ export function createForkTrial(spec = stock, build = starterBuild) {
   run.checkpoint = trialStart;
   run.progress = SCENES[trialStart].start;
   run.ledger = restoreResults(null, trialStart, 0, 0);
-  run.speed = 340;
+  run.speed = build.engine?.cruise ?? ENGINES.stock.cruise;
   return run;
 }
 
@@ -660,15 +661,16 @@ function tick(run, input, dt) {
   const launching = run.exitTime > 0 && run.build.specialty === 'launch';
   const boosting = throttle && !freeBoost && run.boost > 0;
   run.boosting = driving && throttle && (freeBoost || run.boost > 0);
-  let targetSpeed = 340;
+  const motor = run.build.engine ?? ENGINES.stock;
+  let targetSpeed = driving ? motor.cruise : ENGINES.stock.cruise;
   if (ramp) targetSpeed = input.brake ? 0 : 340;
   else if (guided) {
     if (control.phase === 'docking') targetSpeed = boatState(previous).speed;
   } else if (sailing) targetSpeed = input.brake ? 0 : boosting ? 42.5 : 29;
-  else if (freeBoost) targetSpeed = slingshot ? 535 : 465;
+  else if (freeBoost) targetSpeed = slingshot ? 535 : motor.boost + 40;
   else if (input.brake) targetSpeed = 125;
-  else if (boosting) targetSpeed = 425;
-  else if (launching) targetSpeed = 395;
+  else if (boosting) targetSpeed = motor.boost;
+  else if (launching) targetSpeed = motor.cruise + 55;
   const exitResponse =
     run.exitTime > 0
       ? 0.36 * run.build.acceleration + (launching ? 0.85 : 0)

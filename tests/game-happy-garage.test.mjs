@@ -193,6 +193,8 @@ test('a mixed build reaches the same rebuild goal and can keep tuning all six pa
   const full = garage.state();
   assert.equal(full.total, 36);
   assert.equal(full.target, undefined);
+  assert.deepEqual(garage.clear(full.build, 'extra', 12).awards, []);
+  assert.equal(garage.state().engines.points, full.engines.points + 1);
   assert.equal(garage.clear(full.build, 'extra', 12), null);
   for (const part of parts) assert.equal(full.build[part], 3);
   assert.ok(garage.rebuild('roadster', 0, 'launch'));
