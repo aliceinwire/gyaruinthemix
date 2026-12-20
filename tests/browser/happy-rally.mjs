@@ -168,6 +168,9 @@ export async function checkHappyRally(page) {
   );
   await page.locator('[name="garage-car"][value="sprint"]').check();
   assert.equal(await balance.innerText(), '0 pt');
+  assert.equal(await engine('rs').count(), 1);
+  assert.equal(await engine('super').count(), 0);
+  assert.equal(await engine('v8').count(), 0);
   assert.match(
     await page.locator('[data-part-progress="acceleration"]').innerText(),
     /0\/3/,
@@ -216,18 +219,43 @@ export async function checkHappyRally(page) {
   await page.locator('[data-engine="turbo"].installed').waitFor();
   assert.ok(await page.locator('#engine-error').isHidden());
   assert.equal(await balance.innerText(), '8 pt');
-  assert.ok(await engine('v6').isDisabled());
+  assert.equal(await engine('v8').count(), 0);
+  assert.equal(await engine('v6').count(), 0);
+  assert.ok(await engine('super').isDisabled());
   await engine('turbo').click();
   await page
     .locator('#engine-current')
     .filter({ hasText: '351 / 454' })
     .waitFor();
   await engine('stock').click();
+  assert.match(
+    await page.locator('#swap-message').innerText(),
+    /2\.0 Turbo Lv 1.*lose all upgrades/,
+  );
+  await page.locator('#cancel-swap').click();
+  assert.match(await current.innerText(), /351 \/ 454/);
+  await engine('stock').click();
+  await page.locator('#confirm-swap').click();
   await page.locator('[data-engine="stock"].installed').waitFor();
   assert.equal(await engine('turbo').innerText(), 'Fit free');
   await engine('turbo').click();
   await page.locator('[data-engine="turbo"].installed').waitFor();
   assert.equal(await balance.innerText(), '7 pt');
+  assert.match(await current.innerText(), /2\.0 Turbo.*Lv 0.*348 \/ 450/);
+  const slot = (key) => page.locator('[data-slot="' + key + '"]');
+  const part = (id) => page.locator('[data-item="' + id + '"] button');
+  await slot('front').click();
+  assert.equal(await part('slick').count(), 0);
+  await part('sport').click();
+  await slot('front').filter({ hasText: 'Sport' }).waitFor();
+  await slot('rear').click();
+  await part('endurance').click();
+  await slot('rear').filter({ hasText: 'Endurance' }).waitFor();
+  assert.match(
+    await page.locator('#part-stats').innerText(),
+    /Steering\s+\+12%.*Braking\s+\+15%.*Acceleration\s+\+3%/,
+  );
+  assert.equal(await balance.innerText(), '2 pt');
   assert.ok(
     await page
       .locator('#garage-dialog')
@@ -280,8 +308,10 @@ export async function checkHappyRally(page) {
   await page.locator('#start:not([disabled])').waitFor();
   await page.locator('#open-garage').click();
   assert.equal(await page.locator('#garage-specialty').inputValue(), 'launch');
-  assert.equal(await balance.innerText(), '7 pt');
-  assert.match(await current.innerText(), /2\.0 Turbo.*Lv 1.*351 \/ 454/);
+  assert.equal(await balance.innerText(), '2 pt');
+  assert.match(await current.innerText(), /2\.0 Turbo.*Lv 0.*348 \/ 450/);
+  assert.match(await slot('front').textContent(), /Sport/);
+  assert.match(await slot('rear').textContent(), /Endurance/);
   assert.ok(await page.locator('#garage-auto').isChecked());
   assert.equal(await page.locator('#tank-setup').inputValue(), 'traffic');
   assert.match(await page.locator('#car-records').innerText(), /CHOFU 00:/);

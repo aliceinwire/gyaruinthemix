@@ -1426,9 +1426,50 @@ body[data-screen='crashed'] .start-actions {
   font-size: 0.875rem;
   color: var(--cyan);
 }
-#engine-shop [data-engine] {
+#part-slots {
   display: grid;
-  grid-template-columns: 1.15fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.35rem;
+}
+#part-slots button:first-child {
+  grid-column: 1 / -1;
+}
+#part-slots small {
+  display: block;
+  color: var(--cyan);
+  font-weight: normal;
+}
+#part-slots [aria-pressed='true'] {
+  border-color: var(--pink);
+  background: #40213b;
+}
+#part-stats {
+  color: #ffcf65;
+}
+#part-heading {
+  display: block;
+  margin-top: 0.6rem;
+}
+#swap-warning {
+  margin-top: 0.5rem;
+  border: 1px solid #ffcf65;
+  border-radius: 0.35rem;
+  padding: 0.6rem;
+}
+#swap-warning:not([hidden]) {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.7rem;
+}
+#swap-message {
+  grid-column: 1 / -1;
+}
+#confirm-swap {
+  border-color: var(--pink);
+}
+#engine-shop [data-item] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(5.5rem, 35%);
   align-items: center;
   gap: 0.4rem;
   padding: 0.6rem;
@@ -1442,6 +1483,7 @@ body[data-screen='crashed'] .start-actions {
   border-color: var(--pink);
 }
 #engine-shop button {
+  overflow-wrap: anywhere;
   font-weight: bold;
   padding: 0.4rem;
   white-space: pre-line;

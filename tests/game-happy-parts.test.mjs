@@ -1,0 +1,249 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { CARS, createGarage, starterBuild } from '../src/games/happy/garage.js';
+import {
+  ENGINES,
+  MAX_ENGINE_LEVEL,
+  slingshotSpeed,
+} from '../src/games/happy/engines.js';
+import {
+  CATALOG,
+  SLOTS,
+  MAX_ROAD_SPEED,
+  equipment,
+  fits,
+} from '../src/games/happy/parts.js';
+import { changePart, offer, readShop } from '../src/games/happy/workshop.js';
+import { shopCopy } from '../src/games/happy/workshop-copy.js';
+import { createRally, stock } from '../src/games/happy/rally.js';
+import { createRun, step } from '../src/games/happy/simulation.js';
+
+const initial = (car = 'roadster') => readShop(null, 100, car);
+function fit(shop, slot, id) {
+  const result = changePart(shop, slot, id, shop);
+  assert.ok(result, slot + ' ' + id);
+  return readShop(JSON.stringify(result), 100, shop.car);
+}
+
+test('each chassis restricts every slot and denies incompatible purchases and saves', () => {
+  for (const car of CARS) {
+    const base = initial(car);
+    for (const slot of SLOTS) {
+      const ids = Object.keys(CATALOG[slot]);
+      const compatible = ids.filter((id) => fits(car, slot, id));
+      assert.ok(compatible.length >= 3 && compatible.length < ids.length);
+      for (const id of ids) {
+        if (compatible.includes(id)) {
+          if (id !== 'stock')
+            assert.equal(fit(base, slot, id).fitted[slot], id);
+          continue;
+        }
+        assert.equal(offer(base, slot, id), null);
+        assert.equal(changePart(base, slot, id, base, true), null);
+        const invalid = {
+          ...base,
+          spent: 60,
+          owned: [slot + '.' + id],
+          fitted: { ...base.fitted, [slot]: id },
+        };
+        assert.deepEqual(readShop(JSON.stringify(invalid), 100, car), base);
+      }
+    }
+    assert.equal(fits(car, 'engine', 'v8'), car === 'comet');
+    assert.equal(fits(car, 'engine', 'super'), car === 'roadster');
+    assert.equal(fits(car, 'engine', 'rs'), car === 'sprint');
+  }
+  for (const [slot, id] of [
+    ['front', 'v8'],
+    ['engine', 'constructor'],
+    ['__proto__', 'sport'],
+    ['gearbox', ['stock']],
+  ]) {
+    assert.equal(changePart(initial(), slot, id, initial()), null);
+  }
+  assert.equal(changePart(initial(), 'rear', 'sport', initial('comet')), null);
+});
+
+test('engine-only saves migrate to one tuned engine and release incompatible purchases', () => {
+  const previous = JSON.stringify({
+    fitted: 'turbo',
+    levels: { stock: 0, gt: 1, turbo: 2, v6: 3 },
+  });
+  const roadster = readShop(previous, 100, 'roadster');
+  assert.deepEqual(roadster.owned, ['engine.gt', 'engine.turbo']);
+  assert.equal(roadster.level, 2);
+  assert.equal(roadster.points, 88);
+  const comet = readShop(previous, 100, 'comet');
+  assert.deepEqual(comet.owned, ['engine.v6']);
+  assert.equal(comet.fitted.engine, 'stock');
+  assert.equal(comet.level, 0);
+  assert.equal(fit(comet, 'engine', 'v6').level, 0);
+});
+
+test('invalid ownership, balances and levels cannot equip parts', () => {
+  const good = fit(initial(), 'front', 'sport');
+  for (const changes of [
+    { spent: 0 },
+    { spent: 101 },
+    { spent: 2.5 },
+    { revision: -1 },
+    { owned: [] },
+    { level: 1 },
+    { level: -1 },
+    { level: 11, spent: 100 },
+    { owned: ['front.sport', 'front.sport'], spent: 4 },
+    { owned: ['front.sport.bad'] },
+    { fitted: { ...good.fitted, rear: 'sport' } },
+    { fitted: { ...good.fitted, extra: 'sport' } },
+  ])
+    assert.deepEqual(
+      readShop(JSON.stringify({ ...good, ...changes }), 100, 'roadster'),
+      initial(),
+    );
+});
+
+test('axle pairs, gearbox and suspension stack independently and keep engine tuning across car changes', async () => {
+  const data = new Map();
+  const db = {
+    get length() {
+      return data.size;
+    },
+    key: (i) => Array.from(data.keys())[i],
+    getItem: (k) => data.get(k) ?? null,
+    setItem: (k, v) => data.set(k, v),
+  };
+  const rally = createRally(db);
+  rally.stamp('SHIBUYA');
+  rally.stamp('CHOFU');
+  const garage = createGarage(db, rally);
+  const state = () => garage.state('roadster');
+  for (let i = 0; i < 25; i++) garage.clear(state().build, 'tour', i);
+  const install = (slot, id) =>
+    assert.ok(garage.fitPart('roadster', slot, id, state().shop));
+  install('engine', 'turbo');
+  install('engine', 'turbo');
+  install('front', 'semiSlick');
+  install('rear', 'endurance');
+  install('gearbox', 'closeRatio');
+  install('suspension', 'sportDampers');
+  const { build, shop } = state();
+  assert.equal(shop.points, 2);
+  assert.deepEqual(build.engine, {
+    id: 'turbo',
+    level: 1,
+    cruise: 356,
+    boost: 459,
+  });
+  assert.deepEqual(build.parts, {
+    steering: 26,
+    braking: 28,
+    acceleration: 13,
+    shoulder: 15,
+    speed: 5,
+    key: 'semiSlick.endurance.closeRatio.sportDampers',
+  });
+  await rally.finishTrial('CHOFU', stock, 26, null, build);
+  assert.equal(garage.fitPart('roadster', 'rear', 'semiSlick', shop), false);
+  assert.equal(garage.fitPart('roadster', 'front', 'semiSlick', shop), false);
+  install('front', 'stock');
+  assert.equal(rally.trialBest('CHOFU', stock, state().build), 0);
+  install('front', 'semiSlick');
+  assert.equal(rally.trialBest('CHOFU', stock, state().build), 26);
+  assert.equal(state().shop.points, 2);
+  garage.select('sprint');
+  assert.equal(garage.state().build.parts, undefined);
+  assert.equal(garage.state().shop.points, 0);
+  garage.select('roadster');
+  assert.deepEqual(createGarage(db, rally).state().build, build);
+  assert.ok(garage.rebuild('roadster', 0, 'slalom'));
+  assert.deepEqual(state().build.parts, build.parts);
+  assert.deepEqual(state().build.engine, build.engine);
+});
+
+function drive(shop, input = {}, speed = 180, lane = 0) {
+  const run = createRun(null, stock, {
+    ...starterBuild,
+    id: shop.car,
+    ...equipment(shop),
+  });
+  Object.assign(run, { status: 'running', speed, lane });
+  step(run, input, 0.1);
+  return run;
+}
+
+test('tires and suspension change steering, braking, traction and shoulder loss in motion', () => {
+  const base = initial();
+  const front = fit(base, 'front', 'sport');
+  const rear = fit(base, 'rear', 'sport');
+  const both = fit(front, 'rear', 'sport');
+  const suspension = fit(both, 'suspension', 'coilovers');
+  const turn = (shop) => drive(shop, { steer: 1 }).lane;
+  const brake = (shop) => drive(shop, { brake: true }, 340).speed;
+  assert.equal(drive(base).tuned, false);
+  assert.ok(drive(front).tuned);
+  assert.ok(turn(front) > turn(base));
+  assert.equal(turn(rear), turn(base));
+  assert.ok(turn(suspension) > turn(both));
+  assert.ok(brake(both) < brake(front) && brake(front) < brake(base));
+  assert.ok(drive(rear).speed > drive(base).speed);
+  assert.equal(drive(front).speed, drive(base).speed);
+  const shoulder = (shop) => drive(shop, {}, 340, 1.5).speed;
+  assert.ok(shoulder(suspension) < shoulder(both));
+  const sprint = initial('sprint');
+  const gravel = fit(fit(sprint, 'front', 'gravel'), 'rear', 'gravel');
+  assert.ok(shoulder(gravel) > shoulder(sprint));
+  assert.ok(
+    shoulder(fit(gravel, 'suspension', 'rallySprings')) > shoulder(gravel),
+  );
+});
+
+test('gearing trades acceleration against cruise and boost, even on an untuned engine', () => {
+  const sprint = initial('sprint');
+  const short = fit(sprint, 'gearbox', 'shortRatio');
+  const long = fit(sprint, 'gearbox', 'overdriveGear');
+  assert.ok(drive(short).speed > drive(sprint).speed);
+  assert.ok(drive(long).speed < drive(sprint).speed);
+  assert.equal(drive(short, {}, 330).speed, 330);
+  assert.equal(drive(long, { boost: true }, 440).speed, 440);
+  assert.deepEqual(equipment(fit(short, 'gearbox', 'stock')), {});
+});
+
+test('all legal builds have usable handling, distinct boost stages and resumable speeds', () => {
+  let fastest = 0;
+  for (const car of CARS) {
+    let builds = [{}];
+    for (const slot of SLOTS) {
+      const ids = Object.keys(CATALOG[slot]).filter((id) =>
+        fits(car, slot, id),
+      );
+      builds = builds.flatMap((build) =>
+        ids.map((id) => ({ ...build, [slot]: id })),
+      );
+    }
+    for (const fitted of builds) {
+      const { engine, parts } = equipment({ fitted, level: MAX_ENGINE_LEVEL });
+      if (parts) {
+        for (const stat of ['steering', 'braking', 'acceleration', 'shoulder'])
+          assert.ok(parts[stat] > -100);
+      }
+      assert.ok(engine.cruise + 55 < engine.boost);
+      const peak = slingshotSpeed(engine.boost);
+      assert.ok(engine.boost + 40 < peak && peak <= MAX_ROAD_SPEED);
+      fastest = Math.max(fastest, peak);
+    }
+  }
+  assert.equal(fastest, MAX_ROAD_SPEED);
+});
+
+test('all part and stat names are available in every shop language', () => {
+  for (const copy of Object.values(shopCopy)) {
+    for (const [slot, items] of Object.entries(CATALOG)) {
+      assert.ok(copy['slot_' + slot]);
+      if (items === ENGINES) continue;
+      for (const [id, item] of Object.entries(items)) {
+        assert.ok(copy['part_' + id]);
+        for (const stat in item.stats) assert.ok(copy['stat_' + stat]);
+      }
+    }
+  }
+});

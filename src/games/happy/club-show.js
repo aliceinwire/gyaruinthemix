@@ -7,7 +7,7 @@ import { NAV, PLAYER_Z } from './route.js';
 import { TRAFFIC, passingLaneClear } from './traffic.js';
 
 const flight = 2.9;
-const launchSpeed = 535;
+const minLaunchSpeed = 535;
 const lanes = [-1, 0, 1];
 const laneName = (lane, t) => t(['left', 'middleLane', 'right'][lane + 1]);
 
@@ -63,12 +63,13 @@ function landingLanes(state, open, rampLane) {
 
 function launch(run, state, rig) {
   const { duel } = run;
-  // With the ramp's fixed speed, estimate where the rival will be at touchdown.
+  // Keep a fast approach through the jump and predict the rival at touchdown.
+  rig.speed = Math.max(minLaunchSpeed, run.speed);
   const gap =
     duel?.ended === null
       ? duel.position -
         run.progress -
-        flight * (1 - (duel.rival.pace * 340) / launchSpeed)
+        flight * (1 - (duel.rival.pace * 340) / rig.speed)
       : Infinity;
   const open = lanes.filter(
     (lane) =>
@@ -142,7 +143,7 @@ function jump(run, { previous, road, input }) {
     if (Math.abs(run.lane) > 1.32 || run.collision) rig.foul = true;
     if (u < 1) {
       // A fixed launch velocity makes the landing pad and arc share a clock.
-      if (!rig.foul) run.speed = launchSpeed;
+      if (!rig.foul) run.speed = rig.speed;
       const height = 4 * u * (1 - u);
       run.jumpLift = (run.reducedMotion ? 17 : 48) * height;
       run.airborne = height > 0.48;

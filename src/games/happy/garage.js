@@ -1,7 +1,8 @@
 import { cityNamed } from './itinerary.js';
 import { RIVALS, TITLE_WINS, tourRivals } from './rivals.js';
 import { profileStorage } from './profile-storage.js';
-import { changeEngine, engineSpeeds, readEngines } from './engines.js';
+import { equipment } from './parts.js';
+import { changePart, readShop } from './workshop.js';
 import {
   REWARDS,
   baseRanks,
@@ -72,7 +73,7 @@ export function createGarage(storage, rally, tour) {
         if (Number(round) === generation)
           progress[part] = Math.min(max, progress[part] + points);
       }
-      // One engine point per driven city across all generations, excluding
+      // One parts point per driven city across all generations, excluding
       // Chana's training of a parked car.
       if (earned && !key.startsWith('clear.crew.')) finishes++;
     }
@@ -94,9 +95,10 @@ export function createGarage(storage, rally, tour) {
     const selected =
       db.read(slots(car, generation) + 'specialty') ??
       db.read(car + '.specialty');
-    const engines = readEngines(db.read(car + '.engines'), finishes);
+    const shop = readShop(db.read(car + '.engines'), finishes, car);
     const build = {
       id: car,
+      ...equipment(shop),
       ...(draftKit ? { draftKit: true } : {}),
       ...Object.fromEntries(
         PARTS.map((part) => [part, rankAt(progress[part], thresholds)]),
@@ -107,10 +109,6 @@ export function createGarage(storage, rally, tour) {
         ? selected
         : unlocks.at(-1) || 'standard',
     };
-    const id = engines.fitted;
-    const level = engines.levels[id];
-    if (id !== 'stock' || level > 0)
-      build.engine = { id, level, ...engineSpeeds(id, level) };
     const unfinished = PARTS.filter(
       (part) => build[part] < thresholds.length - 1,
     );
@@ -140,7 +138,7 @@ export function createGarage(storage, rally, tour) {
     if (wins >= TITLE_WINS && !draftKit) choices.push('draftKit');
     return {
       build,
-      engines,
+      shop,
       thresholds,
       progress,
       total,
@@ -208,9 +206,15 @@ export function createGarage(storage, rally, tour) {
     select(car) {
       if (owns(car)) db.write('selected', car);
     },
-    fitEngine(car, id, expected) {
+    fitPart(car, slot, id, expected, confirmReset) {
       if (!owns(car)) return false;
-      const next = changeEngine(state(car).engines, id, expected);
+      const next = changePart(
+        state(car).shop,
+        slot,
+        id,
+        expected,
+        confirmReset,
+      );
       return Boolean(next && db.commit(car + '.engines', JSON.stringify(next)));
     },
     target(car, part) {
@@ -271,7 +275,7 @@ export function createGarage(storage, rally, tour) {
       const parts = awards.flatMap(({ part, points }) =>
         build.generation > 3 ? part + ':' + points : Array(points).fill(part),
       );
-      // A fully tuned car still earns an engine point for each city.
+      // A fully tuned car still earns a parts point for each city.
       if (!parts.length) parts.push('engine');
       db.write(receipt, [build.id, build.generation, ...parts].join('.'));
       const earned = awards.reduce((sum, award) => sum + award.points, 0);

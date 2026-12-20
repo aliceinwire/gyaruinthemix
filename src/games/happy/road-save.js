@@ -2,6 +2,7 @@ import { createChain } from './chain.js';
 import { controlAt } from './controls.js';
 import { exitTime, nextRoad, updateExit } from './drive-network.js';
 import { END, sceneForStage } from './itinerary.js';
+import { MAX_ROAD_SPEED } from './parts.js';
 import { roadActivity, roadDuel } from './road-activity.js';
 import { NAV } from './route.js';
 import { roadLink, roadPosition } from './road-links.js';
@@ -140,7 +141,7 @@ export function restoreRoad(run, road) {
     !between(lane, -2.1, 2.1) ||
     !between(cameraLane, -2.1, 2.1) ||
     !between(velocity, -10, 10) ||
-    !between(speed, 0, 535) ||
+    !between(speed, 0, MAX_ROAD_SPEED) ||
     !between(score, 0, Number.MAX_SAFE_INTEGER) ||
     !between(health, 0, 100) ||
     !health ||

@@ -1,30 +1,145 @@
-import {
-  ENGINES,
-  MAX_ENGINE_LEVEL,
-  engineOffer,
-  engineSpeeds,
-} from './engines.js';
+import { ENGINES, MAX_ENGINE_LEVEL, engineSpeeds } from './engines.js';
+import { CATALOG } from './parts.js';
+import { offer } from './workshop.js';
 
 const $ = (id) => document.getElementById(id);
-const speeds = (id, level) => {
-  const { cruise, boost } = engineSpeeds(id, level);
+function speeds(id, level, gearing) {
+  const { cruise, boost } = engineSpeeds(id, level, gearing);
   return cruise + ' / ' + boost + ' km/h';
-};
+}
 
 export function engineControls({ garage, t, locks, changed }) {
   const shop = $('engine-shop');
-  const rows = shop.querySelectorAll('[data-engine]');
+  const slots = shop.querySelectorAll('[data-slot]');
+  const options = $('part-options');
+  const warning = $('swap-warning');
   let shown,
     locked,
-    saving = false;
+    pending,
+    saving = false,
+    slot = 'engine';
+
+  const name = (slot, id) =>
+    slot === 'engine' ? ENGINES[id].name : t('part_' + id);
+  const stats = (values) =>
+    Object.entries(values)
+      .filter(([, value]) => value)
+      .map(
+        ([key, value]) =>
+          t('stat_' + key) +
+          '\u00a0' +
+          (value > 0 ? '+' : '') +
+          value +
+          (key === 'speed' ? ' km/h' : '%'),
+      )
+      .join(' · ') || t('stockStats');
+
+  function render() {
+    pending = null;
+    warning.hidden = true;
+    options.hidden = false;
+    $('engine-error').hidden = true;
+    const { fitted, level, points, car } = shown.shop;
+    const { key, ...modifiers } = shown.build.parts ?? {};
+    const gearing = modifiers.speed ?? 0;
+    $('part-guide').textContent = t('engineGuide').replace('{car}', t(car));
+    $('engine-points').textContent = points + ' pt';
+    $('engine-current').textContent =
+      name('engine', fitted.engine) +
+      ' · Lv ' +
+      level +
+      ' · ' +
+      speeds(fitted.engine, level, gearing);
+    for (const button of slots) {
+      const key = button.dataset.slot;
+      button.setAttribute('aria-pressed', String(key === slot));
+      button.querySelector('span').textContent = name(key, fitted[key]);
+    }
+    $('part-stats').textContent = key ? stats(modifiers) : '';
+    $('part-stats').hidden = !key;
+    $('part-heading').hidden = false;
+    $('part-heading').textContent =
+      slot === 'engine' ? t('engineSpeeds') : t('slot_' + slot);
+    options.replaceChildren();
+    for (const [id, item] of Object.entries(CATALOG[slot])) {
+      const deal = offer(shown.shop, slot, id);
+      if (!deal) continue;
+      const installed = fitted[slot] === id;
+      const row = $('part-row').content.firstElementChild.cloneNode(true);
+      row.dataset.item = id;
+      row.classList.toggle('installed', installed);
+      row.querySelector('strong').textContent = name(slot, id);
+      if (slot === 'engine') {
+        row.dataset.engine = id;
+        const rank = installed ? level : 0;
+        row.querySelector('.engine-level').textContent = installed
+          ? 'Lv ' + rank + '/' + MAX_ENGINE_LEVEL
+          : '';
+        row.querySelector('.engine-speed').textContent = speeds(
+          id,
+          rank,
+          gearing,
+        );
+        row.querySelector('.engine-gain').textContent =
+          rank === MAX_ENGINE_LEVEL
+            ? ''
+            : t('engineGain').replace('{gains}', '+' + item.gains.join(' / +'));
+      } else {
+        row.querySelector('.engine-speed').textContent = stats(item.stats);
+      }
+      const button = row.querySelector('button');
+      button.classList.toggle('primary', installed && slot === 'engine');
+      button.textContent =
+        t(deal.action) + (deal.cost ? '\n' + deal.cost + ' pt' : '');
+      button.setAttribute(
+        'aria-label',
+        name(slot, id) + ' · ' + button.textContent,
+      );
+      button.disabled =
+        locked || saving || deal.cost > points || Boolean(deal.disabled);
+      options.append(row);
+    }
+  }
+
   shop.addEventListener('click', async (event) => {
     const button = event.target.closest('button');
     if (!button || button.disabled || locked || saving) return;
-    const id = button.closest('[data-engine]').dataset.engine;
-    const { build, engines } = shown;
-    const car = build.id;
+    if (button.dataset.slot) {
+      slot = button.dataset.slot;
+      render();
+      return;
+    }
+    if (button.id === 'cancel-swap') {
+      const previous = pending;
+      render();
+      options.querySelector('[data-item="' + previous + '"] button')?.focus();
+      return;
+    }
+    const confirmed = button.id === 'confirm-swap';
+    const id = confirmed ? pending : button.closest('[data-item]').dataset.item;
+    const expected = shown.shop;
+    const { car, level, fitted } = expected;
+    const deal = offer(expected, slot, id);
+    if (!deal) return;
+    if (deal.reset && !confirmed) {
+      pending = id;
+      $('swap-message').textContent = t('swapWarning')
+        .replace(
+          '{next}',
+          name(slot, id) + (deal.cost ? ' (' + deal.cost + ' pt)' : ''),
+        )
+        .replace('{old}', name(slot, fitted.engine) + ' Lv ' + level);
+      $('part-heading').hidden = true;
+      options.hidden = true;
+      warning.hidden = false;
+      $('cancel-swap').focus();
+      return;
+    }
+    const selected = slot;
     const fit = () =>
-      !locked && garage.active() === car && garage.fitEngine(car, id, engines);
+      !locked &&
+      garage.active() === car &&
+      garage.fitPart(car, selected, id, expected, confirmed);
     saving = button.disabled = true;
     let saved = false;
     try {
@@ -34,46 +149,21 @@ export function engineControls({ garage, t, locks, changed }) {
     } catch {
       // A failed lock must not turn into an unguarded purchase.
     } finally {
-      saving = false;
+      saving = button.disabled = false;
     }
     changed();
-    if (!saved && shown.build.id === car) $('engine-error').hidden = false;
+    if (!saved && shown.shop.car === car) {
+      $('engine-error').hidden = false;
+      $('engine-error').scrollIntoView({ block: 'nearest' });
+    } else if (shown.shop.car === car && slot === selected && shop.open) {
+      options
+        .querySelector('[data-item="' + id + '"] button:not(:disabled)')
+        ?.focus({ preventScroll: true });
+    }
   });
-
   return (state, freeze) => {
     shown = state;
     locked = freeze;
-    const { fitted, levels, points } = state.engines;
-    $('engine-error').hidden = true;
-    $('engine-points').textContent = points + ' pt';
-    $('engine-current').textContent =
-      ENGINES[fitted].name +
-      ' · Lv ' +
-      levels[fitted] +
-      ' · ' +
-      speeds(fitted, levels[fitted]);
-    for (const row of rows) {
-      const id = row.dataset.engine;
-      const model = ENGINES[id];
-      const level = levels[id];
-      const { action, cost } = engineOffer(state.engines, id);
-      row.classList.toggle('installed', id === fitted);
-      row.querySelector('.engine-level').textContent =
-        level == null ? '' : 'Lv ' + level + '/' + MAX_ENGINE_LEVEL;
-      row.querySelector('.engine-speed').textContent = speeds(id, level ?? 0);
-      row.querySelector('.engine-gain').textContent =
-        level === MAX_ENGINE_LEVEL
-          ? ''
-          : t('engineGain').replace('{gains}', '+' + model.gains.join(' / +'));
-      const button = row.querySelector('button');
-      button.classList.toggle('primary', id === fitted);
-      button.textContent = t(action) + (cost ? '\n' + cost + ' pt' : '');
-      button.setAttribute(
-        'aria-label',
-        model.name + ' · ' + button.textContent,
-      );
-      button.disabled =
-        locked || saving || cost > points || action === 'maxEngine';
-    }
+    render();
   };
 }

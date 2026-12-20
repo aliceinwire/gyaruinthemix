@@ -130,6 +130,24 @@ test('every mainland show offers a marked ramp and a traffic-free landing away f
   }
 });
 
+test('a high-speed approach keeps its speed over the jump', () => {
+  const road = SCENES.find((s) => s.name === 'SHIBUYA');
+  const { run, state, advance } = session(
+    { style: 'truck', landings: 1 },
+    road,
+  );
+  advance(road.start + 0.1);
+  const { time, lane } = state.ramp;
+  run.speed = 580;
+  advance(time, lane);
+  assert.equal(run.speed, 580);
+  advance(time + 1.45, lane);
+  assert.ok(run.airborne);
+  assert.equal(run.speed, 580);
+  advance(time + 2.91, lane);
+  assert.equal(state.hits, 1);
+});
+
 test('braking skips the ramp, linked jumps and reduced motion still use real touchdown timing', () => {
   const road = SCENES.find((s) => s.name === 'SHIBUYA');
   const { run, mode, state, db, advance } = session(

@@ -14,7 +14,8 @@ import { createChain, breakChain, chargeChain, advanceChain } from './chain.js';
 import { cityEvent } from './chain-events.js';
 import { tourRivals, stepRival } from './rivals.js';
 import { heartReach, starterBuild } from './garage.js';
-import { ENGINES } from './engines.js';
+import { ENGINES, slingshotSpeed } from './engines.js';
+import { MAX_ROAD_SPEED } from './parts.js';
 import { PARTS, brakeBonus, boostDrain, boostRecovery } from './tuning.js';
 import { applyRebuildBonus } from './rebuild.js';
 import { clamp, SCENES, NAV } from './route.js';
@@ -99,7 +100,7 @@ function board(run, type, saved) {
       ? clamp(saved.lane, -limit, limit)
       : 0;
     run.speed = Number.isFinite(saved.speed)
-      ? clamp(saved.speed, 0, driving ? 535 : 42.5)
+      ? clamp(saved.speed, 0, driving ? MAX_ROAD_SPEED : 42.5)
       : driving
         ? 340
         : boatState(time).speed;
@@ -211,7 +212,7 @@ export function isTunedCar(build) {
     build.id !== 'roadster' ||
     PARTS.some((part) => build[part] > 0) ||
     build.specialty !== 'standard' ||
-    Boolean(build.draftKit || build.chainPerk || build.engine)
+    Boolean(build.draftKit || build.chainPerk || build.engine || build.parts)
   );
 }
 export function createRun(save, spec = stock, build = starterBuild) {
@@ -632,6 +633,7 @@ function tick(run, input, dt) {
   if (run.club?.servicing) input = { brake: true };
   const steer = guided ? 0 : clamp(Number(input.steer) || 0, -1, 1);
   const driving = control.kind === 'car' && !ramp;
+  const parts = driving ? run.build.parts : null;
   // Keep boosts and reserves for the road. The ramp follows the car's
   // throttle and steering until it reaches the parking marks on the deck.
   advanceChain(run, input.brake || ramp, dt);
@@ -667,7 +669,8 @@ function tick(run, input, dt) {
   else if (guided) {
     if (control.phase === 'docking') targetSpeed = boatState(previous).speed;
   } else if (sailing) targetSpeed = input.brake ? 0 : boosting ? 42.5 : 29;
-  else if (freeBoost) targetSpeed = slingshot ? 535 : motor.boost + 40;
+  else if (freeBoost)
+    targetSpeed = slingshot ? slingshotSpeed(motor.boost) : motor.boost + 40;
   else if (input.brake) targetSpeed = 125;
   else if (boosting) targetSpeed = motor.boost;
   else if (launching) targetSpeed = motor.cruise + 55;
@@ -677,9 +680,10 @@ function tick(run, input, dt) {
       : 0;
   const response =
     run.speed < targetSpeed
-      ? (freeBoost ? 3 : 0.95) + exitResponse
+      ? ((freeBoost ? 3 : 0.95) + exitResponse) *
+        (1 + (parts?.acceleration ?? 0) / 100)
       : driving && input.brake
-        ? 3 * (1 + brakeBonus(run.build.brakes) / 100)
+        ? 3 * (1 + (brakeBonus(run.build.brakes) + (parts?.braking ?? 0)) / 100)
         : 3;
   run.speed += (targetSpeed - run.speed) * (1 - Math.exp(-response * dt));
   if (targetSpeed === 0 && run.speed < 0.1) run.speed = 0;
@@ -699,10 +703,11 @@ function tick(run, input, dt) {
   const oldLane = run.lane;
   const reversing = steer * run.velocity < 0;
   const steeringResponse = driving
-    ? 9 +
-      (run.build.id === 'sprint' ? 4 : 0) +
-      2.5 * run.build.steering +
-      (reversing && run.build.specialty === 'slalom' ? 15 : 0)
+    ? (9 +
+        (run.build.id === 'sprint' ? 4 : 0) +
+        2.5 * run.build.steering +
+        (reversing && run.build.specialty === 'slalom' ? 15 : 0)) *
+      (1 + (parts?.steering ?? 0) / 100)
     : sailing
       ? 3.5
       : 9;
@@ -780,7 +785,7 @@ function tick(run, input, dt) {
       run.chain.movedAt = run.elapsed;
     if (Math.abs(run.lane) > 1.32) {
       breakChain(run);
-      run.speed *= Math.exp(-dt * 0.65);
+      run.speed *= Math.exp(-dt * 0.65 * (1 + (parts?.shoulder ?? 0) / 100));
       if (Math.abs(run.lane) > 1.65)
         run.health = Math.max(0, run.health - dt * 6);
       run.combo = 0;
