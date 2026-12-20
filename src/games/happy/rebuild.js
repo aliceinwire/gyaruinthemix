@@ -1,32 +1,47 @@
-export const REWARDS = { heartTune: 25, burstTune: 125 };
+export const REWARDS = {
+  heartTune: 25,
+  burstTune: 125,
+  passTune: 50,
+  landingTune: 150,
+};
+export const baseRanks = Object.freeze(
+  Object.fromEntries(Object.keys(REWARDS).map((key) => [key, 0])),
+);
 
 export function applyRebuildBonus(run, perk) {
   const rank = run.build.ranks?.[perk];
   if (!rank || run.trial || run.control !== 'car') return;
-  const meter = perk === 'heartTune' ? 'boost' : 'health';
+  const meter =
+    perk === 'heartTune' || perk === 'passTune' ? 'boost' : 'health';
   run[meter] = Math.min(100, run[meter] + rank);
   run.score += REWARDS[perk] * rank;
 }
 
-// Only the two permanent ranks need to be saved. Their sum also identifies
-// the current generation, so a single storage write advances the car.
+// Original saves contain the first two ranks. Reject incomplete original
+// records and treat bonuses introduced later as unearned when absent.
 export function readRanks(value) {
+  if (!value) return baseRanks;
   try {
-    const { heartTune, burstTune } = JSON.parse(value ?? '{}');
+    const saved = JSON.parse(value);
+    const { heartTune, burstTune, passTune = 0, landingTune = 0 } = saved;
+    const ranks = { heartTune, burstTune, passTune, landingTune };
     if (
-      Number.isSafeInteger(heartTune) &&
-      heartTune >= 0 &&
-      Number.isSafeInteger(burstTune) &&
-      burstTune >= 0 &&
-      Number.isSafeInteger((heartTune + burstTune + 3) * REWARDS.burstTune)
+      Object.values(ranks).every((n) => Number.isSafeInteger(n) && n >= 0) &&
+      Number.isSafeInteger(
+        generationFor(ranks) * Math.max(...Object.values(REWARDS)),
+      )
     )
-      return { heartTune, burstTune };
+      return ranks;
   } catch {}
-  return { heartTune: 0, burstTune: 0 };
+  return baseRanks;
 }
 
+// Saving the ranks together advances exactly one generation in one write.
+export const generationFor = (ranks) =>
+  Object.values(ranks).reduce((generation, rank) => generation + rank, 3);
+
 // A finish pays one more point each generation. Grow the part cost half as
-// fast so later builds take two city finishes, even with a new stamp.
+// fast so later rebuilds take two city finishes, even with a new stamp.
 export const THRESHOLDS = [0, 1, 3, 6];
 export function tuningThresholds(generation) {
   if (generation < 5) return THRESHOLDS;

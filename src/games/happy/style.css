@@ -1382,6 +1382,15 @@ body[data-screen='crashed'] .start-actions {
 }
 .garage-parts button {
   text-align: start;
+  overflow-wrap: anywhere;
+}
+.garage-parts .part-value,
+#tuning-total {
+  color: var(--cyan);
+  font-variant-numeric: tabular-nums;
+}
+.garage-parts .part-value {
+  font-weight: bold;
 }
 #garage-prestige h4 {
   margin: 0.75rem 0 0;

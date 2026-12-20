@@ -14,6 +14,7 @@ import { createChain, breakChain, chargeChain, advanceChain } from './chain.js';
 import { cityEvent } from './chain-events.js';
 import { tourRivals, stepRival } from './rivals.js';
 import { heartReach, starterBuild } from './garage.js';
+import { PARTS, brakeBonus, boostDrain, boostRecovery } from './tuning.js';
 import { applyRebuildBonus } from './rebuild.js';
 import { clamp, SCENES, NAV } from './route.js';
 import {
@@ -207,8 +208,7 @@ function cityPickups(run, road) {
 export function isTunedCar(build) {
   return (
     build.id !== 'roadster' ||
-    build.steering > 0 ||
-    build.acceleration > 0 ||
+    PARTS.some((part) => build[part] > 0) ||
     build.specialty !== 'standard' ||
     Boolean(build.draftKit || build.chainPerk)
   );
@@ -674,11 +674,16 @@ function tick(run, input, dt) {
       ? 0.36 * run.build.acceleration + (launching ? 0.85 : 0)
       : 0;
   const response =
-    run.speed < targetSpeed ? (freeBoost ? 3 : 0.95) + exitResponse : 3;
+    run.speed < targetSpeed
+      ? (freeBoost ? 3 : 0.95) + exitResponse
+      : driving && input.brake
+        ? 3 * (1 + brakeBonus(run.build.brakes) / 100)
+        : 3;
   run.speed += (targetSpeed - run.speed) * (1 - Math.exp(-response * dt));
   if (targetSpeed === 0 && run.speed < 0.1) run.speed = 0;
-  const drain = driving ? 27 - 3 * run.build.acceleration : 27;
-  run.boost = clamp(run.boost + dt * (boosting ? -drain : 9), 0, 100);
+  const drain = boostDrain(driving ? run.build.acceleration : 0);
+  const recovery = boostRecovery(driving ? run.build.recharge : 0);
+  run.boost = clamp(run.boost + dt * (boosting ? -drain : recovery), 0, 100);
   const road = run.voyage
     ? null
     : sceneForStage(cityIndexAt(previous), run.routeChoices);

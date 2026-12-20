@@ -170,6 +170,7 @@ function tick(run, { heart, road, previous }) {
     state.touchdown = false;
     if (!run.collision && run.duel?.impactAt !== run.elapsed) {
       collect(run, state, state.signature === 'boost');
+      applyRebuildBonus(run, 'landingTune');
       state.jumps++;
       state.landed = run.elapsed;
     }

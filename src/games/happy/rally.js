@@ -1,4 +1,5 @@
 import { profileStorage } from './profile-storage.js';
+import { EXTRA_PARTS } from './tuning.js';
 import { DRIVE_CITIES, cityNamed, sceneForStage } from './itinerary.js';
 
 const prefix = 'gyaruinthemix.happy.rally.v1.';
@@ -34,9 +35,13 @@ export function createRally(storage) {
     return { tune, capacity: capacity() };
   }
   const trialKey = (name, tank, build) => {
+    // Retain the old keys until a new part actually affects a time.
+    const levels = EXTRA_PARTS.map((part) => build?.[part] ?? 0);
+    const extra = levels.some(Boolean);
     const original =
       !build ||
       (build.id === 'roadster' &&
+        !extra &&
         !build.steering &&
         !build.acceleration &&
         build.specialty === 'standard');
@@ -49,6 +54,7 @@ export function createRally(storage) {
           build.steering,
           build.acceleration,
           build.specialty,
+          ...(extra ? levels : []),
         ].join('.');
   };
   const trialBest = (name, tank, build) =>
