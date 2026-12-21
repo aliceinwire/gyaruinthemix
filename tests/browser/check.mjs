@@ -339,7 +339,7 @@ async function inspect(page, pathname, width) {
     const heart = await page.locator('.chrome-heart').boundingBox();
     check(
       names.x + names.width <= heart.x || names.y + names.height <= heart.y,
-      label + ' decorative heart clears the names and comedy roles',
+      label + ' decorative heart clears the names',
       { names, heart },
     );
   }
@@ -409,21 +409,32 @@ async function inspect(page, pathname, width) {
         (await page.locator('main').innerText()).includes(roles),
         label + ' shows all artist roles in the page content',
       );
-      const members = page.locator('main .duo-names .member');
-      const pairs = en
-        ? [
-            ['DJ Chana', 'Boke'],
-            ['DJ Arinee', 'Tsukkomi'],
-          ]
-        : [
-            ['DJちゃな', 'ボケ'],
-            ['DJありねぇ', 'ツッコミ'],
-          ];
-      for (const [name, role] of pairs) {
-        const badge = members.filter({ hasText: name }).locator('.role');
+      const names = page.locator('main .duo-names');
+      const byline = en ? 'DJ Arinee × DJ Chana' : 'DJありねぇ × DJちゃな';
+      check(
+        (await names.isVisible()) && (await names.innerText()) === byline,
+        label + ' introduces the duo by name',
+      );
+      if (base === '/about/' || base === '/podcast/') {
+        const intro = page.locator(
+          base === '/about/' ? '.about-copy' : '.podcast-hosts',
+        );
+        const text = await intro.innerText();
+        const share = await page
+          .locator('meta[property="og:description"]')
+          .getAttribute('content');
         check(
-          (await badge.isVisible()) && (await badge.innerText()) === role,
-          label + ' pairs ' + name + ' with ' + role,
+          !/ボケ|ツッコミ|\b(?:boke|tsukkomi)\b/i.test(
+            [text, data.description, share].join(' '),
+          ),
+          label + ' keeps comedy labels out of the introduction and previews',
+        );
+        const phrase = en
+          ? 'easy banter between Chana and Arinee'
+          : 'ちゃなとありねぇの自然な掛け合いも、ふたりの魅力のひとつ';
+        check(
+          text.includes(phrase) === (base === '/about/'),
+          label + ' reserves the line about their banter for the profile',
         );
       }
       if (base === '/' || base === '/about/') {

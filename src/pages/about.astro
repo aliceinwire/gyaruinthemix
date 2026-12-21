@@ -67,15 +67,17 @@ const site = getSite(locale);
             )
           }</a
         >
-        {t('うちらの', ' Tune in to our ')}<a
-          href={localizePath('/podcast/', locale)}
-          >{t('ポッドキャスト', 'podcast')}</a
-        >{
+      </p>
+      <p>
+        {
           t(
-            'では、ちゃなのボケとありねぇのツッコミを楽しんでな！',
-            ' for Chana’s jokes and Arinee’s quick comebacks.',
+            'ちゃなとありねぇの自然な掛け合いも、ふたりの魅力のひとつ',
+            'The easy banter between Chana and Arinee is part of the duo’s charm.',
           )
         }
+        <br /><a href={localizePath('/podcast/', locale)}
+          >{t('ポッドキャストを聴く ↗', 'Listen to the podcast ↗')}</a
+        >
       </p>
       <div class="profile-members">
         {
