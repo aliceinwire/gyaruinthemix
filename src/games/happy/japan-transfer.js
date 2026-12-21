@@ -1,10 +1,21 @@
-// The atlas also contains a Seto Inland Sea panorama in row 2.
+import { crossings } from './road-atlas.js';
+
 const coasts = {
   north: { row: 0, shore: 98, water: '#23397c' },
   south: { row: 1, shore: 98, water: '#122355' },
   motobu: { row: 3, shore: 90, water: '#008599' },
   ishigaki: { row: 4, shore: 91, water: '#116678' },
 };
+for (const [type, [, , from, to]] of Object.entries(crossings)) {
+  const route = [from, to];
+  coasts[type] = route.includes('RYOTSU')
+    ? coasts.north
+    : route.includes('HIRARA')
+      ? coasts.ishigaki
+      : route.includes('KAGOSHIMA')
+        ? coasts.motobu
+        : { row: 2, shore: 96, water: '#214877' };
+}
 
 export function drawCrossingSea(ctx, atlas, voyage, navigation, openWater = 1) {
   const { row, shore, water } = coasts[voyage.type];
@@ -27,7 +38,7 @@ export function drawCrossingSea(ctx, atlas, voyage, navigation, openWater = 1) {
 // Each leg gets a separate view of its destination. The ship, water, car
 // and passengers are composited at the game's native pixel resolution.
 export function drawTransfer(ctx, type, elapsed = 0, reduced = false, art) {
-  const tropical = type === 'ishigaki' || type === 'motobu';
+  const tropical = coasts[type]?.row >= 3;
   const t = reduced ? 1.75 : Math.max(0, Math.min(elapsed, 3.5));
   const { sin, cos, round } = Math;
   const dark = '#1f1737',

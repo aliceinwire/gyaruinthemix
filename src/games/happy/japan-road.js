@@ -6,7 +6,7 @@ import {
   sceneryNoise,
 } from './building-layout.js';
 import { streetMaterial } from './city-roads.js';
-import { JAPAN_SCENES } from './itinerary.js';
+import { TOUR_ROADS, cityNamed } from './itinerary.js';
 import { createCanvas } from './canvas.js';
 import { DEFINITIONS } from './weather.js';
 import {
@@ -40,6 +40,12 @@ const neighbourhoods = {
   MORIOKA: 'IWAKUNI',
   AOMORI: 'NUMAZU',
   CHIBA: 'KAWASAKI',
+  MISATO: 'KITAKYUSHU',
+  KASHIWA: 'CHOFU',
+  MORIYA: 'ATSUGI',
+  TSUKUBA: 'KURUME',
+  TSUCHIURA: 'TOYOHASHI',
+  ISHIOKA: 'FUJIEDA',
   MITO: 'ATSUGI',
   UTSUNOMIYA: 'TOYOHASHI',
   MAEBASHI: 'FUKUYAMA',
@@ -81,18 +87,37 @@ const skies = {
   okinawa: ['clear', 'showers', 'clear', 'sunset'],
 };
 
-export const streetProfile = (name) =>
-  cityProfile(neighbourhoods[name] ?? name);
+const materials = {
+  city: ['KAWASAKI', 'NAGOYA', 'SHINJUKU'],
+  coast: ['KAMAKURA', 'NUMAZU', 'AKASHI'],
+  tropical: ['NAHA', 'ISHIGAKI'],
+  traditional: ['UJI', 'KYOTO', 'HITA'],
+  mountain: ['HAKONE', 'MISHIMA'],
+  country: ['FUJIEDA', 'KURUME', 'TOYOHASHI'],
+};
+export function streetProfile(name) {
+  const city = cityNamed(name);
+  if (!city?.code) return cityProfile(neighbourhoods[name] ?? name);
+  const skins = materials[city.type];
+  return cityProfile(skins[city.code % skins.length]);
+}
 
 const towerRange = 5500;
 const backgroundRange = 1900;
-const roads = new WeakMap();
+// The atlas retains its scene and link keys for the whole session. Keep
+// scenery for nearby roads, including both candidates at a junction.
+const roads = new Map();
+function rememberRoad(key, route) {
+  if (roads.size >= 8) roads.delete(roads.keys().next().value);
+  roads.set(key, route);
+}
 export function japanRoad(scene) {
   if (roads.has(scene)) return roads.get(scene);
   const course = japanCourse(scene);
   const skin = streetProfile(scene.name);
   const mat = { ...streetMaterial({ from: skin, to: skin, mix: 0 }) };
-  const snow = scene.region === 'hokkaido';
+  const district = scene.district ?? scene.region;
+  const snow = district === 'hokkaido';
   if (snow)
     Object.assign(mat, {
       land: '#c8dbeb',
@@ -101,13 +126,13 @@ export function japanRoad(scene) {
       curb: '#e4ebe9',
       edge: '#f8cd70',
     });
-  if (scene.region === 'tohoku')
+  if (district === 'tohoku')
     Object.assign(mat, { land: '#966e4d', tile: '#db9065' });
-  if (scene.region === 'okinawa') mat.water = '#368e9b';
-  const sequence = skies[scene.region];
+  if (district === 'okinawa') mat.water = '#368e9b';
+  const sequence = skies[district];
   const sky =
     sequence[
-      Math.floor((3 * scene.index) / (JAPAN_SCENES[scene.region].length - 1))
+      Math.floor((3 * scene.index) / (TOUR_ROADS[scene.region].length - 1))
     ];
   const weather = {
     ...DEFINITIONS[sky],
@@ -129,7 +154,7 @@ export function japanRoad(scene) {
     end: mix(course.start, course.end, to),
   }));
   const route = { ...course, skin, mat, weather, seed, tunnels };
-  roads.set(scene, route);
+  rememberRoad(scene, route);
   return withScenery(scene, route);
 }
 
@@ -203,11 +228,11 @@ function highwayRoad(scene, link) {
         : 0;
     },
   };
-  roads.set(link, route);
+  rememberRoad(link, route);
   return withScenery(
     {
       name: link.destination,
-      region: scene.region,
+      region: scene.district ?? scene.region,
       urban,
       road: link.signs.find(([, ref]) => ref)?.[1] || scene.road,
     },
@@ -315,7 +340,7 @@ function neighbourhood(
   objects,
 ) {
   const trees = ['hokkaido', 'tohoku', 'shikoku', 'okinawa'].indexOf(
-    scene.region,
+    scene.district ?? scene.region,
   );
   const shore = scene.shore ? scene.shoreSide || -1 : 0;
   const rows = scene.urban > 0.65 ? 3 : 1;
@@ -608,12 +633,9 @@ export function crowdSprites() {
 }
 
 export function drawJapanFlurries(ctx, m) {
-  const snow = m.scene.region === 'hokkaido';
-  if (
-    (!snow && m.scene.region !== 'tohoku') ||
-    m.player?.reducedMotion ||
-    m.tunnel
-  )
+  const district = m.scene.district ?? m.scene.region;
+  const snow = district === 'hokkaido';
+  if ((!snow && district !== 'tohoku') || m.player?.reducedMotion || m.tunnel)
     return;
   for (let i = 0; i < (snow ? 74 : 20); i++) {
     const phase = sceneryNoise(i + 27);

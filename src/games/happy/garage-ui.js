@@ -2,6 +2,7 @@ import { drawCrown } from './car-evolution.js';
 import { engineControls } from './engine-ui.js';
 import { LIVERY_WINS, REGION_GOAL } from './tour.js';
 import { RIVALS, TITLE_WINS } from './rivals.js';
+import { ORIGINAL_RIVALS } from './rival-roster.js';
 import { REWARDS, tuningThresholds } from './rebuild.js';
 import {
   brakeBonus,
@@ -182,13 +183,23 @@ export function garageControls({ garage, tour, rally, t, changed, locks }) {
     $('garage-auto').disabled = locked;
     $('garage-rate').hidden = !state.target;
     const lineup = garage.rivals();
+    $('rival-invites').textContent = t('rivalUnlock')
+      .replace('{count}', lineup.invited.length)
+      .replace('{total}', RIVALS.length);
     for (const img of document.querySelectorAll('[data-challenger]')) {
       const id = img.dataset.challenger;
       const badge = img.parentElement;
-      badge.hidden = !lineup.invited.some((r) => r.id === id);
+      const rival = lineup.invited.find((r) => r.id === id);
+      badge.hidden = !rival;
+      if (!rival) continue;
+      const speed = Math.round(rival.pace * 340);
+      badge.querySelector('.rival-speed').textContent = t('rivalSpeed').replace(
+        '{speed}',
+        rival.sprint ? speed + ' → ' + rival.sprint : speed,
+      );
       badge.querySelector('[data-wins]').textContent =
         img.alt + ' ' + record.wins[id] + '/' + LIVERY_WINS;
-      badge.querySelector('[data-copy]').hidden = !record.wins[id];
+      badge.querySelector('[data-copy$=Line]').hidden = !record.wins[id];
     }
     const paint = $('garage-paint');
     $('paint-label').hidden = !record.liveries.length;
@@ -215,7 +226,7 @@ export function garageControls({ garage, tour, rally, t, changed, locks }) {
       .replace('{count}', record.regions.length);
     $('tour-title').textContent =
       record.ending === 'sunset' ? '' : t(record.ending);
-    const missingPasses = RIVALS.filter(
+    const missingPasses = ORIGINAL_RIVALS.filter(
       ({ id }) => !record.slingshots.includes(id),
     );
     const goal = $('perfect-goal');

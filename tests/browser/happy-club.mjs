@@ -23,6 +23,9 @@ export async function checkHappyClub(page) {
   assert.ok(await garage.locator('#garage-drive').isVisible());
   await garage.locator('#club summary').click();
   assert.equal(await garage.locator('#club-order li').count(), 8);
+  await garage.locator('#open-restoration').click();
+  assert.ok(await garage.locator('#restoration').isVisible());
+  assert.ok(await garage.locator('#tank-buy').isDisabled());
   assert.equal(await garage.locator('[data-entry=player]').innerText(), 'P8');
   assert.ok(
     await garage.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),

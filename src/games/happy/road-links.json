@@ -737,6 +737,16 @@
         [219449, "40"]
       ]
     },
+    "j.CHIBA>j.MISATO": {
+      "meters": 43123,
+      "line": "obxzbAkqrgjGniCaf@wbRfdGchI`cEicc@|}^eii@noj@oeHnmJweCjkG}qHf`KsaAlmDwmApsNcmD`gM{~IpfSmrAdrLcxBfrImeUxob@iiBv}AgrFdvB}oBxmBerHheSquLtyr@g^viEbMjjDfp@xxC`|DppH|aCd~BpSfy@ySdx@_pDnoA_eSbmR{tHzxLod^riUoyCdG{hGq|CohQcqBqxQd`AgjO~jBcnB~vBkmEz}R_`FvoJ}mDbmDqc^zxWekFt{CkrG|tB}_r@~_IcnK|cCyfJpoG}dKrtMge@njCmw@`T_lJm{R",
+      "signs": [
+        [0, "357"],
+        [14167, "E51"],
+        [22636, "C3"],
+        [42866, "E6"]
+      ]
+    },
     "j.CHIBA>j.MITO": {
       "meters": 129460,
       "line": "obxzbAkqrgjGniCaf@wbRfdGchI`cEicc@|}^eii@noj@oeHnmJweCjkG}qHf`KsaAlmDwmApsNcmD`gM{~IpfSmrAdrLcxBfrImeUxob@iiBv}AgrFdvB}oBxmBerHheSquLtyr@g^viEbMjjDfp@xxC`|DppH|aCd~BpSfy@ySdx@_pDnoA_eSbmR{tHzxLod^riUoyCdG{hGq|CohQcqBqxQd`AgjO~jBcnB~vBkmEz}R_`FvoJ}mDbmDqc^zxWekFt{CkrG|tB}_r@~_IcnK|cCyfJpoG}dKrtMge@njCmw@`T_lJm{RmeEyuEc_NafIoyVswIinK}tIeyCyxEq{HoxR{zEgmI{eVkkVkgJgmLynPiiQq~Dk}H_}GwhSiyHgdKaqZmgQilOs`H{`MkeEwq]cyIqcHclEaqFgcG{`CcvE{bB_fGopCey]u~BatKcbC_zGspIs|Ms{WysUgdNwkQauHaoQ}~EgaWubDy|JykF{yIaxJeiKknBo~DkzA_mHkYepIp[qsGlbCqeR|E_iHge@smHqwA}oHg_CmiGwrEwqHukHiyIy|NulLulForCkpEgqAkkJcTurO|xCqgHp[qsFmo@_nFmnCexGwtGaqIksNypEa{EupZ{hOqe[ykU}}PemTizP_|Og{L}qSmbVwk[srIm_Jwfb@}gYc_RwpGgfEypCwiKm`OapLeeHeyDoqDwkKidTotGqsGayEckBagFeo@{xW`\\k|Hc_@_`JefBqvHy{CoaH_tEydEo`EqhXyza@guMwgM{uMwcHa{e@gnOobFoaEe}I_nMiqFacFcn]cfN_tUgpQwmKa`Ge{IouC{wLs{AicG|zH_yB|r@}Gnv@jgBcz[h`DouJx`@uvEi}CgeQqlEiaQaL}`J",
@@ -746,6 +756,18 @@
         [22636, "C3"],
         [42866, "E6"],
         [126820, "50"]
+      ],
+      "bridges": [
+        [47470, 47884, "river"],
+        [55880, 56655, "river"]
+      ],
+      "places": [
+        [43123, 46018, "MISATO"],
+        [52909, 55342, "KASHIWA"],
+        [57126, 60817, "MORIYA"],
+        [70243, 76620, "TSUKUBA"],
+        [84322, 90046, "TSUCHIURA"],
+        [98978, 102863, "ISHIOKA"]
       ]
     },
     "j.FUKUI>j.KANAZAWA": {
@@ -859,6 +881,14 @@
         [139066, "11"]
       ]
     },
+    "j.ISHIOKA>j.MITO": {
+      "meters": 26597,
+      "line": "{~tadAcy~pjGwkKidTotGqsGayEckBagFeo@{xW`\\k|Hc_@_`JefBqvHy{CoaH_tEydEo`EqhXyza@guMwgM{uMwcHa{e@gnOobFoaEe}I_nMiqFacFcn]cfN_tUgpQwmKa`Ge{IouC{wLs{AicG|zH_yB|r@}Gnv@jgBcz[h`DouJx`@uvEi}CgeQqlEiaQaL}`J",
+      "signs": [
+        [0, "E6"],
+        [23957, "50"]
+      ]
+    },
     "j.KAGOSHIMA>KAGOSHIMA_PORT": {
       "meters": 2806,
       "line": "{cig{@gth_xFtaB_oEjKgMjgC{`AvpNidItpCgGbd@fFrf@rTz`A`q@tqBh|@dmAkrCcOyHxRwk@",
@@ -881,6 +911,12 @@
         [4501, "E8"],
         [55548, "8"]
       ]
+    },
+    "j.KASHIWA>j.MORIYA": {
+      "meters": 1784,
+      "line": "kxnocAydh}iGaqZmgQ",
+      "signs": [[0, "E6"]],
+      "bridges": [[538, 1313, "river"]]
     },
     "j.KOBE>j.WAKAYAMA": {
       "meters": 119742,
@@ -1001,6 +1037,12 @@
         [96199, 102746, "ONOMICHI"]
       ]
     },
+    "j.MISATO>j.KASHIWA": {
+      "meters": 6891,
+      "line": "o_`lcA_{vxiGinK}tIeyCyxEq{HoxR{zEgmI{eVkkVkgJgmLynPiiQ",
+      "signs": [[0, "E6"]],
+      "bridges": [[1452, 1866, "river"]]
+    },
     "j.MITO>j.UTSUNOMIYA": {
       "meters": 80680,
       "line": "gg~jdAco}|jGzaB{pMtl@}x@~i@_~BtCy`FvgDqsDlqHm_CdxEik@rkB|BlwCn~@tpE|dDtlAuZlsFtzFftGfjKxaO_xK~YzcAxYxK`|CwwBhh@HzLdc@wVfkAb`@beAl_OpeUv{Bv|ExcBv~FziA`mI`ShbJ}ZxeHcrB~lRo@dsEdXhhD`q@`eDvwAbrD~fKbpN~gCh|El{A|qFhm@dwGkKduJipDvgn@o|@niIo_BfgI{lB|lGimKzfVygAt`Fmj@fkFeJptG~UfrFpjEjx]ZnkFia@drEo{At_GeiCrtF{nK~lRqaPdmUqkCfiFkiBffHoyA~`PitBbhJ_n@dyEsPvyEzIdmE`|Df{Ufe@teIIzvHq`@rvHwlCnlSyc@hbHmBtuGvw@rxSqZr_O{vAfxL}xEx{Tce@|{Hfs@lbJfbGv|Sf|AddO`IbvHcX`uMgg@dzGs|@btFqnCzfJelIrgQcxE|kPugJfaVifB~dI{lEdm\\kbBneJaqChfKmoCliGcdi@~x{@alGbtEunM|_E_zE||BijD|gCyxDdiEi{ExbJkeHf{UmsEncHk}GpkF{~Hz}DacEry@_xJl_@kiG~~B_eDp}Cuf^vjd@q{KrzRuzMbvN{_Et`JkmAbbGaOhcGjn@`}F`g@dvA`wAfp@sMxeAmnBbUm`@ec@g\\a_Dgf@qm@k}SutKkgFm|@w|\\atAu`Go~AogEwdCivK|iGa`FxbFwa\\hbl@g}DedEkjLcgCcnBvnQye@lkL",
@@ -1053,6 +1095,11 @@
         [182025, "E4A"],
         [189169, "7"]
       ]
+    },
+    "j.MORIYA>j.TSUKUBA": {
+      "meters": 9426,
+      "line": "klgrcAkot~iGqcHclEaqFgcG{`CcvE{bB_fGopCey]u~BatKcbC_zGspIs|Ms{WysUgdNwkQauHaoQ",
+      "signs": [[0, "E6"]]
     },
     "j.NAGANO>j.NIIGATA": {
       "meters": 190346,
@@ -1453,6 +1500,16 @@
         [81727, "477"],
         [86689, "161"]
       ]
+    },
+    "j.TSUCHIURA>j.ISHIOKA": {
+      "meters": 8932,
+      "line": "ele|cAegvkjG}}PemTizP_|Og{L}qSmbVwk[srIm_Jwfb@}gY",
+      "signs": [[0, "E6"]]
+    },
+    "j.TSUKUBA>j.TSUCHIURA": {
+      "meters": 7702,
+      "line": "inivcAiakgjGge@smHqwA}oHg_CmiGwrEwqHukHiyIy|NulLulForCkpEgqAkkJcTurO|xCqgHp[qsFmo@_nFmnC",
+      "signs": [[0, "E6"]]
     },
     "j.UTSUNOMIYA>j.FUKUSHIMA": {
       "meters": 160208,

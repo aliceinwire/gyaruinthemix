@@ -12,16 +12,23 @@ import {
   journeyProgress,
   nextRoad,
   nextStop,
+  tourDirections,
   regionGuide,
 } from '../src/games/happy/drive-network.js';
 import { LEGS } from '../src/games/happy/boat.js';
+import { prefectures, crossings } from '../src/games/happy/road-atlas.js';
 import { CONTROL_WINDOWS } from '../src/games/happy/controls.js';
-import { roadLink } from '../src/games/happy/road-links.js';
+import {
+  roadLink,
+  roadPosition,
+  stageTime,
+} from '../src/games/happy/road-links.js';
 import { advanceTraffic, trafficAt } from '../src/games/happy/traffic.js';
 import { COPY } from '../src/games/happy/i18n.js';
 import { NAV } from '../src/games/happy/route.js';
 import {
   CITY_JUNCTIONS,
+  SCENES,
   cityNamed,
   JAPAN_SCENES,
   sceneForStage,
@@ -100,7 +107,11 @@ function roadTrip() {
     );
     assert.equal(run.checkpoint, destination.index);
     assert.equal(run.drive?.path ?? 'main', destination.path);
-    assert.equal(run.japan?.region ?? null, destination.region);
+    assert.equal(
+      run.japan?.region ?? null,
+      sceneForStage(run.checkpoint, run.routeChoices).district ??
+        destination.region,
+    );
     assert.equal(crossing, destination.crossing);
     assert.equal(run.score, score);
     assert.equal(run.health, health);
@@ -150,6 +161,52 @@ function roadTrip() {
   }
   return { run, drive, stops, japan, crossings, rally, club };
 }
+
+test('the city guide leads from Nakano through every municipal road and back onto Tour', () => {
+  const routes = tourDirections();
+  const completed = new Set(),
+    boats = new Set();
+  const cityNames = prefectures.flatMap((pref) =>
+    [...pref.existing, ...pref.cities].map((c) => c.name),
+  );
+  assert.equal(prefectures.length, 47);
+  assert.equal(new Set(cityNames).size, 792);
+  for (const name of cityNames) assert.ok(routes.has(name), name);
+  for (const pref of prefectures) {
+    const { run, drive, stops, crossings: sea, rally } = roadTrip();
+    const turns = [...routes.get(pref.cities[0].name)];
+    while (turns.length && stops.length < 100) {
+      const name = cityAt(run);
+      const right =
+        turns[0].at === name && turns[0].path === (run.drive?.path ?? 'main');
+      const fork = !run.japan && CITY_JUNCTIONS.find((j) => j.city === name);
+      if (fork) {
+        run.progress = fork.time - 0.01;
+        run.lane = right ? 1 : 0;
+        step(run, {}, 0.05);
+      }
+      drive(right && !fork);
+      if (right) assert.equal(cityAt(run), turns.shift().to, pref.name);
+    }
+    assert.equal(turns.length, 0, pref.name);
+    for (const { name, code } of pref.cities) {
+      assert.equal(cityAt(run), name, pref.name);
+      assert.equal(cityNamed(name).code, code);
+      assert.equal(run.club.index, run.checkpoint, name);
+      assert.equal(run.japanLeg.index, run.checkpoint, name);
+      drive();
+      assert.equal(run.checkpointResult.name, name);
+      completed.add(name);
+    }
+    assert.equal(cityAt(run), pref.exit[1], pref.name);
+    assert.equal(run.drive.path, pref.exit[0]);
+    rally.importJourney(run);
+    for (const { name } of pref.cities) assert.ok(rally.stamped(name), name);
+    for (const type of sea) if (crossings[type]) boats.add(type);
+  }
+  assert.equal(completed.size, 711);
+  assert.deepEqual(boats, new Set(Object.keys(crossings)));
+});
 
 test('Nakano follows the lane at the split, never a discarded preview', () => {
   const { run } = roadTrip();
@@ -333,12 +390,128 @@ test('the port connector never awards a skipped region and the mountain route re
   for (const region of chapters) assert.ok(regionGuide(region).includes('→'));
 });
 
+test('the Chiba turn adds six complete city checkpoints before rejoining the Mito road', () => {
+  const { run, drive, stops, rally, crossings, japan } = roadTrip();
+  drive(true);
+  drive();
+  assert.equal(cityAt(run), 'CHIBA');
+  drive(true);
+  const extra = [
+    'MISATO',
+    'KASHIWA',
+    'MORIYA',
+    'TSUKUBA',
+    'TSUCHIURA',
+    'ISHIOKA',
+  ];
+  for (const city of extra) {
+    assert.equal(cityAt(run), city);
+    assert.equal(run.club.index, run.checkpoint);
+    assert.equal(run.japanLeg.index, run.checkpoint);
+    assert.equal(snapshot(run).kantoCity, city);
+    drive();
+  }
+  assert.equal(cityAt(run), 'MITO');
+  assert.equal(nextStop(run), 'UTSUNOMIYA');
+  assert.deepEqual(stops, ['NAKANO', 'TOKYO', 'CHIBA', ...extra]);
+  assert.equal(run.drive.completed, stops.length);
+  assert.deepEqual(crossings, []);
+  assert.deepEqual(japan.visited(), []);
+  rally.importJourney(run);
+  assert.deepEqual(new Set(rally.cities), new Set(stops));
+});
+
+test('old Kanto roads resume at the same location without granting the new stops', () => {
+  const { run, drive, japan, rally } = roadTrip();
+  drive(true);
+  const tokyo = JAPAN_SCENES.kanto[run.checkpoint];
+  run.progress = tokyo.end - 0.48;
+  const expected = roadPosition(roadLink(run, tokyo), run.progress);
+  const oldTokyo = snapshot(run);
+  delete oldTokyo.kantoCity;
+  oldTokyo.checkpoint = 5;
+  oldTokyo.road.progress = SCENES[5].end - 0.48;
+  const resume = createRun(oldTokyo);
+  attachRoad(resume, japan);
+  assert.equal(cityAt(resume), 'TOKYO');
+  assert.equal(nextStop(resume), 'CHIBA');
+  assert.ok(resume.resumedRoad);
+  const position = roadPosition(roadLink(resume, tokyo), resume.progress);
+  assert.ok(Math.abs(position.remaining - expected.remaining) < 0.001);
+  drive();
+  const chiba = JAPAN_SCENES.kanto[0];
+  run.turn = -1;
+  run.progress = chiba.end - 0.5;
+  const through = snapshot(run);
+  delete through.kantoCity;
+  through.road.turn = null;
+  const original = { start: chiba.end, seconds: 18 };
+  through.road.progress = stageTime(chiba.end + 9, original);
+  const restored = createRun(through);
+  assert.equal(restored.turn, -1);
+  assert.equal(nextStop(restored), 'MITO');
+  const link = roadLink(restored, chiba);
+  assert.ok(
+    Math.abs(roadPosition(link, restored.progress).fraction - 0.5) < 1e-8,
+  );
+  drive();
+  const oldMito = snapshot(run);
+  oldMito.checkpoint = 1;
+  delete oldMito.kantoCity;
+  const mito = createRun(oldMito);
+  assert.equal(cityAt(mito), 'MITO');
+  assert.equal(cityAt(createRun(snapshot(mito))), 'MITO');
+  rally.importJourney(mito);
+  assert.deepEqual(
+    new Set(rally.cities),
+    new Set(['NAKANO', 'TOKYO', 'CHIBA']),
+  );
+});
+
+test('a save from before the Nagareyama exit keeps its road to Kashiwa', () => {
+  const { run, drive } = roadTrip();
+  drive(true);
+  drive();
+  drive(true);
+  assert.equal(cityAt(run), 'MISATO');
+  run.turn = -1;
+  run.progress = SCENES[run.checkpoint].end - 0.5;
+  const save = snapshot(run);
+  save.road.turn = null;
+  const restored = createRun(save);
+  assert.ok(restored.resumedRoad);
+  assert.equal(restored.progress, run.progress);
+  assert.equal(nextStop(restored), 'KASHIWA');
+  save.road.to = 'NAGAREYAMA';
+  assert.ok(!createRun(save).resumedRoad);
+});
+
+test('long nationwide drives retain their history and hearts through a mid-road save', () => {
+  const { run, drive } = roadTrip();
+  drive(true);
+  run.drive.rows = prefectures
+    .flatMap((p) => p.cities)
+    .slice(0, 330)
+    .map(({ name }) => ({ name, score: 300, time: 20 }));
+  run.drive.completed = run.drive.rows.length;
+  run.hearts = 4620;
+  run.elapsed = 6600;
+  run.progress = SCENES[run.checkpoint].end - 0.5;
+  const saved = snapshot(run);
+  assert.ok(validSave(saved));
+  const restored = createRun(saved);
+  assert.ok(restored.resumedRoad);
+  assert.deepEqual(restored.drive, run.drive);
+  assert.equal(restored.hearts, run.hearts);
+});
+
 test('older Chiba saves resume without replaying or stamping Tokyo', () => {
   const { run, drive, japan, rally } = roadTrip();
   drive(true);
   const save = snapshot(run);
   save.drive.path = 'kanto';
   save.checkpoint = 0;
+  delete save.kantoCity;
   const resumed = createRun(save);
   attachRoad(resumed, japan);
   assert.equal(cityAt(resumed), 'CHIBA');
@@ -462,6 +635,7 @@ test('regional signs and city junctions commit at the right lane boundary', () =
       ['main', 'ONOMICHI', 'HIROSHIMA', 'IMABARI'],
       ['main', 'SHIMONOSEKI', 'KITAKYUSHU', 'KITAKYUSHU'],
       ['main', 'KURUME', 'KUMAMOTO', 'KUMAMOTO'],
+      ['kanto', 'CHIBA', 'MITO', 'MISATO'],
       ['kanto', 'UTSUNOMIYA', 'MAEBASHI', 'FUKUSHIMA'],
       ['kansai', 'OSAKA', 'KOBE', 'KOBE'],
       ['tohoku', 'AOMORI', 'MORIOKA', 'HAKODATE'],

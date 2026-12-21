@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createProject } from '../src/games/happy/club-project.js';
 import { createRally, stock, trialFinish } from '../src/games/happy/rally.js';
 import {
   createRun,
@@ -41,36 +42,110 @@ test('confirmed route stamps migrate from tours and survive duplicate imports ac
   assert.equal(b.stamped('SHIBUYA'), false);
   a.stamp('UNKNOWN');
   assert.equal(a.cities.length, 3);
-  assert.deepEqual(b.equipment(), stock);
-  b.select('base');
-  assert.deepEqual(a.equipment(), base);
+  const shop = createProject(backing);
+  assert.equal(shop.selectReserve('base'), false);
+  assert.equal(shop.buyReserve(0), false);
+  assert.deepEqual(shop.reserve().spec, stock);
 });
 
-test('the rebuild requires reserve use in three distinct cities and preserves the album', () => {
-  const rally = createRally();
-  const certify = (name, tank, reserveUsed = true) =>
-    rally.complete({ name, reserveUsed }, tank);
-  for (const name of ['NAKANO', 'SHINJUKU', 'SHIBUYA']) rally.stamp(name);
-  rally.select('base');
-  certify('NAKANO', base);
-  certify('NAKANO', base);
-  certify('SHINJUKU', base, false);
-  assert.equal(rally.marks(), 1);
-  assert.equal(rally.capacity(), 27);
-  assert.equal(rally.rebuild(), false);
-  certify('SHINJUKU', base);
-  certify('SHIBUYA', base);
-  assert.equal(rally.capacity(), 36);
-  assert.equal(rally.rebuild(), true);
-  assert.equal(rally.rebuild(), false);
-  assert.equal(rally.cities.length, 3);
-  assert.deepEqual(rally.equipment(), touring);
-  rally.select('traffic');
-  assert.deepEqual(rally.equipment(), traffic);
-  certify('NAKANO', traffic);
-  assert.equal(rally.capacity(), 36);
-  rally.select('stock');
-  assert.deepEqual(rally.equipment(), stock);
+const shopKey = 'gyaruinthemix.happy.club.v1.project.shop';
+function sellStarter(shop) {
+  for (const win of [null, { id: 'miki' }]) {
+    const run = { club: {}, elapsed: 0 };
+    shop.begin(run);
+    shop.finish(run, { win });
+  }
+  assert.ok(shop.act('sell0'));
+}
+
+test('Rika pays for the first reserve, with no free upgrades from stamps, use, or fitting', () => {
+  const backing = storage();
+  const rally = createRally(backing);
+  const shop = createProject(backing);
+  sellStarter(shop);
+  assert.equal(shop.reserve().credits, 5);
+  assert.ok(shop.buyReserve(0));
+  assert.deepEqual(shop.reserve().spec, base);
+  assert.equal(shop.reserve().credits, 0);
+  assert.equal(shop.buyReserve(1), false);
+  assert.equal(shop.selectReserve('traffic'), false);
+  for (const city of SCENES) rally.stamp(city.name);
+  assert.ok(shop.selectReserve('stock'));
+  assert.deepEqual(shop.reserve().spec, stock);
+  assert.ok(shop.selectReserve('base'));
+  assert.deepEqual(createProject(backing).reserve().spec, base);
+  assert.equal(shop.act('buy1'), false);
+  assert.ok(shop.act('buy0'));
+  assert.equal(shop.reserve().capacity, 18);
+});
+
+test('the credit balance and tank level commit together, including a retry or a stale quote', () => {
+  const backing = storage();
+  const a = createProject(backing),
+    b = createProject(backing);
+  sellStarter(a);
+  const initial = { ...JSON.parse(backing.getItem(shopKey)), credits: 200 };
+  backing.setItem(shopKey, JSON.stringify(initial));
+  const blocked = createProject({
+    ...backing,
+    setItem() {
+      throw new Error('full');
+    },
+  });
+  assert.equal(blocked.buyReserve(0), false);
+  assert.deepEqual(blocked.reserve().spec, stock);
+  assert.deepEqual(JSON.parse(backing.getItem(shopKey)), initial);
+  let credits = initial.credits;
+  for (const [level, capacity] of [18, 27, 36, 48, 64, 80, 100].entries()) {
+    const quote = a.reserve();
+    assert.ok(quote.next.price > 0);
+    assert.ok(a.buyReserve(level));
+    assert.equal(b.buyReserve(level), false);
+    credits -= quote.next.price;
+    assert.equal(b.reserve().credits, credits);
+    assert.equal(b.reserve().spec.capacity, capacity);
+    if (level === 1) {
+      assert.ok(b.selectReserve('traffic'));
+      assert.deepEqual(b.reserve().spec, traffic);
+    }
+  }
+  assert.equal(a.buyReserve(7), false);
+  assert.equal(a.reserve().next, undefined);
+  assert.equal(a.reserve().spec.tune, 'traffic');
+  assert.ok(a.act('buy2'));
+  assert.equal(b.reserve().credits, credits - 10);
+  assert.equal(b.reserve().capacity, 100);
+  assert.equal(b.selectReserve('invalid'), false);
+  const run = createRun(null, b.reserve().spec);
+  Object.assign(run, { status: 'running', boost: 0, speed: 340 });
+  run.tank.charge = 2;
+  step(run, { boost: true }, 1 / 120);
+  assert.ok(run.boost > 99 && run.boost <= 100);
+  assert.equal(run.tank.charge, 0);
+});
+
+test('a pre-shop tank retains its capacity and tune, without reviving free progression', () => {
+  const backing = storage();
+  const key = 'gyaruinthemix.happy.rally.v1.';
+  const shop = createProject(backing);
+  backing.setItem(key + 'tune', 'base');
+  assert.deepEqual(shop.reserve().spec, base);
+  backing.setItem(key + 'base.NAKANO', '1');
+  assert.equal(shop.reserve().capacity, 27);
+  backing.setItem(key + 'base.SHINJUKU', '1');
+  backing.setItem(key + 'base.SHIBUYA', '1');
+  assert.equal(shop.reserve().capacity, 36);
+  backing.setItem(key + 'rebuild', '1');
+  assert.deepEqual(shop.reserve().spec, touring);
+  backing.setItem(key + 'tune', 'traffic');
+  assert.deepEqual(shop.reserve().spec, traffic);
+  backing.setItem(key + 'rebuilt.NAKANO', '1');
+  assert.equal(shop.reserve().capacity, 36);
+  assert.ok(shop.selectReserve('stock'));
+  assert.equal(shop.reserve().capacity, 36);
+  assert.ok(shop.selectReserve('traffic'));
+  assert.equal(shop.buyReserve(3), false);
+  assert.equal(createProject(backing).reserve().capacity, 36);
 });
 
 test('road hearts fill the tank even at full boost, and only active road boost spends it', () => {
@@ -98,6 +173,8 @@ test('road hearts fill the tank even at full boost, and only active road boost s
   run.tank.charge = 1;
   const saved = snapshot(run);
   assert.equal(createRun(saved, base).tank.charge, 1);
+  assert.equal(createRun(saved, { tune: 'base', capacity: 27 }).tank.charge, 1);
+  assert.equal(createRun(saved, touring).tank.charge, 0);
   assert.equal(createRun(saved, base).boost, run.boost);
   assert.equal(createRun(saved, stock).tank.charge, 0);
   assert.equal(createRun(saved, stock).tuned, true);

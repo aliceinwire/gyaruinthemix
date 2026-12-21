@@ -16,6 +16,7 @@ import {
 } from '../src/games/happy/simulation.js';
 import { createTour } from '../src/games/happy/tour.js';
 import { TRAFFIC } from '../src/games/happy/traffic.js';
+import { citySave } from './browser/happy-save.mjs';
 
 function memory() {
   const data = new Map();
@@ -68,6 +69,40 @@ function drive(db, trip, stopAt) {
   assert.equal(run.status, 'finished', trip.region);
   return run;
 }
+
+test('legacy Kanto chapters keep their start, split times and cities after E6 opens', () => {
+  const db = memory();
+  const prefix = 'gyaruinthemix.happy.japan.v1.';
+  db.setItem(prefix + 'garage.kanto', '1');
+  db.setItem(
+    prefix + 'drive.kanto',
+    JSON.stringify({
+      region: 'kanto',
+      goal: 0,
+      objective: 'kanto',
+      start: 1,
+      save: citySave(3),
+    }),
+  );
+  const japan = createJapan(db);
+  const run = japan.open({ region: 'kanto', resume: true });
+  assert.equal(cityAt(run), 'MAEBASHI');
+  assert.equal(JAPAN_SCENES.kanto[run.japan.start].name, 'MITO');
+  assert.deepEqual(
+    resultsRows(run).map((row) => [row.name, row.time]),
+    [
+      ['MITO', 15],
+      ['UTSUNOMIYA', 15],
+      ['MAEBASHI', null],
+      ['SAITAMA', null],
+      ['TOKYO', null],
+      ['YOKOHAMA', null],
+    ],
+  );
+  assert.equal(run.ledger.cities[run.japan.start].time, 15);
+  japan.save(run);
+  assert.equal(japan.saved('kanto').save.checkpoint, run.checkpoint);
+});
 
 test('nine driven campaigns preserve the classic save, unlock a missed ending and open Tokyo once', () => {
   const db = memory();

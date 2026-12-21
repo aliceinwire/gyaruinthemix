@@ -9,18 +9,10 @@ import {
   resolveRivalTraffic,
 } from './traffic.js';
 
-export const RIVALS = [
-  {
-    id: 'miki',
-    name: 'Miki',
-    width: 60,
-    color: '#ff81b6',
-    lane: 1,
-    pace: 1.005,
-  },
-  { id: 'aya', name: 'Aya', width: 54, color: '#65f6df', lane: -1, pace: 1.02 },
-  { id: 'rin', name: 'Rin', width: 62, color: '#ffdb69', lane: 0, pace: 1.035 },
-];
+import { RIVALS } from './rival-roster.js';
+import { driveRival } from './rival-skills.js';
+
+export { RIVALS };
 export const TITLE_WINS = 3;
 
 export function tourRivals(cityCount, preferred) {
@@ -44,7 +36,7 @@ function draftRange(duel) {
 
 function movingToMiddle(run, duel, ahead = 0) {
   return (
-    duel.rival.id === 'aya' && run.progress + ahead - duel.start > AYA_MOVE
+    duel.rival.skill === 'merge' && run.progress + ahead - duel.start > AYA_MOVE
   );
 }
 
@@ -302,19 +294,21 @@ export function stepRival(run, road, control, pace, dt) {
   }
   duel.burst = Math.max(0, duel.burst - dt);
   const recovering = recoveringFromTraffic(run, duel);
+  const speed = driveRival(run, duel, road, rivalDepth(run, duel), recovering);
   let targetLane = recovering
     ? duel.trafficHit.lane
     : movingToMiddle(run, duel)
       ? 0
-      : duel.rival.lane;
+      : (duel.skillLane ?? duel.rival.lane);
   // Once the driver takes the cue, keep the rival's recovery or lane change
   // inside her own lane. Bumper and side contact still use the actual bodies.
   if (
     duel.phase === 'passing' ||
-    (duel.phase === 'ready' && Math.abs(run.velocity) > 0.15)
+    (duel.phase === 'ready' &&
+      (duel.skillLane !== undefined || Math.abs(run.velocity) > 0.15))
   )
     targetLane = clamp(targetLane, duel.draftLane - 0.2, duel.draftLane + 0.2);
-  const laneStep = recovering ? 2.5 * dt : dt;
+  const laneStep = (recovering ? 2.5 : duel.rival.steer) * dt;
   const travel = clamp(targetLane - duel.lane, -laneStep, laneStep);
   duel.lane += travel;
   // Loose curls and ribbons trail the turn, then settle as the car straightens.
@@ -331,9 +325,7 @@ export function stepRival(run, road, control, pace, dt) {
   duel.age += dt;
   const slowdown = recovering ? 0.8 : 1;
   duel.position +=
-    dt * pace * duel.rival.pace * slowdown +
-    approachOffset(duel.age) -
-    approach;
+    dt * pace * speed * slowdown + approachOffset(duel.age) - approach;
   const roadWidth = profileAtTime(run.progress, run.routeChoices).width;
   if (duel.ended === null)
     race(run, duel, duel.position - run.progress, pace, dt, roadWidth);
@@ -368,6 +360,9 @@ export function rivalSprite(run) {
     lane: duel.lane,
     z,
     rival: duel.rival,
+    yaw: run.reducedMotion ? 0 : -(duel.sway || 0) * 0.055,
+    skillActive: duel.usingSkill && duel.ended === null,
+    signal: Math.sign((duel.skillLane ?? duel.lane) - duel.lane),
     sway: run.reducedMotion ? 0 : Math.round(2 * (duel.sway || 0)),
     braking: Boolean(recoveringFromTraffic(run, duel)),
     contactSide:

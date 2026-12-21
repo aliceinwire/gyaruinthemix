@@ -1,4 +1,4 @@
-import { roadKey, roads, roadLine } from './road-atlas.js';
+import { crossings, roadKey, roads, roadLine } from './road-atlas.js';
 import { nextRoad } from './drive-network.js';
 import { sceneForStage } from './itinerary.js';
 
@@ -8,11 +8,21 @@ const clamp = (u) => Math.max(0, Math.min(1, u));
 // Only crossings without a road connection use the ship. Both approaches
 // are part of the road network, including the short drive off the pier.
 export const ports = {
+  ...crossings,
   north: ['AOMORI', 'HAKODATE'],
   south: ['HAKODATE', 'AOMORI'],
   motobu: ['KAGOSHIMA', 'MOTOBU'],
   ishigaki: ['NAHA', 'ISHIGAKI'],
 };
+const arrivals = new Map(
+  Object.entries(crossings).map(([id, [from, to]]) => [from + '>' + to, id]),
+);
+export function crossingLabel(type, t) {
+  const route = crossings[type];
+  return route
+    ? route[2] + ' → ' + route[3] + ' · ' + t('jpFerry')
+    : t('jpCrossing_' + type);
+}
 
 function measure(data, scene, next, crossing, inbound) {
   const points = roadLine(data).slice();
@@ -73,6 +83,7 @@ function arrival(run, scene) {
   if (path === 'morioka' && scene.name === 'AOMORI') return 'south';
   if (path === 'okinawa' && scene.name === 'NAGO') return 'motobu';
   if (path === 'okinawa' && scene.name === 'ISHIGAKI') return 'ishigaki';
+  return arrivals.get(run.drive?.rows?.at(-1)?.name + '>' + scene.name);
 }
 
 export function roadLink(run, scene, t = run?.progress) {
@@ -82,7 +93,10 @@ export function roadLink(run, scene, t = run?.progress) {
     crossing;
   const inbound = t < scene.start + 1 && arrival(run, scene);
   if (inbound) {
-    key = ports[inbound][1] + '_PORT>' + roadKey(scene);
+    const pier = crossings[inbound]
+      ? inbound + '_IN'
+      : ports[inbound][1] + '_PORT';
+    key = pier + '>' + roadKey(scene);
   } else {
     if (
       t < scene.end - 2 ||
@@ -100,10 +114,10 @@ export function roadLink(run, scene, t = run?.progress) {
           ? {}
           : run.routeChoices,
     );
-    key =
-      roadKey(scene) +
-      '>' +
-      (crossing ? ports[crossing][0] + '_PORT' : roadKey(next));
+    const pier =
+      crossing &&
+      (crossings[crossing] ? crossing + '_OUT' : ports[crossing][0] + '_PORT');
+    key = roadKey(scene) + '>' + (pier || roadKey(next));
   }
   const data = roads[key];
   if (!data) return;

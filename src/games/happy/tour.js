@@ -1,7 +1,7 @@
 import { CARS } from './garage.js';
 import { cityNamed } from './itinerary.js';
 import { profileStorage } from './profile-storage.js';
-import { RIVALS } from './rivals.js';
+import { ORIGINAL_RIVALS, RIVALS } from './rival-roster.js';
 
 export const LIVERY_WINS = 3;
 export const REGION_GOAL = 4;
@@ -82,7 +82,8 @@ export function createTour(storage) {
     const slingshots = Object.keys(wins).filter(
       (id) => db.read('sling.' + id) === '1',
     );
-    const rivalsWon = liveries.length === RIVALS.length;
+    // Keep the existing sunset photos and their original three drivers.
+    const rivalsWon = ORIGINAL_RIVALS.every(({ id }) => liveries.includes(id));
     const champion = titles.length >= REGION_GOAL;
     return {
       wins,
@@ -91,7 +92,8 @@ export function createTour(storage) {
       livery: liveries.includes(selected) ? selected : 'stock',
       regions: titles,
       ending: champion
-        ? rivalsWon && slingshots.length === RIVALS.length
+        ? rivalsWon &&
+          ORIGINAL_RIVALS.every(({ id }) => slingshots.includes(id))
           ? 'perfectTour'
           : 'regionChampions'
         : rivalsWon
@@ -125,6 +127,18 @@ export function createTour(storage) {
     },
     lineup(lineup, city, wins = progress()) {
       if (lineup.preferred) return lineup;
+      // Finish any remaining original slingshots before rotating through
+      // new paint rewards. Manual opponent choices always take priority.
+      if (
+        canRace(city) &&
+        ORIGINAL_RIVALS.every(({ id }) => wins[id] === LIVERY_WINS)
+      ) {
+        const original = lineup.invited.find(
+          (r) =>
+            ORIGINAL_RIVALS.includes(r) && db.read('sling.' + r.id) !== '1',
+        );
+        if (original) return { ...lineup, preferred: original };
+      }
       const preferred = lineup.invited
         .filter(
           ({ id }) =>
@@ -138,7 +152,7 @@ export function createTour(storage) {
       if (
         pending.length &&
         canRace(city) &&
-        Object.values(wins).every((n) => n === LIVERY_WINS)
+        lineup.invited.every(({ id }) => wins[id] === LIVERY_WINS)
       )
         return {
           ...lineup,

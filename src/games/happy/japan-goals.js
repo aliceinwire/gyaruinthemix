@@ -1,5 +1,5 @@
 import { CHAIN_GOAL } from './chain.js';
-import { JAPAN_SCENES, sceneForStage } from './itinerary.js';
+import { TOUR_ROADS, sceneForStage } from './itinerary.js';
 import { profileStorage } from './profile-storage.js';
 import { RIVALS } from './rivals.js';
 
@@ -47,7 +47,7 @@ const challenges = {
 };
 const targets = Object.fromEntries(Object.values(challenges).flat());
 const cities = new Set(
-  Object.values(JAPAN_SCENES)
+  Object.values(TOUR_ROADS)
     .flat()
     .map((s) => s.name),
 );
@@ -173,6 +173,7 @@ export function createJapanGoals(storage) {
     if (!run.checkpoint) return;
     if (leg.key === 'slings' || leg.key === 'friends') {
       team.lead = null;
+      if (run.rivals.manual) return;
       const prior = seen(leg.key);
       const rival = RIVALS.find(
         (r) =>
@@ -182,11 +183,14 @@ export function createJapanGoals(storage) {
       if (rival) run.rivals = { ...run.rivals, preferred: rival };
     } else if (teamGoal) {
       const helped = seen('helpers');
+      const helpers = run.rivals.manual
+        ? RIVALS.filter((r) => r !== run.rivals.preferred)
+        : RIVALS;
       const lead =
         (helped.size < targets.helpers &&
-          RIVALS.find((r) => !helped.has(r.id))) ||
+          helpers.find((r) => !helped.has(r.id))) ||
         team.lead ||
-        RIVALS[(run.checkpoint - 1) % RIVALS.length];
+        helpers[(run.checkpoint - 1) % helpers.length];
       team.lead = lead;
       if (!team.crew.includes(lead)) team.crew = [lead];
       if (run.rivals.preferred === lead)

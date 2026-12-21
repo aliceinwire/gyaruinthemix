@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { COPY } from '../src/games/happy/i18n.js';
 import { rivalCue } from '../src/games/happy/rival-ui.js';
+import { roadDuel } from '../src/games/happy/road-activity.js';
 import { createGestureInput } from '../src/games/happy/gestures.js';
 import {
   RIVALS,
@@ -14,6 +15,7 @@ import {
   CONTACT_DEPTH,
   contactWidth,
   TRAFFIC,
+  trafficAt,
   trafficPosition,
 } from '../src/games/happy/traffic.js';
 import { PLAYER_Z, profileAtTime } from '../src/games/happy/route.js';
@@ -139,7 +141,7 @@ test('the rebuilt car charges its tow sooner and trials and sea legs have no cha
 function rivalAt(progress, id = 'miki', notes = {}) {
   const run = enter('SHINJUKU');
   run.progress = progress;
-  run.rivals = tourRivals(2, id);
+  run.rivals = tourRivals(RIVALS.length - 1, id);
   run.rivalNotes = notes;
   run.routeChoices['shinjuku-cities'] = 1;
   stepRival(run, cityNamed('SHINJUKU'), { phase: 'road' }, 1, dt);
@@ -453,10 +455,11 @@ test('a traffic impact does not send the rival into the recommended passing lane
 for (const rival of RIVALS) {
   function encounter() {
     const run = enter('SHINJUKU');
-    run.rivals = tourRivals(2, rival.id);
+    run.rivals = tourRivals(RIVALS.length - 1, rival.id);
     run.progress = 18.1;
     run.routeChoices = { 'shinjuku-cities': 1 };
     step(run, {}, dt);
+    assert.equal(run.duel.rival.id, rival.id);
     return run;
   }
 
@@ -540,8 +543,9 @@ for (const rival of RIVALS) {
     assert.equal(sprite.contactSide, null);
     assert.equal(sprite.braking, true);
     assert.equal(Math.sign(sprite.sway), -direction);
+    assert.equal(Math.sign(sprite.yaw), direction);
     run.reducedMotion = true;
-    assert.deepEqual(rivalSprite(run), { ...sprite, sway: 0 });
+    assert.deepEqual(rivalSprite(run), { ...sprite, sway: 0, yaw: 0 });
     step(run, {}, 0.25);
     assert.equal(rivalSprite(run).braking, false);
   });
@@ -584,4 +588,136 @@ test('a Comet slingshot queues one free burst until Miki is clear', () => {
   assert.ok(!run.duel?.burst);
   assert.equal(run.chain.count, before + 1);
   assert.ok(run.chain.active);
+});
+
+function skillRace(id, age = 2) {
+  const run = rivalAt(18.1, id);
+  for (const car of trafficAt(run.progress))
+    run.traffic.set(car.id, { hidden: true });
+  run.lane = run.duel.rival.lane === 0 ? 1 : 0;
+  run.elapsed = age;
+  Object.assign(run.duel, {
+    age,
+    phase: 'chase',
+    position: run.progress + 0.8,
+  });
+  return run;
+}
+
+function rivalSpeed(run) {
+  const before = run.duel.position;
+  stepRival(run, cityNamed('SHINJUKU'), { phase: 'road' }, 1, dt);
+  return Math.round(((run.duel.position - before) * 340) / dt);
+}
+
+test('each Tour driver has her own cruise speed and localized skill, racing line and paint', () => {
+  assert.equal(RIVALS.length, 11);
+  assert.equal(new Set(RIVALS.map((r) => r.skill)).size, RIVALS.length);
+  assert.equal(
+    new Set(RIVALS.map((r) => Math.round(r.pace * 340))).size,
+    RIVALS.length,
+  );
+  for (const { id } of RIVALS)
+    for (const copy of [COPY.ja, COPY.en, COPY.it])
+      for (const suffix of ['Skill', 'Line', 'Paint'])
+        assert.ok(copy[id + suffix], id + suffix);
+});
+
+test('launch, pulse and finish boosts change measured road speed only during their windows', () => {
+  assert.equal(rivalSpeed(skillRace('yui', 2)), 428);
+  assert.equal(rivalSpeed(skillRace('yui', 3)), 343);
+  for (const start of [2, 6]) {
+    const miu = skillRace('miu', start);
+    assert.equal(rivalSpeed(miu), 415);
+    assert.match(cue(miu), /Pulse boost/);
+    assert.equal(rivalSpeed(skillRace('miu', start + 1)), 349);
+  }
+  const runa = skillRace('runa');
+  assert.equal(rivalSpeed(runa), 359);
+  runa.progress = cityNamed('SHINJUKU').end - 3;
+  runa.duel.position = runa.progress + 0.8;
+  assert.equal(rivalSpeed(runa), 465);
+});
+
+test('Mei loses speed on traffic contact before rebounding, Kira responds only to a player boost', () => {
+  const mei = skillRace('mei');
+  mei.duel.trafficHit = { at: mei.elapsed, lane: 0, side: 0 };
+  assert.equal(rivalSpeed(mei), 284);
+  mei.elapsed += 0.6;
+  assert.equal(rivalSpeed(mei), 444);
+  mei.elapsed += 1;
+  assert.equal(rivalSpeed(mei), 355);
+  const kira = skillRace('kira');
+  assert.equal(rivalSpeed(kira), 353);
+  kira.boosting = true;
+  assert.equal(rivalSpeed(kira), 410);
+  kira.chain.active = true;
+  assert.equal(rivalSpeed(kira), 353);
+  kira.chain.active = false;
+  Object.assign(kira.duel, { phase: 'passing', burst: 1, draftLane: -1 });
+  assert.equal(rivalSpeed(kira), 353);
+});
+
+test('Nao steers into the open gap around traffic and keeps that choice across a road save', () => {
+  const run = skillRace('nao');
+  assert.equal(rivalSpeed(run), 345);
+  assert.equal(run.duel.skillLane, undefined);
+  const ahead = rivalSprite(run).z + 60;
+  const cars = trafficAt(run.progress);
+  for (const [lane, car] of [
+    [0, cars[0]],
+    [-1, cars[1]],
+    [1, cars[2]],
+  ])
+    run.traffic.set(car.id, { lateral: lane - car.lane, depth: ahead - car.z });
+  rivalSpeed(run);
+  assert.equal(run.duel.skillLane, undefined);
+  run.traffic.set(cars[2].id, { hidden: true });
+  rivalSpeed(run);
+  assert.equal(run.duel.skillLane, 1);
+  assert.ok(Math.abs(run.duel.lane - 1.75 * dt) < 1e-8);
+  const scene = cityNamed('SHINJUKU');
+  const saved = roadDuel(run.duel);
+  run.duel = roadDuel(saved, scene);
+  assert.equal(run.duel.skillLane, 1);
+  assert.equal(run.duel.rival.id, 'nao');
+  rivalSpeed(run);
+  assert.ok(run.duel.lane > 0.05);
+  for (const skillLane of [9, 0, 0.4])
+    assert.equal(roadDuel({ ...saved, skillLane }, scene).skillLane, undefined);
+  assert.equal(
+    roadDuel({ ...saved, rival: 'miki' }, scene).skillLane,
+    undefined,
+  );
+});
+
+test('Sora sweeps one clear lane at a time and Rei moves only after a sustained draft', () => {
+  const sora = skillRace('sora', 3);
+  assert.equal(rivalSpeed(sora), 348);
+  assert.equal(sora.duel.lane, 1);
+  sora.duel.age = 3.5;
+  rivalSpeed(sora);
+  assert.equal(sora.duel.skillLane, 0);
+  assert.ok(Math.abs(sora.duel.lane - (1 - dt * 1.28)) < 1e-8);
+  Object.assign(sora.duel, { age: 5.6, lane: 0 });
+  rivalSpeed(sora);
+  assert.equal(sora.duel.skillLane, -1);
+  const rei = skillRace('rei');
+  rei.lane = -1;
+  Object.assign(rei.duel, { phase: 'drafting', charge: 0.1 });
+  assert.equal(rivalSpeed(rei), 351);
+  assert.equal(rei.duel.lane, -1);
+  rei.duel.charge = 0.45;
+  rivalSpeed(rei);
+  assert.equal(rei.duel.skillLane, 0);
+  assert.ok(Math.abs(rei.duel.lane + 1 - dt * 1.48) < 1e-8);
+  Object.assign(rei.duel, {
+    phase: 'ready',
+    charge: 1,
+    lane: -0.8,
+    draftLane: -1,
+  });
+  rivalSpeed(rei);
+  assert.equal(rei.duel.lane, -0.8);
+  assert.equal(rei.duel.usingSkill, false);
 });

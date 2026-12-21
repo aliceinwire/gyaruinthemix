@@ -1,10 +1,17 @@
-import { JAPAN_SCENES } from './itinerary.js';
+import { JAPAN_SCENES, TOUR_ROADS } from './itinerary.js';
 import { createJapanGoals } from './japan-goals.js';
 import { profileStorage } from './profile-storage.js';
-import { createRun, snapshot, validSave } from './simulation.js';
+import {
+  createRun,
+  kantoIndex,
+  kantoSave,
+  snapshot,
+  validSave,
+} from './simulation.js';
 import { restoreResults } from './results.js';
 import { cityEvent } from './chain-events.js';
 import { CARS } from './garage.js';
+import { RIVALS } from './rival-roster.js';
 
 export const chapters = Object.keys(JAPAN_SCENES);
 const validGoal = (goal) => [0, 1, 2].includes(goal);
@@ -37,6 +44,14 @@ export function createJapan(storage) {
     if (!chapters.includes(region)) return;
     try {
       const item = JSON.parse(db.read('drive.' + region));
+      if (
+        region === 'kanto' &&
+        item?.save &&
+        item.save.kantoCity === undefined
+      ) {
+        item.start = kantoIndex(item.start);
+        item.save = kantoSave(item.save, region);
+      }
       if (
         item?.region === region &&
         validObjective(region, item.objective, item.goal) &&
@@ -83,7 +98,7 @@ export function createJapan(storage) {
         CARS.includes(id) &&
         Number.isSafeInteger(generation) &&
         generation >= 0 &&
-        ['stock', 'miki', 'aya', 'rin'].includes(livery) &&
+        (livery === 'stock' || RIVALS.some((r) => r.id === livery)) &&
         (!project ||
           ([0, 1, 2].includes(project.model) &&
             [0, 1, 2].includes(project.stage)))
@@ -168,9 +183,10 @@ export function createJapan(storage) {
     Object.assign(run.japan, { goal, objective, start });
     return run;
   }
-  function attach(run, region, connector = false) {
-    const scenes = JAPAN_SCENES[region];
-    run.routeChoices = { japan: region };
+  function attach(run, path, connector = false) {
+    const scenes = TOUR_ROADS[path];
+    const region = scenes[0].district ?? path;
+    run.routeChoices = { japan: path };
     run.japan = {
       region,
       goal: 0,

@@ -88,6 +88,9 @@ test('a road save keeps the selected exit, car, pickups and split until a single
   assert.equal(nextStop(copy), 'TOKYO');
   assert.equal(roadLabel(copy), roadLabel(run));
   assert.deepEqual(copy.tank, run.tank);
+  const upgraded = createRun(save, { tune: 'base', capacity: 36 });
+  assert.equal(upgraded.tank.capacity, 36);
+  assert.equal(upgraded.tank.charge, 2);
   assert.deepEqual(copy.collected, run.collected);
   assert.deepEqual(visiblePickups(copy), visiblePickups(run));
   assert.equal(copy.chain.points, 3);

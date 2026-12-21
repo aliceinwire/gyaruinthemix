@@ -1,5 +1,6 @@
 import { createCanvas } from './canvas.js';
 import { paintDoor } from './car-door-art.js';
+import { finishes, badgeInk } from './rival-finish.js';
 import { paintPanels } from './car-paint.js';
 import { EXHAUSTS, REAR_LAMPS, rebuildColor } from './vehicle-lights.js';
 
@@ -20,6 +21,9 @@ function repaint(source, pose, id, livery, draw) {
 }
 
 const inks = {
+  ...Object.fromEntries(
+    Object.entries(finishes).map(([id, finish]) => [id, badgeInk(finish)]),
+  ),
   miki: {
     w: PEARL,
     p: '#ffb6bf',
@@ -52,6 +56,12 @@ const inks = {
 
 // The rear quarter panel remains visible when the crew park.
 const fender = {
+  ...Object.fromEntries(
+    Object.entries(finishes).map(([id, finish]) => [
+      id,
+      finish.badge.slice(1, 6),
+    ]),
+  ),
   miki: ['  wp  g', 'wphrgww', ' phgbpp', ' wh hp ', 'wp  pw '],
   aya: ['    wwnn', 'wwnnwwkk', 'iikkbbii', 'kkmmnni ', '  ii    '],
   rin: ['    rwp rg', '   kwg kwg', '  kwg kwg ', ' kwg kwg  ', ' pg rg    '],
@@ -83,7 +93,9 @@ function rearPaint(rect, livery, cx, y, pose) {
   const turn = pose === 1 ? -1 : pose === 2 ? 1 : 0;
   if (turn)
     detail(rect, inks[livery], fender[livery], turn < 0 ? 6 : 49, y - 6, -turn);
-  if (livery === 'miki') {
+  if (finishes[livery]) {
+    detail(rect, inks[livery], finishes[livery].badge, cx - 4, y - 3);
+  } else if (livery === 'miki') {
     for (const side of [-1, 1]) {
       detail(
         rect,
@@ -254,7 +266,7 @@ export function createCarArt(bodies) {
   return ({ id = 'roadster', generation = 0, livery = 'stock' } = {}) => {
     const trim = rebuildColor(id, generation);
     const tier = trim ? Math.min(3, generation) : 0;
-    if (!['miki', 'aya', 'rin'].includes(livery)) livery = 'stock';
+    if (!Object.hasOwn(inks, livery)) livery = 'stock';
     const base = bodies[id];
     if (!trim && livery === 'stock') return base;
     const key = id + '.' + tier + '.' + livery;

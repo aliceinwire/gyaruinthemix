@@ -8,10 +8,33 @@
     </header>
     <nav class="jp-tabs" aria-labelledby="jp-title">
       <button id="jp-log" type="button" data-copy="jpLog">エリア</button>
+      <button id="jp-cities" type="button" data-copy="jpCities">全国の市</button
+      >
       <button id="jp-album" type="button"></button>
       <button id="jp-records" type="button"></button>
     </nav>
   </div>
+  <section id="jp-directory" hidden>
+    <div class="jp-counts">
+      <span data-copy="jpCityProgress"></span>
+      <strong id="jp-city-count"></strong>
+    </div>
+    <div class="jp-filters">
+      <label
+        ><span data-copy="jpPrefecture"></span><select id="jp-prefecture"
+        ></select></label
+      >
+      <label
+        ><span data-copy="jpSearchCity"></span><input
+          type="search"
+          id="jp-search-city"
+          autocomplete="off"
+        /></label
+      >
+    </div>
+    <div id="jp-directions" aria-live="polite"></div>
+    <ol id="jp-city-list"></ol>
+  </section>
   <section id="jp-trips">
     <div class="jp-counts">
       <span id="jp-progress"></span>

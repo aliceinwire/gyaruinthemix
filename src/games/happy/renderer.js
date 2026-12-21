@@ -56,7 +56,7 @@ import { CRASH_ART } from './crash-characters.js';
 import { drawEndingResults, drawScoreCard } from './ending-results.js';
 import { controlAt, vehicleTime, CONTROL_WINDOWS } from './controls.js';
 import * as dep0 from './route.js';
-import { JAPAN_SCENES, sceneForStage } from './itinerary.js';
+import { TOUR_ROADS, sceneForStage } from './itinerary.js';
 import { cityProfile } from './city-profiles.js';
 import * as dep1 from './markings.js';
 import * as dep2 from './panels.js';
@@ -201,6 +201,8 @@ const GLYPHS = {
   8: '01110/10001/10001/01110/10001/10001/01110',
   9: '01110/10001/10001/01111/00001/00001/01110',
   '%': '11001/11010/00010/00100/01000/01011/10011',
+  '(': '00010/00100/01000/01000/01000/00100/00010',
+  ')': '01000/00100/00010/00010/00010/00100/01000',
   '/': '00001/00010/00010/00100/01000/01000/10000',
   '-': '00000/00000/00000/11111/00000/00000/00000',
   ':': '00000/00100/00100/00000/00100/00100/00000',
@@ -423,7 +425,7 @@ function project(z, m, outside = false) {
 }
 
 const portCities = new Map(
-  Object.values(JAPAN_SCENES)
+  Object.values(TOUR_ROADS)
     .flat()
     .map((scene) => [scene.name, scene]),
 );
@@ -1308,6 +1310,15 @@ async function makeRenderer(canvas) {
       dep8.drawImpactLights(ctx, o.rival?.id ?? o.kind, w, h);
     else if (o.braking)
       dep8.drawTrafficBrakes(ctx, o.rival?.id ?? o.kind, w, h);
+    else if (o.skillActive)
+      dep8.drawRivalSkill(
+        ctx,
+        o.rival,
+        o.signal,
+        w,
+        h,
+        m.player?.reducedMotion,
+      );
     if (o.contactSide != null) {
       const sx = Math.round(o.contactSide * (w / 2 - 2));
       const sy = Math.round(h * (o.contactSide ? 0.2 : 0.38));
@@ -1852,7 +1863,9 @@ async function makeRenderer(canvas) {
       place =
         m.position?.label ??
         (m.scene.region
-          ? m.scene.road + ' / ' + m.scene.place
+          ? m.scene.road +
+            ' / ' +
+            (m.scene.code ? m.scene.prefecture : m.scene.place)
           : WORLD.cityPlaceAt(m.scene, t));
     }
     text(ctx, place ?? 'HAPPY RETRO BOUNCE REACTOR', 8, 17, 9);
@@ -1918,7 +1931,7 @@ async function makeRenderer(canvas) {
     const progress = activeGame?.drive ? journeyProgress(activeGame) : t;
     const duration =
       m.scene.region && !activeGame?.drive
-        ? JAPAN_SCENES[m.scene.region].at(-1).end
+        ? TOUR_ROADS[m.scene.region].at(-1).end
         : JOURNEY.fullDurationSeconds;
     ctx.fillRect(
       40,

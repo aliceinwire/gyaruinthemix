@@ -7,6 +7,7 @@ import { CHAIN_GOAL } from '../games/happy/chain.js';
 import '../games/happy/japan.css';
 import '../games/happy/japan-radio.css';
 import linkedRoadData from '../games/happy/road-links.json?url&no-inline';
+import municipalRoadData from '../games/happy/municipal-roads.json?url&no-inline';
 import japanRoadData from '../games/happy/japan-routes.json?url&no-inline';
 import HappyJapan from '../components/HappyJapan.astro';
 import HappyGarage from '../components/HappyGarage.astro';
@@ -440,6 +441,15 @@ import { releaseVersion } from '../data/release.mjs';
         data-copy="jpMap">全国の道路データ</a
       >
       · <a href={linkedRoadData} download="road-links.json">OSRM · ODbL</a>
+      · <a
+        href={municipalRoadData}
+        download="municipal-roads.json"
+        data-copy="jpCityRoads">市道データ · ODbL</a
+      >
+      · <a
+        href="https://www.openstreetmap.org/fixthemap"
+        data-copy="jpCorrectMap">地図の修正</a
+      >
     </footer>
     <HappyJapan />
     <HappyGarage />

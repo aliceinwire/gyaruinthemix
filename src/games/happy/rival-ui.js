@@ -17,6 +17,13 @@ export function rivalCue(run, controlMode, t) {
         rival.name,
       );
     }
+    if (duel.usingSkill) {
+      const skill = rival.name + ' · ' + t(rival.id + 'Skill');
+      if (duel.skillLane === undefined) return skill;
+      return (
+        skill + ' · ' + t(['left', 'middleLane', 'right'][duel.skillLane + 1])
+      );
+    }
     const line = rivalLine(run);
     if (line) return t(line);
     if (miki && duel.lane > 0.5) return t('miki_chase');

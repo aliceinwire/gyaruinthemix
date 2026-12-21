@@ -65,7 +65,15 @@ export const seriesCopy = {
 const classes = ['C', 'B', 'A'];
 const thresholds = [30, 90, 180];
 const seed = (bank) => thresholds.filter((n) => bank >= n).length;
-const pending = (grid) => RIVALS.filter((r) => !grid.beaten.includes(r.id));
+// Four traffic slots and three challenger slots keep the original P8 grid.
+function pending(grid) {
+  const slots = 3 - grid.beaten.length;
+  const drivers = RIVALS.filter((r) => !grid.beaten.includes(r.id));
+  // Show the driver on this road in the next free grid slot.
+  const index = drivers.indexOf(grid.rival);
+  if (slots > 0 && index >= slots) drivers[0] = grid.rival;
+  return drivers.slice(0, slots);
+}
 const rank = (grid) => 8 - grid.passes - grid.beaten.length;
 function lineup(grid) {
   const cars = Array(4).fill('traffic');
@@ -84,7 +92,9 @@ function advance(grid, passes, win) {
   if (
     win &&
     (!grid.pro || win.slingshot) &&
-    pending(grid).some((r) => r.id === win.id)
+    grid.beaten.length < 3 &&
+    !grid.beaten.includes(win.id) &&
+    RIVALS.some((r) => r.id === win.id)
   )
     grid.beaten.push(win.id);
 }
@@ -241,15 +251,20 @@ export function createSeries(storage) {
       const grid = read();
       const city = sceneForStage(run.checkpoint, run.routeChoices);
       const gate = exitTime(run, city);
-      const leader = pending(grid).at(-1);
+      const selected = ctx.garage.rivals().preferred;
       const rival =
-        ctx.garage.rivals().preferred ??
+        selected ??
         run.rivals.preferred ??
         pending(grid).find((r) =>
           run.rivals.invited.some((v) => v.id === r.id),
         ) ??
         run.rivals.invited[0];
-      run.rivals = { ...run.rivals, preferred: rival };
+      const leader = pending({ ...grid, rival }).at(-1);
+      run.rivals = {
+        ...run.rivals,
+        preferred: rival,
+        manual: Boolean(selected),
+      };
       run.chain.points = Math.max(run.chain.points, seed(grid.bank));
       active = run.club.series = {
         ...grid,
@@ -292,7 +307,8 @@ export function createSeries(storage) {
       if (race.pro === grid.pro) {
         // A relay may have two different winners on the same stretch.
         for (const id of race.beaten)
-          if (!grid.beaten.includes(id)) grid.beaten.push(id);
+          if (grid.beaten.length < 3 && !grid.beaten.includes(id))
+            grid.beaten.push(id);
         advance(grid, result.passes ?? 0, result.win);
       }
       if (race.encountered || result.win) {
