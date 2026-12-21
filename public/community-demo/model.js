@@ -406,16 +406,19 @@ export const Model = (() => {
       saved: false,
       comments: comments.map(([uid, body]) => ({ uid, body })),
     }));
-    return {
-      users,
-      circles,
-      posts,
-      following: [1, 3, 4, 6, 8],
-      followers: [1, 2, 3, 4, 5, 6, 7, 8],
-      joined: ['dj', 'para'],
-      language: 'ja',
-      read: false,
-    };
+    return upgrade(
+      {
+        users,
+        circles,
+        posts,
+        following: [1, 3, 4, 6, 8],
+        followers: [1, 2, 3, 4, 5, 6, 7, 8],
+        joined: ['dj', 'para'],
+        language: 'ja',
+        read: false,
+      },
+      time,
+    );
   }
   const norm = (s) => s.normalize('NFKC').toLowerCase().trim();
   const tags = (s) =>
@@ -433,22 +436,168 @@ export const Model = (() => {
     else list.unshift(id);
     return i < 0;
   }
+  function upgrade(s, now = Date.now()) {
+    if (s.accounts) return s;
+    const extraCircles = [
+      [],
+      ['nail', 'deco'],
+      ['travel', 'dj'],
+      ['heisei', 'deco'],
+      ['travel', 'dj'],
+      ['nail', 'heisei'],
+      ['para', 'dia'],
+      ['dia', 'para'],
+      ['hime', 'dj'],
+    ];
+    s.current = 0;
+    s.accounts = s.users.map(({ id }) => ({
+      following: id === 0 ? s.following : s.followers.includes(id) ? [0] : [],
+      joined:
+        id === 0
+          ? s.joined
+          : s.circles
+              .filter(
+                (c) =>
+                  c.owner === id ||
+                  extraCircles[id]?.includes(c.id) ||
+                  s.posts.some((p) => p.uid === id && p.circle === c.id),
+              )
+              .map((c) => c.id),
+      leaveTracks: true,
+      read: id === 0 ? s.read : true,
+    }));
+    // Older counts included all members except the original viewer.
+    for (const c of s.circles) {
+      const represented = s.accounts
+        .slice(1)
+        .filter((a) => a.joined.includes(c.id)).length;
+      c.size = Math.max(0, c.size - represented);
+    }
+    for (const p of s.posts) {
+      p.likedBy = p.liked ? [0] : [];
+      p.savedBy = p.saved ? [0] : [];
+      delete p.liked;
+      delete p.saved;
+    }
+    delete s.following;
+    delete s.followers;
+    delete s.joined;
+    delete s.read;
+    s.visits = [
+      [1, 0, 12],
+      [6, 0, 70],
+      [3, 0, 125],
+      [2, 1, 190],
+      [4, 3, 320],
+    ].map(([from, to, min]) => ({ from, to, at: now - min * 60000 }));
+    s.book = [
+      ['b1', 1, 0, 16, 'flower', 'プロフ見に来たよ♡ 今度プリ帳交換しよ〜！'],
+      ['b2', 6, 0, 75, 'disco', 'DJ部から来たよ！ 今度一緒に選曲しよっ'],
+      ['b3', 2, 1, 205, 'heart', 'プリの落書きうますぎ！ 次はうちにも描いて♡'],
+      ['b4', 4, 3, 320, 'bow', 'ピンクのネイルめっちゃ似合ってる！'],
+    ].map(([id, from, to, min, sticker, body]) => ({
+      id,
+      from,
+      to,
+      at: now - min * 60000,
+      sticker,
+      body,
+      replies: [],
+    }));
+    return s;
+  }
+  function followers(s, uid = s.current) {
+    return s.users
+      .filter((u) => s.accounts[u.id].following.includes(uid))
+      .map((u) => u.id);
+  }
+  function members(s, c) {
+    const joined = s.users.filter((u) =>
+      s.accounts[u.id].joined.includes(c.id),
+    );
+    return joined.sort(
+      (a, b) => Number(b.id === c.owner) - Number(a.id === c.owner),
+    );
+  }
   function memberCount(s, c) {
-    return c.size + Number(s.joined.includes(c.id));
+    return c.size + members(s, c).length;
   }
   function belongs(s, p, f) {
-    if (f === 'following') return s.following.includes(p.uid);
-    if (f === 'joined') return s.joined.includes(p.circle);
-    if (f === 'saved') return p.saved;
-    if (f === 'likes') return p.liked;
+    const account = s.accounts[s.current];
+    if (f === 'following') return account.following.includes(p.uid);
+    if (f === 'joined') return account.joined.includes(p.circle);
+    if (f === 'saved') return p.savedBy.includes(s.current);
+    if (f === 'likes') return p.likedBy.includes(s.current);
     return true;
   }
   function dissolve(s, id) {
-    if (!s.circles.some((c) => c.id === id && c.owner === 0)) return false;
+    if (!s.circles.some((c) => c.id === id && c.owner === s.current))
+      return false;
     s.circles = s.circles.filter((c) => c.id !== id);
     s.posts = s.posts.filter((p) => p.circle !== id);
-    s.joined = s.joined.filter((k) => k !== id);
+    for (const a of s.accounts) a.joined = a.joined.filter((k) => k !== id);
     return true;
+  }
+  function visit(s, to, at = Date.now()) {
+    const from = s.current;
+    if (from === to || !s.users[to] || !s.accounts[from].leaveTracks)
+      return false;
+    eraseVisit(s, to);
+    s.visits.unshift({ from, to, at });
+    return true;
+  }
+  function eraseVisit(s, to) {
+    s.visits = s.visits.filter((v) => v.from !== s.current || v.to !== to);
+  }
+  function signBook(s, { id, to, body, sticker, parent, at = Date.now() }) {
+    const from = s.current;
+    if (
+      !s.users[to] ||
+      !deco.includes(sticker) ||
+      !body.trim() ||
+      body.trim().length > 280
+    )
+      return false;
+    const item = { id, from, body: body.trim(), sticker, at };
+    if (parent) {
+      const thread = s.book.find((b) => b.id === parent && b.to === to);
+      if (!thread || (from !== thread.to && from !== thread.from)) return false;
+      thread.replies.push(item);
+      s.accounts[from === to ? thread.from : to].read = false;
+    } else {
+      if (from === to) return false;
+      s.book.unshift({ ...item, to, replies: [] });
+      s.accounts[to].read = false;
+    }
+    return true;
+  }
+  function removeMessage(s, id) {
+    for (const thread of s.book) {
+      if (
+        thread.id === id &&
+        (thread.from === s.current || thread.to === s.current)
+      ) {
+        s.book = s.book.filter((b) => b.id !== id);
+        return true;
+      }
+      const index = thread.replies.findIndex(
+        (m) => m.id === id && (m.from === s.current || thread.to === s.current),
+      );
+      if (index !== -1) {
+        thread.replies.splice(index, 1);
+        return true;
+      }
+    }
+    return false;
+  }
+  function bookActivity(s) {
+    return s.book
+      .flatMap((b) => {
+        if (b.from !== s.current && b.to !== s.current) return [];
+        const latest = [b, ...b.replies].findLast((m) => m.from !== s.current);
+        return latest ? [{ ...latest, to: b.to, thread: b.id }] : [];
+      })
+      .sort((a, b) => b.at - a.at);
   }
   function storeState(store, state) {
     if (store.keyPath === 'key') return store.put({ ...state, key: 'current' });
@@ -456,6 +605,14 @@ export const Model = (() => {
   }
   return {
     storeState,
+    upgrade,
+    members,
+    followers,
+    visit,
+    eraseVisit,
+    signBook,
+    removeMessage,
+    bookActivity,
     seed,
     themes,
     deco,

@@ -22,6 +22,10 @@ const e = (x) =>
       ],
   );
 const paths = {
+  steps:
+    'M6 15c-2 0-3-1.6-3-4s.5-5 3-5 3.6 2.1 3.6 4.8S8 15 6 15ZM4 18h4v1.4a2 2 0 0 1-4 0ZM18 11c-2 0-3.6-1.6-3.6-4.2S16 2 18 2s3 2.5 3 5-1 4-3 4ZM16 14h4v1.4a2 2 0 0 1-4 0Z',
+  book: 'M12 6C9 4 5 3 2 4v15c3-1 7 0 10 2 3-2 7-3 10-2V4c-3-1-7 0-10 2v15M5 8l4 1m-4 3 4 1m6-4 4-1m-4 5 4-1',
+  swap: 'M4 8h16l-4-4m4 12H4l4 4',
   home: 'M3 10 12 2.8 21 10v9.4c0 1.1-.8 1.6-1.8 1.6H15v-7H9v7H4.8c-1 0-1.8-.5-1.8-1.6z',
   users:
     'M2 21v-2.4c0-3 3-4.6 7-4.6s7 1.6 7 4.6V21M16 4a4 4 0 0 1 0 7.8M19 14a5 5 0 0 1 3 4.6V21M13 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
@@ -69,12 +73,20 @@ let s = seed(),
   timer,
   uploadTarget;
 const opened = new Set(),
-  v = { home: 'all', user: 'bio', circles: 'all', search: '', find: '' };
+  v = {
+    visits: 'in',
+    home: 'all',
+    user: 'bio',
+    circles: 'all',
+    search: '',
+    find: '',
+  };
 const t = (ja, en) => (s.language === 'ja' ? ja : en);
-const me = () => s.users[0],
+const active = () => s.accounts[s.current],
+  me = () => s.users[s.current],
   circle = (id) => s.circles.find((c) => c.id === id),
   post = (id) => s.posts.find((p) => p.id === id),
-  has = (id) => s.joined.includes(id);
+  has = (id) => active().joined.includes(id);
 function toast(msg) {
   clearTimeout(timer);
   $('toast').textContent = msg;
@@ -118,6 +130,7 @@ async function load() {
       s = JSON.parse(localStorage.getItem('gyaru-local')) || s;
     } catch {}
   }
+  Model.upgrade(s);
   render();
 }
 function ago(at) {
@@ -137,7 +150,10 @@ function route() {
       return [k, decodeURIComponent(id)];
     } catch {}
   }
-  return [['circles', 'likes', 'saved', 'search'].includes(k) ? k : 'home', ''];
+  return [
+    ['circles', 'likes', 'saved', 'search', 'visits'].includes(k) ? k : 'home',
+    '',
+  ];
 }
 function close() {
   dlg.close();
@@ -170,14 +186,14 @@ function header(page, id) {
     page.startsWith('circle'),
   );
   const user = tab(
-    'user:0',
+    'user:' + s.current,
     'person',
     t('マイプロフ', 'My profile'),
-    page === 'user' && !id,
+    page === 'user' && id === s.current,
   );
   $('header').innerHTML =
     `<div class="topbar">${B('home', art('logo', 'logo', 'ギャルのたまり場'), 'brand')}<nav>${home + groups + user}</nav>
- <div class="tools">${ib('search', 'search', t('検索', 'Search'), 'search-top', 23)}${ib('notes', 'bell', t('お知らせ', 'Notifications'), s.read ? '' : 'unread', 23)}${B('menu', avatar(me(), 37) + I('down', 16), 'account', t('メニュー', 'Menu'))}</div></div>`;
+ <div class="tools">${ib('search', 'search', t('検索', 'Search'), 'search-top', 23)}${ib('notes', 'bell', t('お知らせ', 'Notifications'), active().read ? '' : 'unread', 23)}${B('menu', avatar(me(), 37) + I('down', 16), 'account', t('メニュー', 'Menu'))}</div></div>`;
   $('mobile').innerHTML =
     home +
     tab('search', 'search', t('探す', 'Search'), page === 'search') +
@@ -194,7 +210,7 @@ function header(page, id) {
 const cover = (u) =>
   `<div class="banner ${u.theme}">${u.sticker ? art(u.sticker === 'star' ? 'heart' : 'star', 'star') + art(u.sticker, 'sticker') + '<i></i><i></i>' : ''}</div>`;
 function follow(id) {
-  const yes = s.following.includes(id);
+  const yes = active().following.includes(id);
   return B(
     'follow:' + id,
     I(yes ? 'check' : 'plus', 17) +
@@ -204,25 +220,25 @@ function follow(id) {
 }
 function profile(u, big = false) {
   const stat = (a, n, k) => B(a, `<b>${n}</b>${k}`, 'stat');
-  const stats = `<div class="stats">${stat('my-posts', s.posts.filter((p) => !p.uid).length, t('投稿', 'Posts'))}${stat('people:following', s.following.length, t('フォロー', 'Following'))}${stat('people:followers', s.followers.length, t('フォロワー', 'Followers'))}</div>`;
+  const stats = `<div class="stats">${stat('my-posts', s.posts.filter((p) => p.uid === s.current).length, t('投稿', 'Posts'))}${stat('people:following', active().following.length, t('フォロー', 'Following'))}${stat('people:followers', Model.followers(s).length, t('フォロワー', 'Followers'))}</div>`;
   return `<section class="card profile ${big ? 'big' : ''}">${cover(u)}
  <div class="inside">${B((big ? 'portrait:' : 'user:') + u.id, avatar(u, big ? 116 : 98), 'portrait')}
  <h2>${B('user:' + u.id, e(u.name))}${art(u.sticker === 'heart' ? 'flower' : 'heart', 'charm')}</h2>
  <small>@${e(u.handle)}</small>
  ${u.bio ? `<p class="bio">${e(u.bio)}</p>` : ''}
- ${u.id ? follow(u.id) : stats + B('editprofile', I('pen', 17) + t('プロフを編集', 'Edit profile'), 'btn second wide')}
+ ${u.id === s.current ? stats : ''}${profileButtons(u, big)}
  </div></section>`;
 }
 function side(page, id) {
   const row = (cmd, k, name) => B(cmd, I(k) + name + I('right', 16), 'row');
   $('left').innerHTML =
-    (page === 'user' && !id ? '' : profile(me())) +
+    (page === 'user' && id === s.current ? '' : profile(me())) +
     `<div class="card shortcuts">
- ${row('joined', 'users', t('参加中のギャルサー', 'My circles'))}${row('likes', 'heart', t('いいねした投稿', 'Liked posts'))}${row('saved', 'bookmark', t('保存した投稿', 'Saved posts'))}</div>
- <div class="links">${B('lang', I('globe', 15) + t('English', '日本語'))} · ${B('about', t('このデモについて', 'About this demo'))}<div>© GYARUINTHEMIX</div></div>`;
+ ${footprintLink()}${row('joined', 'users', t('参加中のギャルサー', 'My circles'))}${row('likes', 'heart', t('いいねした投稿', 'Liked posts'))}${row('saved', 'bookmark', t('保存した投稿', 'Saved posts'))}</div>
+ <div class="links">${B('switcher', I('swap', 16) + t('デモメンバー切り替え', 'Switch demo member'))}${B('lang', I('globe', 15) + t('English', '日本語'))} · ${B('about', t('このデモについて', 'About this demo'))}<div>© GYARUINTHEMIX</div></div>`;
   const own = page === 'circles';
   const list = s.circles
-    .filter((c) => (own ? has(c.id) : c.owner !== 0))
+    .filter((c) => (own ? has(c.id) : c.owner !== s.current))
     .slice(0, own ? 20 : 4);
   $('right').innerHTML =
     `<section class="card widget recs"><h2>${I(own ? 'users' : 'crown', 22)}${own ? t('参加中のサー', 'My circles') : t('注目のギャルサー', 'Popular circles')}</h2>
@@ -241,7 +257,7 @@ const badge = (c, n = 50) =>
 const count = (c) =>
   t(memberCount(s, c) + '人が参加', memberCount(s, c) + ' members');
 function join(c, small = false) {
-  const own = c.owner === 0,
+  const own = c.owner === s.current,
     yes = has(c.id);
   const label = own
     ? t('編集', 'Edit')
@@ -259,7 +275,7 @@ const stack = (x, y) =>
 const line = (c) =>
   `<div class="line">${B('circle:' + c.id, badge(c) + stack(c.name, count(c)), 'line-info')}${join(c, true)}</div>`;
 const person = (u) =>
-  `<div class="line">${B('user:' + u.id, avatar(u, 42) + stack(u.name, '@' + u.handle), 'line-info')}${u.id ? follow(u.id) : ''}</div>`;
+  `<div class="line">${B('user:' + u.id, avatar(u, 42) + stack(u.name, '@' + u.handle), 'line-info')}${u.id !== s.current ? follow(u.id) : ''}</div>`;
 const tabs = (scope, items) =>
   `<div class="tabs">${Object.entries(items)
     .map(([k, n]) => B(`tab:${scope}:${k}`, n, v[scope] === k ? 'chosen' : ''))
@@ -272,12 +288,12 @@ const empty = (
   `<div class="card empty">${art('heart')}${e(msg)}${cmd ? B(cmd, label, 'btn second') : ''}</div>`;
 function composer(id = '') {
   return `<section class="card composer">
- <div class="prompt">${userPic(0, 46)}${B('compose:' + id, t('いま何してる？', 'What’s happening?'), 'write')}</div>
+ <div class="prompt">${userPic(s.current, 46)}${B('compose:' + id, t('いま何してる？', 'What’s happening?'), 'write')}</div>
  <div class="controls">${B('picture:' + id, I('image', 20) + t('写真', 'Photo'), 'tool')}${B('withtag:' + id, I('hash', 20) + t('タグ', 'Tag'), 'tool')}${B('compose:' + id, I('pen', 17) + t('投稿する', 'Post'), 'btn primary')}</div></section>`;
 }
 function comments(p) {
-  return `<div class="comments">${p.comments.map(({ uid, body }, i) => `<div class="comment">${userPic(uid, 32)}<div>${B('user:' + uid, e(s.users[uid].name))}<p>${e(body)}</p></div>${!uid ? ib(`delcomment:${p.id}:${i}`, 'close', t('コメントを削除', 'Delete comment'), '', 16) : ''}</div>`).join('')}
- <form data-form="comment" data-id="${p.id}" class="reply">${userPic(0, 32)}<input name="comment" aria-label="${t('コメント', 'Comment')}" placeholder="${t('コメントを書く…', 'Leave a comment…')}" required maxlength="280"><button class="btn primary">${t('送信', 'Send')}</button></form></div>`;
+  return `<div class="comments">${p.comments.map(({ uid, body }, i) => `<div class="comment">${userPic(uid, 32)}<div>${B('user:' + uid, e(s.users[uid].name))}<p>${e(body)}</p></div>${uid === s.current ? ib(`delcomment:${p.id}:${i}`, 'close', t('コメントを削除', 'Delete comment'), '', 16) : ''}</div>`).join('')}
+ <form data-form="comment" data-id="${p.id}" class="reply">${userPic(s.current, 32)}<input name="comment" aria-label="${t('コメント', 'Comment')}" placeholder="${t('コメントを書く…', 'Leave a comment…')}" required maxlength="280"><button class="btn primary">${t('送信', 'Send')}</button></form></div>`;
 }
 function item(p) {
   const u = s.users[p.uid],
@@ -292,9 +308,9 @@ function item(p) {
  ${p.tags.length ? `<div class="tags">${p.tags.map((k) => B('tag:' + k, '#' + e(k))).join('')}</div>` : ''}
  ${p.img ? B('zoom:' + p.id, `<img src="${e(p.img)}" ${p.id === 'p1' ? 'width="1200" height="800" fetchpriority="high"' : 'loading="lazy"'} alt="${t('投稿の写真を拡大', 'View photo')}">`, 'photo') : ''}
  <div class="react">
- ${B('like:' + p.id, I('heart', 22, p.liked) + (p.hearts + Number(p.liked)), p.liked ? 'active' : '', p.liked ? t('いいねを取り消す', 'Unlike') : t('いいね', 'Like'))}
+ ${B('like:' + p.id, I('heart', 22, p.likedBy.includes(s.current)) + (p.hearts + p.likedBy.length), p.likedBy.includes(s.current) ? 'active' : '', p.likedBy.includes(s.current) ? t('いいねを取り消す', 'Unlike') : t('いいね', 'Like'))}
  ${B('reply:' + p.id, I('chat', 21) + p.comments.length, expanded ? 'active' : '', t('コメント', 'Comments'))}
- ${B('save:' + p.id, I('bookmark', 21, p.saved), p.saved ? 'active' : '', p.saved ? t('保存を解除', 'Unsave') : t('保存する', 'Save post'))}
+ ${B('save:' + p.id, I('bookmark', 21, p.savedBy.includes(s.current)), p.savedBy.includes(s.current) ? 'active' : '', p.savedBy.includes(s.current) ? t('保存を解除', 'Unsave') : t('保存する', 'Save post'))}
  </div>${expanded ? comments(p) : ''}</article>`;
 }
 const feed = (list) => (list.length ? list.map(item).join('') : empty());
@@ -307,14 +323,149 @@ function refresh(id, focus = false) {
   if (field && text && !focus) field.value = text;
   if (focus) field?.focus();
 }
+function accountPicker() {
+  modal(
+    t('デモメンバー切り替え', 'Switch demo member'),
+    `<div class="modal-body menu"><p class="switch-hint">${t('このブラウザで別のメンバーになって、ゲスブの返事やサーへの参加を試せるよ', 'Try replying in a guestbook or joining a circle as another member in this browser.')}</p>${s.users.map((u) => B('switch:' + u.id, avatar(u, 42) + stack(u.name, '@' + u.handle) + (u.id === s.current ? I('check') : !s.accounts[u.id].read ? `<small class="new-dot">${t('新着', 'New')}</small>` : ''), 'menu-row picker-member', u.name, `aria-pressed="${u.id === s.current}"`)).join('')}</div>`,
+  );
+}
+function footprintLink() {
+  const visitors = s.visits.filter((v) => v.to === s.current).slice(0, 4);
+  return B(
+    'visits',
+    I('steps') +
+      t('足あと', 'Footprints') +
+      `<span class="pile">${visitors.map((v) => avatar(s.users[v.from], 28)).join('')}</span>` +
+      I('right', 16),
+    'row footprint-link',
+    t('足あと', 'Footprints'),
+  );
+}
+function footprints() {
+  const mine = v.visits === 'out';
+  const entries = s.visits.filter(
+    (item) => (mine ? item.from : item.to) === s.current,
+  );
+  return (
+    title(t('足あと', 'Footprints'), 'steps') +
+    tabs('visits', {
+      in: t('来てくれた人', 'My visitors'),
+      out: t('見に行ったプロフ', 'Profiles visited'),
+    }) +
+    `<section class="card widget tracks">
+  <label class="track-setting"><input type="checkbox" id="track-pref" ${active().leaveTracks ? 'checked' : ''}><span>${t('見に行ったプロフに足あとを残す', 'Leave a footprint when I visit a profile')}</span></label>
+  <small>${t('オフにすると次の訪問から残らないよ。前の足あとは「見に行ったプロフ」から消せるよ', 'Switch off to stop recording new visits. Remove past footprints from Profiles visited.')}</small>
+  </section>` +
+    (entries.length
+      ? `<section class="card widget">${entries
+          .map((item) => {
+            const u = s.users[mine ? item.to : item.from];
+            return `<div class="line">${B('user:' + u.id, avatar(u, 48) + stack(u.name, ago(item.at) + ' · @' + u.handle), 'line-info')}${mine ? ib('erase:' + u.id, 'trash', t('足あとを消す', 'Erase footprint')) : B('write:' + u.id, I('pen', 16) + t('カキコ', 'Sign'), 'btn tint', t('ゲスブに書く', 'Sign guestbook'))}</div>`;
+          })
+          .join('')}</section>`
+      : empty(
+          mine
+            ? t('残した足あとはまだないよ', 'No footprints left yet')
+            : t('まだ足あとはないよ', 'No visitors yet'),
+          'search',
+          t('ギャルを探す', 'Find people'),
+        ))
+  );
+}
+function memberStrip(c) {
+  const people = Model.members(s, c);
+  return B(
+    'members:' + c.id,
+    `<span class="pile">${people
+      .slice(0, 5)
+      .map((u) => avatar(u, 31))
+      .join('')}</span>` +
+      t('メンバーを見る', 'Meet members') +
+      I('right', 16),
+    'meet',
+    t('メンバーを見る', 'Meet members'),
+  );
+}
+function showMembers(c) {
+  const people = Model.members(s, c);
+  modal(
+    c.name,
+    `<div class="modal-body"><h3>${t('メンバー紹介', 'Featured members')}</h3>${people.map((u) => `<div class="line">${B('user:' + u.id, avatar(u, 44) + stack(u.name, (u.id === c.owner ? t('主催 · ', 'Host · ') : '') + (u.style || '@' + u.handle)), 'line-info')}${u.id === s.current ? '' : follow(u.id)}</div>`).join('')}</div>`,
+  );
+}
+function profileButtons(u, big) {
+  if (u.id !== s.current)
+    return `<div class="profile-buttons">${follow(u.id)}${B('write:' + u.id, I('pen', 16) + t('ゲスブに書く', 'Sign guestbook'), 'btn primary')}</div>`;
+  const edit = B(
+    'editprofile',
+    I('pen', 17) + t('プロフを編集', 'Edit profile'),
+    'btn second wide',
+  );
+  return big
+    ? `<div class="profile-buttons">${edit}${B('visits', I('steps', 18) + t('足あと', 'Footprints'), 'btn tint')}</div>`
+    : edit;
+}
+function bookMessage(msg, owner, reply = false) {
+  const u = s.users[msg.from];
+  const remove = owner === s.current || u.id === s.current;
+  const deletable = remove
+    ? ib(
+        'remove-entry:' + msg.id,
+        'trash',
+        t('削除', 'Delete'),
+        'erase-message',
+        17,
+      )
+    : '';
+  return `<div class="entry${reply ? ' entry-reply' : ''}"><div class="by">${userPic(u.id, reply ? 32 : 42)}<div class="byline">${B('user:' + u.id, e(u.name))}<small>${ago(msg.at)}</small></div>${deletable}</div>
+  <div class="letter">${art(msg.sticker, 'letter-seal')}<p class="copy">${e(msg.body)}</p></div></div>`;
+}
+function guestbook(u) {
+  const entries = s.book
+    .filter((b) => b.to === u.id)
+    .sort((a, b) => (b.replies.at(-1) || b).at - (a.replies.at(-1) || a).at);
+  const mine = u.id === s.current;
+  return (
+    `<section id="book-start" class="card widget book-head"><h2>${I('book')}${t('ゲストブック', 'Guestbook')} <small>${entries.length}</small></h2>${mine ? B('switcher', t('メンバー切り替え', 'Switch member'), 'link') : B('write:' + u.id, I('pen', 16) + t('カキコする', 'Sign'), 'btn primary')}</section>` +
+    (entries
+      .map(
+        (b) =>
+          `<article class="card thread theme-${u.theme}" id="entry-${b.id}">${bookMessage(b, u.id)}${b.replies.map((r) => bookMessage(r, u.id, true)).join('')}${mine || b.from === s.current ? B('respond:' + b.id, I('chat', 16) + t('返信する', 'Reply'), 'link respond') : ''}</article>`,
+      )
+      .join('') ||
+      empty(
+        mine
+          ? t('まだカキコがないよ', 'No messages yet')
+          : t('一番乗りでカキコしよ！', 'Be the first to sign!'),
+      ))
+  );
+}
+function writeMessage(to, parent) {
+  const u = s.users[to];
+  const thread = parent ? s.book.find((b) => b.id === parent) : null;
+  const recipient = thread && s.current === to ? s.users[thread.from] : u;
+  draft = { to, parent, sticker: me().sticker };
+  modal(
+    parent
+      ? t('ゲスブに返信', 'Reply in guestbook')
+      : t('ゲスブに書く', 'Sign guestbook'),
+    `<form data-form="book"><div class="modal-body">
+   <div class="line-info">${avatar(recipient, 44)}${stack(recipient.name, t('みんなに見えるメッセージだよ', 'Visible to all demo members'))}</div>
+   ${thread ? `<p class="quoted">${e((thread.replies.at(-1) || thread).body)}</p>` : ''}
+   <label class="field">${t('メッセージ', 'Message')}<textarea id="entry-body" rows="4" name="message" maxlength="280" required placeholder="${t('ひとこと残してこ♡', 'Write a note…')}"></textarea></label>
+   <div class="field">${t('デコスタンプ', 'Sticker')}<div id="choice-sticker">${choices('sticker')}</div></div>
+   ${endForm(parent ? t('返信する', 'Reply') : t('カキコする', 'Sign'))}`,
+    'editor',
+    'entry-body',
+  );
+}
+function openBook(to, thread = '') {
+  v.jump = thread ? 'entry-' + thread : 'book-start';
+  go('user/' + to + '/book');
+}
 function profilePage(id) {
   const u = s.users[id];
-  const list = s.circles.filter((c) =>
-    !id
-      ? has(c.id)
-      : c.owner === id ||
-        s.posts.some((p) => p.circle === c.id && p.uid === id),
-  );
+  const list = s.circles.filter((c) => s.accounts[id].joined.includes(c.id));
   const rows = [
     ...Object.entries(labels).map(([k, x]) => [t(...x), u[k]]),
     ...u.extra,
@@ -324,20 +475,23 @@ function profilePage(id) {
     profile(u, true) +
     tabs('user', {
       bio: t('プロフ帳', 'Profile'),
+      book: t('ゲスブ', 'Guestbook'),
       posts: t('投稿', 'Posts'),
       groups: t('ギャルサー', 'Circles'),
     }) +
-    (v.user === 'bio'
-      ? qa
-      : v.user === 'posts'
-        ? feed(s.posts.filter((p) => p.uid === id))
-        : list.length
-          ? `<div class="card widget">${list.map(line).join('')}</div>`
-          : empty(
-              t('参加中のサーはないよ', 'No circles yet'),
-              'groups',
-              t('サーを探す', 'Find circles'),
-            ))
+    (v.user === 'book'
+      ? guestbook(u)
+      : v.user === 'bio'
+        ? qa
+        : v.user === 'posts'
+          ? feed(s.posts.filter((p) => p.uid === id))
+          : list.length
+            ? `<div class="card widget">${list.map(line).join('')}</div>`
+            : empty(
+                t('参加中のサーはないよ', 'No circles yet'),
+                'groups',
+                t('サーを探す', 'Find circles'),
+              ))
   );
 }
 function circlePage(c) {
@@ -346,7 +500,7 @@ function circlePage(c) {
   return `<section class="card group">${cover(c)}<div class="inside">${badge(c, 96)}
  <h1>${e(c.name)}</h1>
  <small>${count(c)} · ${t('主催', 'Host')} ${B('user:' + owner.id, e(owner.name), 'link')}</small>
- <p class="copy">${e(c.description)}</p>
+ <p class="copy">${e(c.description)}</p>${memberStrip(c)}
  <div class="actions">${B('groups', t('サー一覧', 'All circles'), 'btn tint')}${join(c)}</div></div></section>
  ${has(c.id) ? composer(c.id) : ''}${list.length ? feed(list) : empty(t('最初の投稿をしてみよ！', 'Start the conversation'))}`;
 }
@@ -354,7 +508,7 @@ function circleResults() {
   const list = s.circles.filter(
     (c) =>
       (v.circles === 'all' ||
-        (v.circles === 'mine' ? c.owner === 0 : has(c.id))) &&
+        (v.circles === 'mine' ? c.owner === s.current : has(c.id))) &&
       norm(c.name + ' ' + c.description).includes(norm(v.find)),
   );
   if (!list.length)
@@ -381,7 +535,10 @@ function results() {
   if (!q)
     return (
       trends() +
-      `<section class="card widget"><h2>${t('ギャルを探す', 'Discover gyaru')}</h2>${s.users.slice(1).map(person).join('')}</section>`
+      `<section class="card widget"><h2>${t('ギャルを探す', 'Discover gyaru')}</h2>${s.users
+        .filter((u) => u.id !== s.current)
+        .map(person)
+        .join('')}</section>`
     );
   const test = (str) => norm(str).includes(q);
   const people = s.users.filter((u) =>
@@ -405,8 +562,15 @@ function results() {
 }
 const title = (name, ico = '', button = '') =>
   `<div class="heading"><h1>${ico ? I(ico, 24) : ''}${e(name)}</h1>${button}</div>`;
+let lastProfile;
 function render() {
   const [k, id] = route();
+  if (k === 'user') {
+    const sub = location.hash.split('/')[2];
+    v.user = ['book', 'posts', 'groups'].includes(sub) ? sub : 'bio';
+    if (lastProfile !== id && Model.visit(s, id)) save();
+    lastProfile = id;
+  } else lastProfile = undefined;
   document.documentElement.lang = s.language;
   header(k, id);
   side(k, id);
@@ -420,6 +584,7 @@ function render() {
       }) +
       feed(s.posts.filter((p) => belongs(s, p, v.home))),
     user: () => profilePage(id),
+    visits: footprints,
     circle: () => circlePage(circle(id)),
     circles: () =>
       title(
@@ -440,10 +605,10 @@ function render() {
       `<div id="circles">${circleResults()}</div>`,
     likes: () =>
       title(t('いいねした投稿', 'Liked posts'), 'heart') +
-      feed(s.posts.filter((p) => p.liked)),
+      feed(s.posts.filter((p) => p.likedBy.includes(s.current))),
     saved: () =>
       title(t('保存した投稿', 'Saved posts'), 'bookmark') +
-      feed(s.posts.filter((p) => p.saved)),
+      feed(s.posts.filter((p) => p.savedBy.includes(s.current))),
     tag: () =>
       title('#' + id) +
       feed(s.posts.filter((p) => p.tags.some((k) => norm(k) === norm(id)))),
@@ -459,6 +624,11 @@ function render() {
       `<div id="results">${results()}</div>`,
   };
   $('main').innerHTML = views[k]();
+  if (v.jump) {
+    const target = $(v.jump);
+    v.jump = '';
+    requestAnimationFrame(() => target?.scrollIntoView({ block: 'start' }));
+  }
 }
 function modal(name, html, type = 'compact', focus = '') {
   dlg.className = type;
@@ -472,8 +642,11 @@ const menu = (title, list) =>
   modal(title, `<div class="modal-body menu">${list.join('')}</div>`);
 function account() {
   menu(me().name, [
-    row('user:0', 'person', t('マイプロフ', 'My profile')),
+    row('user:' + s.current, 'person', t('マイプロフ', 'My profile')),
     row('editprofile', 'pen', t('プロフを編集', 'Edit profile')),
+    row('openbook:' + s.current, 'book', t('ゲストブック', 'Guestbook')),
+    row('visits', 'steps', t('足あと', 'Footprints')),
+    row('switcher', 'swap', t('デモメンバー切り替え', 'Switch demo member')),
     row('joined', 'users', t('参加中のギャルサー', 'My circles')),
     row('newcircle', 'plus', t('ギャルサーを作る', 'Create a circle')),
     row('saved', 'bookmark', t('保存した投稿', 'Saved posts')),
@@ -489,13 +662,29 @@ function confirmAction(txt, cmd, label) {
   );
 }
 function notifications() {
-  s.read = true;
+  active().read = true;
   save();
   header(...route());
+  const messages = Model.bookActivity(s).map((m) =>
+    B(
+      'openbook:' + m.to + ':' + m.thread,
+      avatar(s.users[m.from], 40) +
+        stack(
+          s.users[m.from].name +
+            (m.to === s.current
+              ? t('がゲスブにカキコしたよ', ' signed your guestbook')
+              : t('がゲスブに返信したよ', ' replied in the guestbook')),
+          m.body,
+        ),
+      'menu-row',
+    ),
+  );
   const notes = s.posts
-    .filter((p) => !p.uid && p.comments.some((c) => c.uid))
+    .filter(
+      (p) => p.uid === s.current && p.comments.some((c) => c.uid !== s.current),
+    )
     .map((p) => {
-      const c = p.comments.find((c) => c.uid);
+      const c = p.comments.findLast((c) => c.uid !== s.current);
       return B(
         'notice:' + p.id,
         avatar(s.users[c.uid], 40) +
@@ -506,6 +695,7 @@ function notifications() {
         'menu-row',
       );
     });
+  notes.unshift(...messages);
   menu(
     t('お知らせ', 'Notifications'),
     notes.length ? notes : [t('お知らせはありません', 'No notifications yet')],
@@ -518,10 +708,12 @@ function options(p) {
     row(
       'save:' + p.id,
       'bookmark',
-      p.saved ? t('保存を解除', 'Unsave') : t('投稿を保存', 'Save post'),
+      p.savedBy.includes(s.current)
+        ? t('保存を解除', 'Unsave')
+        : t('投稿を保存', 'Save post'),
     ),
   ];
-  if (!p.uid)
+  if (p.uid === s.current)
     list.push(
       row('editpost:' + p.id, 'pen', t('投稿を編集', 'Edit post')),
       row('delete:' + p.id, 'trash', t('投稿を削除', 'Delete post')),
@@ -531,7 +723,7 @@ function options(p) {
       row(
         'follow:' + u.id,
         'users',
-        s.following.includes(u.id)
+        active().following.includes(u.id)
           ? t('フォローを解除', 'Unfollow')
           : t('フォローする', 'Follow'),
       ),
@@ -591,7 +783,7 @@ function edit(type, c) {
           description: '',
           icon: 'flower',
           theme: 'pink',
-          owner: 0,
+          owner: s.current,
           size: 0,
         });
   const key = profile ? 'sticker' : 'icon';
@@ -682,7 +874,7 @@ $('picker').onchange = async (ev) => {
     draft[key] = canvas.toDataURL('image/webp', 0.87);
     if (key === 'img') $('attach').innerHTML = attachment();
     else {
-      $('preview').innerHTML = preview();
+      if ($('preview')) $('preview').innerHTML = preview();
       if (key === 'icon') $('choice-icon').innerHTML = choices('icon');
     }
   } catch {
@@ -697,6 +889,15 @@ $('picker').onchange = async (ev) => {
 };
 document.addEventListener('input', (ev) => {
   const f = ev.target;
+  if (f.id === 'track-pref') {
+    active().leaveTracks = f.checked;
+    save(
+      t(
+        f.checked ? '足あとを残すよ' : 'これからの足あとは残さないよ',
+        f.checked ? 'Footprints on' : 'Footprints off',
+      ),
+    );
+  }
   if (f.id === 'search') {
     v.search = f.value;
     $('results').innerHTML = results();
@@ -717,7 +918,7 @@ function scrollToPost(id) {
 }
 function reaction(id, key) {
   const p = post(id);
-  p[key] = !p[key];
+  toggle(key === 'liked' ? p.likedBy : p.savedBy, s.current);
   const page = route()[0];
   if (
     (key === 'saved' && page === 'saved') ||
@@ -727,15 +928,15 @@ function reaction(id, key) {
   else refresh(id);
   save(
     key === 'saved'
-      ? p.saved
+      ? p.savedBy.includes(s.current)
         ? t('投稿を保存したよ', 'Post saved')
         : t('保存を解除したよ', 'Removed from saved')
       : '',
   );
 }
 function membership(id) {
-  if (!circle(id).owner) return;
-  const joined = toggle(s.joined, id);
+  if (circle(id).owner === s.current) return;
+  const joined = toggle(active().joined, id);
   close();
   render();
   save(
@@ -760,6 +961,62 @@ document.addEventListener('click', (ev) => {
   const [cmd, ...args] = button.dataset.act.split(':'),
     [id, key] = args;
   switch (cmd) {
+    case 'switcher':
+      accountPicker();
+      break;
+    case 'switch':
+      if (!s.users[+id]) break;
+      s.current = +id;
+      opened.clear();
+      Object.assign(v, {
+        home: 'all',
+        user: 'bio',
+        circles: 'all',
+        search: '',
+        find: '',
+        visits: 'in',
+      });
+      go('home');
+      save(t(me().name + 'に切り替えたよ', 'Switched to ' + me().name));
+      break;
+    case 'visits':
+      v.visits = 'in';
+      go('visits');
+      break;
+    case 'erase':
+      Model.eraseVisit(s, +id);
+      save(t('足あとを消したよ', 'Footprint removed'));
+      render();
+      break;
+    case 'members':
+      showMembers(circle(id));
+      break;
+    case 'openbook':
+      openBook(+id, key);
+      break;
+    case 'write':
+      writeMessage(+id);
+      break;
+    case 'respond':
+      writeMessage(s.book.find((b) => b.id === id).to, id);
+      break;
+    case 'remove-entry':
+      confirmAction(
+        t(
+          'このカキコを削除する？ ついている返信も消えるよ',
+          'Delete this message and any replies to it?',
+        ),
+        'erase-entry:' + id,
+        t('削除する', 'Delete'),
+      );
+      break;
+    case 'erase-entry':
+      if (Model.removeMessage(s, id)) {
+        close();
+        save(t('削除したよ', 'Message deleted'));
+        render();
+      }
+      break;
     case 'close':
       close();
       break;
@@ -777,8 +1034,7 @@ document.addEventListener('click', (ev) => {
       go('circle/' + id);
       break;
     case 'my-posts':
-      v.user = 'posts';
-      go('user/0');
+      go('user/' + s.current + '/posts');
       break;
     case 'user':
       v.user = 'bio';
@@ -787,16 +1043,19 @@ document.addEventListener('click', (ev) => {
     case 'menu':
       account();
       break;
-    case 'people':
+    case 'people': {
+      const people =
+        id === 'following' ? active().following : Model.followers(s);
       menu(
         id === 'following'
           ? t('フォロー中', 'Following')
           : t('フォロワー', 'Followers'),
-        s[id].length
-          ? s[id].map((k) => person(s.users[k]))
+        people.length
+          ? people.map((k) => person(s.users[k]))
           : [t('まだ誰もいないよ', 'No one here yet')],
       );
       break;
+    }
     case 'lang':
       s.language = s.language === 'ja' ? 'en' : 'ja';
       close();
@@ -812,8 +1071,8 @@ document.addEventListener('click', (ev) => {
     case 'reset':
       confirmAction(
         t(
-          '追加した写真、プロフ、投稿、ギャルサーはこのブラウザから削除されます',
-          'This removes your photos, profile changes, posts and circles from this browser.',
+          '全メンバーの変更、写真、投稿、ゲスブ、足あと、ギャルサーが初期状態に戻ります',
+          'This resets every demo member, including photos, posts, guestbooks, footprints and circles.',
         ),
         'doreset',
         t('初期化する', 'Reset'),
@@ -849,6 +1108,13 @@ document.addEventListener('click', (ev) => {
       go('tag/' + encodeURIComponent(args.join(':')));
       break;
     case 'tab':
+      if (id === 'user') {
+        history.replaceState(
+          null,
+          '',
+          '#user/' + route()[1] + (key === 'bio' ? '' : '/' + key),
+        );
+      }
       v[id] = key;
       render();
       break;
@@ -865,6 +1131,7 @@ document.addEventListener('click', (ev) => {
       refresh(id, true);
       break;
     case 'delcomment':
+      if (post(id).comments[+key]?.uid !== s.current) return;
       post(id).comments.splice(+key, 1);
       save();
       refresh(id);
@@ -883,7 +1150,7 @@ document.addEventListener('click', (ev) => {
       );
       break;
     case 'dodelete':
-      s.posts = s.posts.filter((p) => p.id !== id || p.uid !== 0);
+      s.posts = s.posts.filter((p) => p.id !== id || p.uid !== s.current);
       close();
       save(t('投稿を削除したよ', 'Post deleted'));
       render();
@@ -900,7 +1167,7 @@ document.addEventListener('click', (ev) => {
       break;
     }
     case 'follow': {
-      const yes = toggle(s.following, +id);
+      const yes = toggle(active().following, +id);
       close();
       render();
       save(
@@ -926,7 +1193,7 @@ document.addEventListener('click', (ev) => {
       edit('group');
       break;
     case 'editcircle':
-      if (circle(id).owner === 0) edit('group', circle(id));
+      if (circle(id).owner === s.current) edit('group', circle(id));
       break;
     case 'dissolve':
       confirmAction(
@@ -952,7 +1219,7 @@ document.addEventListener('click', (ev) => {
     case 'choose':
       draft[id] = key;
       $('choice-' + id).innerHTML = choices(id);
-      $('preview').innerHTML = preview();
+      if ($('preview')) $('preview').innerHTML = preview();
       $('choice-' + id)
         .querySelector('.picked')
         .focus({ preventScroll: true });
@@ -974,7 +1241,7 @@ document.addEventListener('click', (ev) => {
       compose(id, 'tag');
       break;
     case 'editpost':
-      compose('', '', post(id));
+      if (post(id).uid === s.current) compose('', '', post(id));
       break;
     case 'upload':
       pick(id);
@@ -995,11 +1262,30 @@ document.addEventListener('submit', (ev) => {
     if (key) form.elements[key]?.focus();
   };
   switch (form.dataset.form) {
+    case 'book': {
+      const { to, sticker, parent } = draft;
+      const id = crypto.randomUUID();
+      if (
+        !Model.signBook(s, { id, to, sticker, parent, body: field('message') })
+      )
+        return invalid(
+          t('メッセージを入力してね', 'Write a message first'),
+          'message',
+        );
+      save(
+        parent
+          ? t('返信したよ', 'Reply added')
+          : t('カキコしたよ♡', 'Guestbook signed!'),
+      );
+      openBook(to, parent || id);
+      break;
+    }
     case 'comment': {
       const id = form.dataset.id,
         body = field('comment');
       if (!body) return;
-      post(id).comments.push({ uid: 0, body });
+      post(id).comments.push({ uid: s.current, body });
+      if (post(id).uid !== s.current) s.accounts[post(id).uid].read = false;
       form.reset();
       save();
       refresh(id);
@@ -1017,7 +1303,11 @@ document.addEventListener('submit', (ev) => {
           t('IDは英数字、_、. が使えるよ', 'Use letters, numbers, _ or .'),
           'handle',
         );
-      if (s.users.some((u) => u.id && norm(u.handle) === norm(handle)))
+      if (
+        s.users.some(
+          (u) => u.id !== s.current && norm(u.handle) === norm(handle),
+        )
+      )
         return invalid(
           t('このIDは使用中だよ', 'That username is taken'),
           'handle',
@@ -1037,7 +1327,7 @@ document.addEventListener('submit', (ev) => {
       const fields = Object.fromEntries(
         Object.keys(labels).map((k) => [k, field(k)]),
       );
-      s.users[0] = {
+      s.users[s.current] = {
         ...draft,
         ...fields,
         extra,
@@ -1047,7 +1337,7 @@ document.addEventListener('submit', (ev) => {
       };
       save(t('プロフを更新したよ♡', 'Profile saved!'));
       v.user = 'bio';
-      go('user/0');
+      go('user/' + s.current);
       break;
     }
     case 'group': {
@@ -1077,7 +1367,7 @@ document.addEventListener('submit', (ev) => {
       if (existing) Object.assign(circle(c.id), c);
       else {
         s.circles.unshift(c);
-        s.joined.unshift(c.id);
+        active().joined.unshift(c.id);
       }
       save(
         existing
@@ -1099,7 +1389,7 @@ document.addEventListener('submit', (ev) => {
         );
       if (list.length > 10)
         return invalid(t('タグは10個までだよ', 'Up to 10 tags'), 'tags');
-      const fields = { uid: 0, body, circle: group, img, tags: list };
+      const fields = { uid: s.current, body, circle: group, img, tags: list };
       const existing = draft.id;
       const id = existing || crypto.randomUUID();
       if (existing) Object.assign(post(id), fields);
@@ -1109,8 +1399,8 @@ document.addEventListener('submit', (ev) => {
           id,
           at: Date.now(),
           hearts: 0,
-          liked: false,
-          saved: false,
+          likedBy: [],
+          savedBy: [],
           comments: [],
         });
       save(
