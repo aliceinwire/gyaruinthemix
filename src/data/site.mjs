@@ -102,15 +102,12 @@ function translateItems(original, translations, fields) {
 }
 
 export const site = validateSite(data);
+const { genres: englishGenres, ...englishArtist } = english.artist;
 const englishSite = validateSite({
   ...data,
   artist: {
-    ...translateFields(data.artist, { aesthetic: english.artist.aesthetic }, [
-      'aesthetic',
-    ]),
-    genres: translateItems(data.artist.genres, english.artist.genres, [
-      'label',
-    ]),
+    ...translateFields(data.artist, englishArtist, ['aesthetic', 'roles']),
+    genres: translateItems(data.artist.genres, englishGenres, ['label']),
   },
   socials: translateItems(data.socials, english.socials, ['label']),
   fanClub: translateFields(data.fanClub, english.fanClub, [

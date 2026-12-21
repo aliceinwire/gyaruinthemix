@@ -75,6 +75,8 @@ test('Japanese remains the default and English preserves canonical editorial fac
   assert.equal(getSite('ja'), site);
   assert.equal(getSite('unknown'), site);
   const en = getSite('en');
+  assert.equal(site.artist.roles, 'DJ・クリエイター・マルチタレント');
+  assert.equal(en.artist.roles, 'DJs, creators and entertainers');
   assert.equal(en.artist.bpm, 175);
   assert.equal(en.artist.aesthetic, 'Heisei tsuyome gyaru');
   assert.deepEqual(
@@ -148,6 +150,9 @@ test('English editorial data retains cancellations, broadcast times, merch avail
 
 test('English overrides cannot change destinations, dates, or membership status', async () => {
   for (const change of [
+    (data) => {
+      data.artist.bpm = 120;
+    },
     (data) => {
       data.socials[0].url = 'https://example.com/';
     },

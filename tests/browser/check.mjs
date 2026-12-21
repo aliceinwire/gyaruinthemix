@@ -334,6 +334,15 @@ async function inspect(page, pathname, width) {
       (await release.textContent()).includes(`v${releaseVersion}`),
     label + ' release version beside footer credits',
   );
+  if (['/', '/en/'].includes(pathname)) {
+    const names = await page.locator('.unit-hero .duo-names').boundingBox();
+    const heart = await page.locator('.chrome-heart').boundingBox();
+    check(
+      names.x + names.width <= heart.x || names.y + names.height <= heart.y,
+      label + ' decorative heart clears the names and comedy roles',
+      { names, heart },
+    );
+  }
   if (width > 760 && ['/', '/en/'].includes(pathname)) {
     const geometry = await page.evaluate(() => ({
       logoTop: document.querySelector('.hero-brand').getBoundingClientRect()
@@ -392,6 +401,48 @@ async function inspect(page, pathname, width) {
       data,
     );
     const base = pathname.replace(/^\/en/, '') || '/';
+    if (['/', '/about/', '/contact/', '/podcast/'].includes(base)) {
+      const roles = en
+        ? 'DJs, creators and entertainers'
+        : 'DJ・クリエイター・マルチタレント';
+      check(
+        (await page.locator('main').innerText()).includes(roles),
+        label + ' shows all artist roles in the page content',
+      );
+      const members = page.locator('main .duo-names .member');
+      const pairs = en
+        ? [
+            ['DJ Chana', 'Boke'],
+            ['DJ Arinee', 'Tsukkomi'],
+          ]
+        : [
+            ['DJちゃな', 'ボケ'],
+            ['DJありねぇ', 'ツッコミ'],
+          ];
+      for (const [name, role] of pairs) {
+        const badge = members.filter({ hasText: name }).locator('.role');
+        check(
+          (await badge.isVisible()) && (await badge.innerText()) === role,
+          label + ' pairs ' + name + ' with ' + role,
+        );
+      }
+      if (base === '/' || base === '/about/') {
+        const share = page.locator('meta[property="og:description"]');
+        check(
+          data.description.includes(roles) &&
+            (await share.getAttribute('content')) === data.description,
+          label + ' includes the artist roles in search and share descriptions',
+        );
+        const intro = page.locator(
+          base === '/' ? '.unit-hero-copy' : '.about-copy',
+        );
+        const podcast = en ? '/en/podcast/' : '/podcast/';
+        check(
+          await intro.locator(`a[href="${podcast}"]`).isVisible(),
+          label + ' links directly to the localized podcast',
+        );
+      }
+    }
     if (publicPaths.includes(base)) {
       check(
         data.canonical === 'https://gyaruinthemix.com' + pathname &&
@@ -1224,6 +1275,7 @@ try {
       '/en/404/',
       '/',
       '/about/',
+      '/contact/',
       '/podcast/',
       '/fanclub/',
       '/shop/',

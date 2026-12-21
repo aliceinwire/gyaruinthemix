@@ -10,4 +10,12 @@ export const musicVideos = [
     id: 'aKUpdL75XwA',
     title: 'Floors becomes mandatory',
   },
+  {
+    id: 's9dTjjn0Q1g',
+    title: 'Happy Retro Bounce Reactor',
+  },
+  {
+    id: 'Mnj-V-kkWxo',
+    title: 'メリクリ、もう一枚！',
+  },
 ];

@@ -149,12 +149,14 @@ test('official contact and member destinations are explicit, without opening sal
     ],
   );
   const contact = await readSource('pages/contact.astro');
-  assert.match(contact, /出演依頼・お問い合わせ/);
+  assert.match(contact, /出演・制作のご相談/);
   assert.match(contact, /公式InstagramのDM/);
-  assert.match(contact, /B2B DJユニット/);
+  assert.match(contact, /B2B.*DJ出演.*番組.*楽曲・映像・ゲーム/);
+  assert.match(contact, /DJ sets.*TV.*music, videos and games/);
+  assert.match(contact, /href=\{site\.bookingUrl\}/);
   assert.match(
     await readSource('layouts/Layout.astro'),
-    /\['\/contact\/', t\('出演依頼・お問い合わせ', 'Bookings & contact'\)\]/,
+    /\['\/contact\/', t\('出演・制作のご相談', 'Bookings & contact'\)\]/,
   );
   for (const page of ['legal', 'privacy']) {
     const source = await readSource(`pages/${page}.astro`);

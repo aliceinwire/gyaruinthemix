@@ -107,6 +107,11 @@
   font-size: 1rem;
   color: #e4d4de;
   line-height: 1.9;
+  text-wrap: pretty;
+}
+.unit-intro strong {
+  color: #fff;
+  font-size: 1.1em;
 }
 .hero-actions {
   display: flex;
@@ -161,10 +166,24 @@
 .page-heading .sound-identity {
   justify-content: center;
 }
-.hero-live-link {
+.unit-hero .hero-actions {
+  row-gap: 0;
+}
+.hero-media-links {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: inherit;
+}
+.hero-media-links a {
   font-size: 0.9375rem;
   text-decoration: none;
   padding: 14px 0;
+}
+.hero-media-links a:is(:hover, :focus-visible) {
+  text-decoration: underline;
+}
+.about-copy h1 + p {
+  text-wrap: balance;
 }
 .hero-handwriting {
   display: block;
@@ -224,7 +243,7 @@
 .chrome-heart {
   position: absolute;
   top: 40px;
-  left: 44%;
+  left: 46%;
   z-index: 1;
   font-family: Arial, sans-serif;
   font-size: 9rem;
@@ -551,6 +570,9 @@
 .page-heading h1 > span {
   color: var(--pink);
   margin-left: 15px;
+}
+.contact-emphasis {
+  display: inline-block;
 }
 .page-heading p:last-child {
   margin-bottom: 0;
@@ -1018,10 +1040,10 @@
     left: 2%;
   }
   .chrome-heart {
-    top: 58px;
+    top: 88px;
     right: 6%;
     left: auto;
-    font-size: 6.5rem;
+    font-size: min(6.5rem, 20vw);
     opacity: 0.9;
   }
   .leopard-ribbon > div {

@@ -1,6 +1,6 @@
 ---
 import Layout from '../layouts/Layout.astro';
-import SoundIdentity from '../components/SoundIdentity.astro';
+import DuoNames from '../components/DuoNames.astro';
 import { getSite } from '../data/site.mjs';
 import { getLocale, translator } from '../data/i18n.mjs';
 const locale = getLocale(Astro.url.pathname);
@@ -10,39 +10,30 @@ const site = getSite(locale);
 
 <Layout
   title={t(
-    '出演依頼・お問い合わせ｜ギャルインザミックス',
+    '出演・制作のご相談｜ギャルインザミックス',
     'Bookings & Contact | GYARUINTHEMIX',
+  )}
+  description={t(
+    'ギャルインザミックスへのB2B DJ出演・番組出演・取材のご依頼、楽曲・映像・ゲーム制作のご相談は公式InstagramのDMへ',
+    'Contact GYARUINTHEMIX on Instagram for B2B DJ sets, TV appearances, interviews and collaborations on music, videos or games.',
   )}
 >
   <section class="page-heading">
-    <p class="eyebrow">
-      {
-        t(
-          'GYARUINTHEMIX / DJありねぇ ＋ DJちゃな',
-          'GYARUINTHEMIX / DJ Arinee + DJ Chana',
-        )
-      }
-    </p>
+    <p class="eyebrow"><DuoNames /></p>
     <h1>
-      {t('出演依頼・', 'Bookings & ')}<em>{t('お問い合わせ', 'contact')}</em>
+      {t('出演・制作の', 'Bookings & ')}<em class="contact-emphasis"
+        >{t('ご相談', 'contact')}</em
+      >
     </h1>
-    <p>
-      {
-        t(
-          'ギャルインザミックスは、ふたりでプレイするB2B DJユニットです。',
-          'GYARUINTHEMIX is a B2B DJ duo, with both members performing together.',
-        )
-      }
-    </p>
-    <SoundIdentity />
+    <p>{site.artist.roles}</p>
   </section>
   <section class="section contact-section">
     <h2>{t('公式InstagramのDMへ', 'DM our official Instagram')}</h2>
     <p>
       {
         t(
-          'DJ出演・取材のご相談、サイトに関するお問い合わせは、ギャルインザミックスの公式Instagramへお送りください。',
-          'For DJ bookings, press inquiries, or questions about this website, please contact GYARUINTHEMIX on our official Instagram.',
+          'ふたりで交互に曲をつなぐB2BスタイルのDJ出演、テレビ・配信番組への出演や取材、楽曲・映像・ゲーム制作のコラボなど、お気軽にご相談ください',
+          'Get in touch about back-to-back DJ sets, TV and streaming appearances, interviews or collaborations on music, videos and games.',
         )
       }
     </p>
@@ -52,26 +43,47 @@ const site = getSite(locale);
     <p class="collection-note">
       {
         t(
-          '@gyaruinthemix\n      のプロフィールからDMをお送りください。Instagramへのログインが必要な場合があります。',
-          'Send a DM from the @gyaruinthemix profile. You may need to log in to Instagram.',
+          'サイトに関するお問い合わせも @gyaruinthemix のDMへお願いします（Instagramへのログインが必要な場合があります）',
+          'You can also DM @gyaruinthemix with questions about this site. You may need to log in to Instagram.',
         )
       }
     </p>
     <div class="contact-details">
-      <h2>{t('出演をご相談いただくときは', 'For booking inquiries')}</h2>
+      <h2>{t('企画について教えてください', 'Tell us about your project')}</h2>
       <p>
         {
           t(
-            'わかる範囲で、以下の内容をお知らせください。',
-            'Please include the following details, as far as you know them.',
+            '決まっている範囲で、以下の内容をお知らせください',
+            'Please share any details you already have.',
           )
         }
       </p>
       <ul>
-        <li>{t('開催日・出演時間', 'Event date and performance time')}</li>
-        <li>{t('会場名・開催地', 'Venue name and location')}</li>
-        <li>{t('イベントや企画の内容', 'Details of the event or project')}</li>
-        <li>{t('出演条件・ご予算', 'Performance terms and budget')}</li>
+        <li>
+          {
+            t(
+              '企画の概要とご希望の出演・制作内容',
+              'The project and what you’d like us to do',
+            )
+          }
+        </li>
+        <li>
+          {
+            t(
+              '出演日時・収録日やご希望の納期',
+              'Event or recording dates, performance times or deadlines',
+            )
+          }
+        </li>
+        <li>
+          {
+            t(
+              '会場名・開催地や放送・配信先',
+              'Venue and location, broadcaster or platform',
+            )
+          }
+        </li>
+        <li>{t('ご予算・ご依頼の条件', 'Budget and terms')}</li>
         <li>{t('主催者・ご担当者名', 'Organizer and contact person')}</li>
       </ul>
     </div>
@@ -89,8 +101,8 @@ const site = getSite(locale);
       <p class="collection-note">
         {
           t(
-            'ユニットへの出演依頼は、上記の公式アカウントへお願いします。',
-            'For duo bookings, please use the official account linked above.',
+            '出演・制作のご相談は、公式アカウント @gyaruinthemix へお願いします',
+            'For bookings and collaborations, please DM our official account, @gyaruinthemix.',
           )
         }
       </p>

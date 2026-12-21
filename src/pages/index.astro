@@ -1,5 +1,6 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import DuoNames from '../components/DuoNames.astro';
 import cover from '../assets/gyaru-culture.webp?url';
 import gameCar from '../assets/happy-car.png?url';
 import SectionTitle from '../components/SectionTitle.astro';
@@ -53,9 +54,7 @@ const featuredTrack = site.tracks.find((track) => track.release);
   <section class="unit-hero">
     <div class="unit-hero-copy">
       <p class="eyebrow">
-        {site.artist.aesthetic}♡ {
-          t('DJありねぇ ＋ DJちゃな / B2B', 'DJ Arinee + DJ Chana / B2B')
-        }
+        {site.artist.aesthetic}♡ <DuoNames />
       </p>
       <h1>
         <span>{t('盛って、', 'Glam up.')}</span><br /><em
@@ -63,16 +62,15 @@ const featuredTrack = site.tracks.find((track) => track.release);
         >
       </h1>
       <p class="unit-intro">
-        {t('盛り髪、ピンク、ヒョウ柄。', 'Big hair. Pink. Leopard print.')}<br
-        />{
+        <strong>{site.artist.roles}</strong><br />{
           t(
-            '好きな自分で、爆音のど真ん中へ。',
-            'Be your boldest self, right in the middle of the sound.',
+            'B2Bで回して、曲もMVもゲームも作る！',
+            'We play back-to-back sets and make music, videos and games.',
           )
         }<br />{
           t(
-            '跳ねるビートもラップも、うちら全開。',
-            'Bouncing beats and our own rap. All of us, all the way.',
+            'テレビでもポッドキャストでも、うちら全開！',
+            'Catch us on TV or tune in to our podcast.',
           )
         }
       </p>
@@ -89,16 +87,22 @@ const featuredTrack = site.tracks.find((track) => track.release);
                 )
               : t('うちらの音楽', 'Our music')
           }</a
-        ><a class="hero-live-link" href={localizePath('/live/', locale)}
-          >{t('出演情報 ↗', 'Appearances ↗')}</a
         >
+        <div class="hero-media-links">
+          <a href={localizePath('/podcast/', locale)}
+            >{t('ポッドキャスト ↗', 'Podcast ↗')}</a
+          >
+          <a href={localizePath('/live/', locale)}
+            >{t('出演情報 ↗', 'Appearances ↗')}</a
+          >
+        </div>
       </div>
       <p class="hero-contact-links">
         <a href={site.bookingUrl} rel="noopener noreferrer"
           >{t('公式Instagram ↗', 'Official Instagram ↗')}</a
         >
         <a href={localizePath('/contact/', locale)}
-          >{t('出演依頼・お問い合わせ ↗', 'Bookings & contact ↗')}</a
+          >{t('出演・制作のご相談 ↗', 'Bookings & contact ↗')}</a
         >
       </p>
     </div>
@@ -227,7 +231,7 @@ const featuredTrack = site.tracks.find((track) => track.release);
   </section>
   <section class="section">
     <SectionTitle
-      label={t('次は、フロアで。', 'Next stop: the dance floor.')}
+      label={t('フロアでも、テレビでも！', 'On the dance floor and on TV')}
       title={t('出演情報', 'Appearances')}
       href={localizePath('/live/', locale)}
     /><Events period="upcoming" />

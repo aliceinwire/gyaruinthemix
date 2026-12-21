@@ -1,6 +1,8 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import DuoNames from '../components/DuoNames.astro';
 import { getSite } from '../data/site.mjs';
+import { gameEntryPath } from '../data/urls.mjs';
 import SoundIdentity from '../components/SoundIdentity.astro';
 import { getLocale, translator, localizePath } from '../data/i18n.mjs';
 const locale = getLocale(Astro.url.pathname);
@@ -20,39 +22,62 @@ const site = getSite(locale);
         /></picture
       >
     </div><div class="about-copy">
-      <p class="eyebrow">
-        {site.artist.aesthetic}{t('のDJユニット', ' DJ duo')}
-      </p><h1>
+      <p class="eyebrow">{site.artist.roles}</p><h1>
         {t('ふたりで、', 'Together,')}<br /><em
           >{t('もっと強く。', 'even bolder.')}</em
         >
       </h1><p>
         {
           t(
-            'ギャルインザミックス（GYARUINTHEMIX）は、DJありねぇとDJちゃなによるB2B\n        DJユニット。',
-            'GYARUINTHEMIX is the B2B DJ duo of DJ Arinee and DJ Chana.',
+            `ギャルインザミックスは、${site.artist.aesthetic}のふたり組！`,
+            'We’re GYARUINTHEMIX, a Heisei gyaru duo.',
+          )
+        }
+        <br /><DuoNames />
+      </p>
+      <p>
+        {
+          t(
+            '盛り髪もピンクもヒョウ柄も、好きなだけ盛るのがうちら流！ DJブースでは、ふたりで交互に曲をつなぐB2Bスタイルでフロアを沸かせるで',
+            'Big hair, pink and leopard print. We go all out for the things we love. In the booth we play back-to-back (B2B), taking turns picking the next track.',
           )
         }
       </p>
-      <SoundIdentity /><p>
-        {site.artist.genres.map((genre) => genre.label).join(t('と', ' and '))}{
-          t('。', '.')
-        }
-        {site.artist.bpm}
+      <SoundIdentity />
+      <p>
         {
           t(
-            'BPMで、フロアをぶちアゲ。跳ねるビートにラップを乗せて、平成ギャルのテンションをそのまま音に。',
-            'BPM to light up the dance floor. Rap over bouncing beats, with Heisei gyaru energy turned all the way up.',
+            '曲もMVも作るし、ゲームも作るで！ ドライブゲーム『',
+            'We make our own music, videos and games. In ',
           )
         }
-      </p><p>
-        {
+        <a href={gameEntryPath(locale)}>Happy Retro Bounce Reactor</a>{
           t(
-            '盛り髪も、ピンクも、ヒョウ柄も。好きなものは、好きなだけ盛る。かわいさも強さも譲らん、うちらのスタイル。',
-            "Big hair, pink, and leopard print. More of everything we love. Cute and bold, without compromise. That's our style.",
+            '』では、ありねぇが運転、ちゃながナビ！ 同名のMVもチェックしてな',
+            ', Arinee drives and Chana navigates. Check out the music video of the same name, too!',
           )
         }
-      </p><div class="profile-members">
+      </p>
+      <p>
+        <a href={localizePath('/live/', locale)}
+          >{
+            t(
+              'MBS「アキナのギャルしか勝たん」に出演！',
+              'We appeared on the MBS variety show アキナのギャルしか勝たん.',
+            )
+          }</a
+        >
+        {t('うちらの', ' Tune in to our ')}<a
+          href={localizePath('/podcast/', locale)}
+          >{t('ポッドキャスト', 'podcast')}</a
+        >{
+          t(
+            'では、ちゃなのボケとありねぇのツッコミを楽しんでな！',
+            ' for Chana’s jokes and Arinee’s quick comebacks.',
+          )
+        }
+      </p>
+      <div class="profile-members">
         {
           site.socials.slice(1).map((link) => (
             <a href={link.url} rel="noopener noreferrer">
@@ -61,12 +86,12 @@ const site = getSite(locale);
           ))
         }
       </div><a class="button" href={localizePath('/music/', locale)}
-        >{t('うちらの音楽 ↗', 'Our music ↗')}</a
+        >{t('うちらの楽曲とMV ↗', 'Music & videos ↗')}</a
       >{
         site.bookingUrl && (
           <p class="booking-link">
             <a href={localizePath('/contact/', locale)}>
-              {t('出演依頼・お問い合わせ ↗', 'Bookings & contact ↗')}
+              {t('出演・制作のご相談 ↗', 'Bookings & contact ↗')}
             </a>
           </p>
         )
