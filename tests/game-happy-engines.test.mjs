@@ -189,9 +189,15 @@ test('each engine level changes actual road and boost speed with a distinct top 
     ['super', 12, 384, 468, 6, 6, 'roadster'],
     ['rs', 15, 378, 486, 5, 7, 'sprint'],
     ['v8', 20, 415, 495, 6, 7, 'comet'],
+    ['twinScroll', 21, 430, 560, 8, 12, 'roadster'],
+    ['turboFive', 24, 445, 565, 7, 13, 'sprint'],
+    ['twinTurbo', 27, 460, 590, 8, 12, 'comet'],
+    ['raceFour', 32, 480, 570, 11, 9, 'roadster'],
+    ['raceSix', 35, 495, 585, 10, 9, 'sprint'],
+    ['superEight', 38, 510, 600, 9, 10, 'comet'],
   ]) {
     const { state, fit, finish } = workshop(car);
-    finish(45);
+    finish(60);
     if (price) assert.ok(fit(id));
     let previous = 0;
     for (let level = 0; level <= 10; level++) {
@@ -209,7 +215,7 @@ test('each engine level changes actual road and boost speed with a distinct top 
       assert.ok(fit(id));
     }
     assert.equal(fit(id), false);
-    assert.equal(state().shop.points, 45 - price - 22);
+    assert.equal(state().shop.points, 60 - price - 22);
   }
 });
 
@@ -228,7 +234,7 @@ test('a new engine accelerates smoothly from the existing speed and keeps the br
   assert.ok(launch.speed > 405 && launch.speed < 460);
 });
 
-test('the fastest boost keeps chain and slingshot gains, braking and ferry handling intact', () => {
+test('the V8 with overdrive keeps chain and slingshot gains, braking and ferry handling intact', () => {
   const { state, fit, finish, garage } = workshop('comet');
   finish(60);
   for (let i = 0; i <= 10; i++) assert.ok(fit('v8'));
@@ -297,4 +303,68 @@ test('engine and level split records stay separate and a high-speed road save re
   assert.deepEqual(restored.build.engine, build.engine);
   assert.equal(restored.speed, 565);
   assert.equal(restored.progress, run.progress);
+});
+
+test('the 40% gearbox scales tuned cruise and boost once, without changing the ferry', () => {
+  const { garage, state, finish, fit, rally, db, tour } = workshop('comet');
+  finish(106);
+  for (let i = 0; i <= 10; i++) assert.ok(fit('superEight'));
+  const bare = state().build;
+  assert.equal(bare.engine.cruise, 600);
+  assert.equal(bare.engine.boost, 700);
+  assert.ok(garage.fitPart('comet', 'gearbox', 'topSpeed', state().shop));
+  assert.ok(garage.fitPart('comet', 'brakeKit', 'ceramic', state().shop));
+  const { build } = createGarage(db, rally, tour).state();
+  assert.equal(build.engine.cruise, 840);
+  assert.equal(build.engine.boost, 980);
+  assert.equal(drive(build, {}, 840).speed, 840);
+  assert.equal(drive(build, { boost: true }, 980).speed, 980);
+  assert.ok(drive(build, {}, 600).progress > drive(bare, {}, 600).progress);
+  const { leg, turn } = CONTROL_WINDOWS[0];
+  for (const progress of [turn + 0.1, leg.helm + 1]) {
+    const extra = { progress, control: controlAt(progress).kind };
+    const speed = extra.control === 'car' ? 340 : 29;
+    const normal = drive(starterBuild, { boost: true }, speed, extra);
+    const tuned = drive(build, { boost: true }, speed, extra);
+    assert.equal(tuned.progress, normal.progress);
+    assert.equal(tuned.speed, normal.speed);
+  }
+  assert.ok(garage.fitPart('comet', 'gearbox', 'stock', state().shop));
+  assert.deepEqual(state().build.engine, bare.engine);
+  assert.ok(garage.fitPart('comet', 'gearbox', 'topSpeed', state().shop));
+  assert.deepEqual(state().build.engine, build.engine);
+});
+
+test('a four-digit rival burst can take a right exit and resume on the connector', () => {
+  const { garage, state, finish, fit } = workshop('comet');
+  finish(75);
+  for (let i = 0; i <= 10; i++) assert.ok(fit('twinTurbo'));
+  assert.ok(garage.fitPart('comet', 'gearbox', 'topSpeed', state().shop));
+  const { build } = state();
+  const run = createRun(null, stock, build);
+  const checkpoint = snapshot(run);
+  const peak = slingshotSpeed(build.engine.boost);
+  assert.equal(peak, 1054);
+  Object.assign(run, {
+    status: 'running',
+    elapsed: 12,
+    progress: SCENES[0].end - 2.01,
+    speed: peak,
+    duel: { phase: 'won', burst: 2 },
+    lane: 1,
+  });
+  step(run, { boost: true }, 0.04);
+  assert.equal(run.turn, 1);
+  run.lane = 0;
+  for (let i = 0; i < 6; i++) step(run, { boost: true }, 0.25);
+  assert.equal(run.speed, peak);
+  run.duel = null;
+  const save = roadSnapshot(run, checkpoint);
+  assert.ok(save?.road);
+  const restored = createRun(save, stock, build);
+  assert.ok(restored.resumedRoad);
+  assert.equal(restored.speed, peak);
+  assert.equal(restored.turn, 1);
+  save.road.speed = peak + 1;
+  assert.ok(!createRun(save, stock, build).resumedRoad);
 });

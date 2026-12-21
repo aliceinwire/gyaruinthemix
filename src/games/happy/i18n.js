@@ -185,6 +185,14 @@ export const COPY = {
     confirmBuild: 'この車を組み直す',
     carBest: 'この車のベスト',
     garage: 'ガレージ',
+    hardReset: '全データリセット',
+    resetTitle: '進行データを全部消す？',
+    resetDescription:
+      'このブラウザの途中セーブ、車、パーツ、記録、スタンプ、ラジオなど、ゲームの進行データが全部消えるで。元には戻せへんで。言語と操作設定はそのままやで',
+    resetCancel: 'やめる',
+    resetConfirm: 'すべて消す',
+    resetFailed:
+      'リセットを完了できへんかったで。ブラウザの保存設定を確認して、もう一度試してな',
     tankUnlocked: 'リザーブタンク解放',
     cityStamps: '街のスタンプ',
     newStamp: 'スタンプ獲得',
@@ -511,6 +519,14 @@ export const COPY = {
     confirmBuild: 'Rebuild this car',
     carBest: 'Car best',
     garage: 'Garage',
+    hardReset: 'Hard reset',
+    resetTitle: 'Erase all progress?',
+    resetDescription:
+      'Permanently delete all Bounce Reactor progress in this browser, including the current drive, cars, parts, records, stamps and radio unlocks. Language and control settings stay. This cannot be undone.',
+    resetCancel: 'Cancel',
+    resetConfirm: 'Erase all progress',
+    resetFailed:
+      'Reset incomplete. Check browser storage permissions and try again.',
     tankUnlocked: 'Reserve tank unlocked',
     cityStamps: 'City stamps',
     newStamp: 'New stamp',
@@ -845,6 +861,14 @@ export const COPY = {
     confirmBuild: 'Ricostruisci questa auto',
     carBest: 'Record auto',
     garage: 'Officina',
+    hardReset: 'Ripristino totale',
+    resetTitle: 'Cancellare tutti i progressi?',
+    resetDescription:
+      'Tutti i progressi di Bounce Reactor in questo browser verranno cancellati, inclusi viaggio, auto, ricambi, record, timbri e radio. Lingua e comandi resteranno invariati. Non puoi annullare questa operazione.',
+    resetCancel: 'Annulla',
+    resetConfirm: 'Cancella tutto',
+    resetFailed:
+      'Ripristino incompleto. Controlla le autorizzazioni di archiviazione del browser e riprova.',
     tankUnlocked: 'Serbatoio di riserva sbloccato',
     cityStamps: 'Timbri delle città',
     newStamp: 'Nuovo timbro',

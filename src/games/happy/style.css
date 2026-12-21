@@ -1262,7 +1262,8 @@ body[data-screen='crashed'] .start-actions {
   }
 }
 
-#garage-dialog {
+#garage-dialog,
+#reset-dialog {
   color: inherit;
   background: #1e1225;
   border: 1px solid #895475;
@@ -1272,7 +1273,8 @@ body[data-screen='crashed'] .start-actions {
   padding: 1rem;
   overscroll-behavior: contain;
 }
-#garage-dialog::backdrop {
+#garage-dialog::backdrop,
+#reset-dialog::backdrop {
   background: #100817d9;
 }
 #garage-dialog section {
@@ -1400,6 +1402,34 @@ body[data-screen='crashed'] .start-actions {
   border-top: 1px solid var(--line);
   padding-block: 0.7rem;
 }
+#garage-reset-trigger {
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  touch-action: manipulation;
+  user-select: none;
+}
+#hard-reset {
+  margin-bottom: 0.75rem;
+}
+#reset-dialog h2 {
+  margin: 0;
+}
+#reset-dialog p {
+  line-height: 1.5;
+}
+#reset-dialog > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+#hard-reset,
+#reset-confirm,
+#reset-failed {
+  color: #ffb3ce;
+  border-color: var(--pink);
+}
 #garage-drive {
   width: 100%;
   margin-bottom: 0.7rem;
@@ -1430,9 +1460,6 @@ body[data-screen='crashed'] .start-actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.35rem;
-}
-#part-slots button:first-child {
-  grid-column: 1 / -1;
 }
 #part-slots small {
   display: block;
@@ -1468,6 +1495,7 @@ body[data-screen='crashed'] .start-actions {
   border-color: var(--pink);
 }
 #engine-shop [data-item] {
+  overflow-wrap: anywhere;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(5.5rem, 35%);
   align-items: center;

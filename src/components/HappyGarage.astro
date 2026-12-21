@@ -18,9 +18,23 @@ for (const [name, landmark] of Object.entries(JAPAN_STAMPS))
 
 <dialog id="garage-dialog" aria-labelledby="garage-title">
   <header class="share-header">
-    <h2 id="garage-title" data-copy="garage">ガレージ</h2>
+    <h2 id="garage-title">
+      <button
+        id="garage-reset-trigger"
+        type="button"
+        data-copy="garage"
+        aria-controls="hard-reset"
+        aria-expanded="false">ガレージ</button
+      >
+    </h2>
     <form method="dialog"><button data-copy="shareClose">閉じる</button></form>
   </header>
+  <button
+    id="hard-reset"
+    type="button"
+    data-copy="hardReset"
+    aria-haspopup="dialog"
+    hidden></button>
   <button class="primary" id="garage-drive" type="button"></button>
   <p data-copy="clubTour" class="tour-guide"></p>
   <fieldset class="garage-bays">
@@ -301,4 +315,18 @@ for (const [name, landmark] of Object.entries(JAPAN_STAMPS))
       }
     </ul>
   </details>
+</dialog>
+
+<dialog
+  id="reset-dialog"
+  aria-labelledby="reset-title"
+  aria-describedby="reset-description"
+>
+  <h2 id="reset-title" data-copy="resetTitle"></h2>
+  <p id="reset-description" data-copy="resetDescription"></p>
+  <p id="reset-failed" data-copy="resetFailed" role="alert" hidden></p>
+  <div>
+    <button type="button" id="reset-cancel" data-copy="resetCancel"></button>
+    <button type="button" id="reset-confirm" data-copy="resetConfirm"></button>
+  </div>
 </dialog>

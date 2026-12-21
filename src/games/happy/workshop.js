@@ -70,6 +70,12 @@ export function readShop(value, earned, car) {
       if (rest.length || id === 'stock' || !fits(car, slot, id)) return initial;
       minimum += CATALOG[slot][id].price;
     }
+    // Existing garages predate the brake kit slot.
+    if (
+      !Object.hasOwn(fitted, 'brakeKit') &&
+      !owned.some((item) => item.startsWith('brakeKit.'))
+    )
+      fitted.brakeKit = 'stock';
     if (spent < minimum || Object.keys(fitted).length !== SLOTS.length)
       return initial;
     for (const slot of SLOTS) {

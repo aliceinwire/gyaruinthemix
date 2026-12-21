@@ -678,10 +678,14 @@ function tick(run, input, dt) {
     run.exitTime > 0
       ? 0.36 * run.build.acceleration + (launching ? 0.85 : 0)
       : 0;
+  // A taller ratio already raises the target in the acceleration curve.
+  // Normalize its launch force so a speed gain doesn't also add torque.
+  const acceleration =
+    (1 + (parts?.acceleration ?? 0) / 100) /
+    (1 + (parts?.speedPercent ?? 0) / 100);
   const response =
     run.speed < targetSpeed
-      ? ((freeBoost ? 3 : 0.95) + exitResponse) *
-        (1 + (parts?.acceleration ?? 0) / 100)
+      ? ((freeBoost ? 3 : 0.95) + exitResponse) * acceleration
       : driving && input.brake
         ? 3 * (1 + (brakeBonus(run.build.brakes) + (parts?.braking ?? 0)) / 100)
         : 3;

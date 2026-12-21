@@ -1881,14 +1881,11 @@ async function makeRenderer(canvas) {
     text(ctx, 'CHANA', 248, 289, 9);
     const aboard =
       m.boat.active && ['sailing', 'docking', 'to-car'].includes(m.boat.phase);
-    text(
-      ctx,
-      String(aboard ? Math.round(m.boat.speed) : m.speed).padStart(3, '0'),
-      143,
-      287,
-      29,
-      2,
+    const speed = String(aboard ? Math.round(m.boat.speed) : m.speed).padStart(
+      3,
+      '0',
     );
+    text(ctx, speed, 161 - speed.length * 6, 287, 29, 2);
     text(ctx, aboard ? 'KN' : 'KM/H', aboard ? 155 : 149, 307, 21);
     for (let i = 0; i < 12; i++) {
       const h =
