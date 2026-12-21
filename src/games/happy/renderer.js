@@ -2398,11 +2398,37 @@ async function makeRenderer(canvas) {
       );
       g.restore();
     },
+    drawPaintPreview(target, { id, generation }, livery) {
+      const { sideCar, cars, closeup } = carArt({ id, generation, livery });
+      const g = target.getContext('2d');
+      const color = dep8.rebuildColor(id, generation);
+      g.clearRect(0, 0, target.width, target.height);
+      g.imageSmoothingEnabled = false;
+      // Both views share a floor. Integer scales keep the pinstripes sharp.
+      for (const [sprite, x, scale] of [
+        [closeup ?? sideCar, 8, closeup ? 1 : 3],
+        [cars[0], 248, 2],
+      ]) {
+        const w = sprite.width * scale,
+          h = sprite.height * scale;
+        const floor = 84;
+        g.save();
+        g.translate(x, floor);
+        g.scale(1, -1);
+        g.globalAlpha = 0.2;
+        g.drawImage(sprite, 0, -h, w, h);
+        g.restore();
+        g.fillStyle = '#100c21';
+        g.fillRect(x + 8, floor - 3, w - 16, 5);
+        if (color) dep8.drawUnderglow(g, x + w / 2, floor, w - 18, color);
+        g.drawImage(sprite, x, floor - h, w, h);
+      }
+    },
     drawGarageCar(target, id, generation = 0, livery, project) {
-      const sprite = projectBody(
-        carArt({ id, generation, livery }),
-        project,
-      ).sideCar;
+      const body = carArt({ id, generation, livery });
+      const sprite = project
+        ? projectBody(body, project).sideCar
+        : (body.closeup ?? body.sideCar);
       const g = target.getContext('2d');
       g.clearRect(0, 0, target.width, target.height);
       g.imageSmoothingEnabled = false;

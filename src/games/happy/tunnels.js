@@ -34,7 +34,9 @@ export const TUNNELS = definitions.map(([city, from, to, kind, side], id) => {
     endTime,
     start: R.distanceAt(startTime) + R.PLAYER_Z,
     end: R.distanceAt(endTime) + R.PLAYER_Z,
-    openSide: scene.shore ? -1 : 1,
+    // A split road has another tunnel on the inside of the bend.
+    // Face the columns out over the valley, clear of the other bore.
+    openSide: kind === 'gallery' && fork ? side : scene.shore ? -1 : 1,
   });
 });
 const selected = (tunnel, choices) =>

@@ -1667,6 +1667,25 @@ body[data-screen='crashed'] .start-actions {
 #paint-label {
   color: #b8f1ef;
 }
+#paint-label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  margin-block: 0.75rem;
+  gap: 0.5rem;
+}
+#paint-preview {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 0.35rem;
+  background:
+    linear-gradient(transparent 78%, #ff71ae 78% 79%, #301936 79%, #1c1227),
+    repeating-linear-gradient(0deg, #10082638 0 1px, transparent 1px 5px),
+    linear-gradient(#17102a, #603257);
+  image-rendering: pixelated;
+}
 .rival-rewards {
   padding-inline-start: 1.4rem;
   line-height: 1.45;
