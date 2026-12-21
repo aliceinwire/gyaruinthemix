@@ -42,6 +42,8 @@ export function createRally(storage) {
       !build ||
       (build.id === 'roadster' &&
         !extra &&
+        !build.engine &&
+        !build.parts &&
         !build.steering &&
         !build.acceleration &&
         build.specialty === 'standard');
@@ -55,6 +57,10 @@ export function createRally(storage) {
           build.acceleration,
           build.specialty,
           ...(extra ? levels : []),
+          ...(build.engine
+            ? ['engine', build.engine.id, build.engine.level]
+            : []),
+          ...(build.parts ? ['parts', build.parts.key] : []),
         ].join('.');
   };
   const trialBest = (name, tank, build) =>

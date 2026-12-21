@@ -3,6 +3,7 @@ import HappyClub from './HappyClub.astro';
 import { REGION_NAMES } from '../games/happy/tour.js';
 import { RIVALS } from '../games/happy/rivals.js';
 import { CARS, PARTS } from '../games/happy/garage.js';
+import { SLOTS } from '../games/happy/parts.js';
 import { REWARDS, THRESHOLDS } from '../games/happy/rebuild.js';
 import { ALL_CITIES } from '../games/happy/itinerary.js';
 import { LANDMARKS } from '../games/happy/landmarks.js';
@@ -51,6 +52,48 @@ for (const [name, landmark] of Object.entries(JAPAN_STAMPS))
     }
   </fieldset>
   <p id="garage-exits"></p>
+  <details id="engine-shop" class="garage-accessory">
+    <summary>
+      <strong data-copy="engineShop">パーツショップ</strong>
+      <b id="engine-points"></b>
+      <span id="engine-current" aria-live="polite"></span>
+    </summary>
+    <p id="part-guide"></p>
+    <div id="part-slots">
+      {
+        SLOTS.map((slot) => (
+          <button type="button" data-slot={slot}>
+            <small data-copy={'slot_' + slot} />
+            <span />
+          </button>
+        ))
+      }
+    </div>
+    <p id="part-stats" aria-live="polite"></p>
+    <strong id="part-heading"></strong>
+    <div id="part-options"></div>
+    <template id="part-row">
+      <div data-item>
+        <div>
+          <strong></strong>
+          <small class="engine-level"></small>
+          <span class="engine-speed"></span>
+          <small class="engine-gain"></small>
+        </div>
+        <button type="button"></button>
+      </div>
+    </template>
+    <div id="swap-warning" hidden>
+      <p id="swap-message" role="alert"></p>
+      <button type="button" id="cancel-swap" data-copy="cancelSwap"></button>
+      <button
+        type="button"
+        id="confirm-swap"
+        data-copy="confirmSwap"
+        aria-describedby="swap-message"></button>
+    </div>
+    <p id="engine-error" role="alert" hidden data-copy="rebuildFailed"></p>
+  </details>
   <details class="garage-accessory">
     <summary data-copy="chainHeading">バウンスチェイン</summary>
     <p id="chain-guide"></p>

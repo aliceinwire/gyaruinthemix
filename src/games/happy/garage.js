@@ -1,6 +1,8 @@
 import { cityNamed } from './itinerary.js';
 import { RIVALS, TITLE_WINS, tourRivals } from './rivals.js';
 import { profileStorage } from './profile-storage.js';
+import { equipment } from './parts.js';
+import { changePart, readShop } from './workshop.js';
 import {
   REWARDS,
   baseRanks,
@@ -46,6 +48,37 @@ export function createGarage(storage, rally, tour) {
     const car = db.read('selected');
     return owns(car) ? car : 'roadster';
   }
+  function cityProgress(car, generation) {
+    const progress = { ...baseLevels };
+    let finishes = 0;
+    for (const key of db.keys('clear.')) {
+      const value = db.read(key);
+      if (!value?.startsWith(car + '.')) continue;
+      const [, round, ...entries] = value.split('.');
+      if (!/^\d+$/.test(round) || Number(round) > generation) continue;
+      const max = tuningThresholds(Number(round)).at(-1);
+      let earned = entries.length === 1 && entries[0] === 'engine';
+      // Old receipts repeat a part once per point. Newer ones store counts.
+      for (const entry of entries) {
+        const [part, count = '1'] = entry.split(':');
+        const points = Number(count);
+        if (
+          !PARTS.includes(part) ||
+          !Number.isSafeInteger(points) ||
+          points <= 0 ||
+          points > max
+        )
+          continue;
+        earned = true;
+        if (Number(round) === generation)
+          progress[part] = Math.min(max, progress[part] + points);
+      }
+      // One parts point per driven city across all generations, excluding
+      // Chana's training of a parked car.
+      if (earned && !key.startsWith('clear.crew.')) finishes++;
+    }
+    return { progress, finishes };
+  }
   function state(car = active()) {
     const rebuilds = [0, 1, 2]
       .map((round) => db.read(car + '.rebuild.' + round))
@@ -57,35 +90,15 @@ export function createGarage(storage, rally, tour) {
     const unlocks = rebuilds.filter((perk) => perk !== 'draftKit');
     const draftKit = rebuilds.includes('draftKit');
     const wins = db.keys('rival.' + car + '.').length;
-    const progress = { ...baseLevels };
-    const group = car + '.' + generation + '.';
-    for (const key of db.keys('clear.')) {
-      const value = db.read(key);
-      if (value?.startsWith(group)) {
-        // Old receipts list a part once per point. Later generations store
-        // counts so a single receipt never needs thousands of part names.
-        for (const entry of value.slice(group.length).split('.')) {
-          const [part, count = '1'] = entry.split(':');
-          const points = Number(count);
-          if (
-            PARTS.includes(part) &&
-            Number.isSafeInteger(points) &&
-            points > 0 &&
-            points <= thresholds.at(-1)
-          )
-            progress[part] = Math.min(
-              thresholds.at(-1),
-              progress[part] + points,
-            );
-        }
-      }
-    }
+    const { progress, finishes } = cityProgress(car, generation);
     // Earlier builds stored preferences without a generation prefix.
     const selected =
       db.read(slots(car, generation) + 'specialty') ??
       db.read(car + '.specialty');
+    const shop = readShop(db.read(car + '.engines'), finishes, car);
     const build = {
       id: car,
+      ...equipment(shop),
       ...(draftKit ? { draftKit: true } : {}),
       ...Object.fromEntries(
         PARTS.map((part) => [part, rankAt(progress[part], thresholds)]),
@@ -125,6 +138,7 @@ export function createGarage(storage, rally, tour) {
     if (wins >= TITLE_WINS && !draftKit) choices.push('draftKit');
     return {
       build,
+      shop,
       thresholds,
       progress,
       total,
@@ -192,6 +206,17 @@ export function createGarage(storage, rally, tour) {
     select(car) {
       if (owns(car)) db.write('selected', car);
     },
+    fitPart(car, slot, id, expected, confirmReset) {
+      if (!owns(car)) return false;
+      const next = changePart(
+        state(car).shop,
+        slot,
+        id,
+        expected,
+        confirmReset,
+      );
+      return Boolean(next && db.commit(car + '.engines', JSON.stringify(next)));
+    },
     target(car, part) {
       if (
         owns(car) &&
@@ -227,11 +252,7 @@ export function createGarage(storage, rally, tour) {
       if (!owns(build.id)) return null;
       const before = state(build.id);
       const receipt = 'clear.' + driveId + '.' + index;
-      if (
-        !before.target ||
-        before.build.generation !== build.generation ||
-        db.read(receipt)
-      )
+      if (before.build.generation !== build.generation || db.read(receipt))
         return null;
       const awards = [];
       let remaining = finishPoints(build.generation, newStamp);
@@ -254,6 +275,8 @@ export function createGarage(storage, rally, tour) {
       const parts = awards.flatMap(({ part, points }) =>
         build.generation > 3 ? part + ':' + points : Array(points).fill(part),
       );
+      // A fully tuned car still earns a parts point for each city.
+      if (!parts.length) parts.push('engine');
       db.write(receipt, [build.id, build.generation, ...parts].join('.'));
       const earned = awards.reduce((sum, award) => sum + award.points, 0);
       return {

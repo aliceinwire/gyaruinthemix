@@ -1,3 +1,4 @@
+import { shopCopy } from './workshop-copy.js';
 import { japanCopy } from './japan-copy.js';
 import { clubCopy } from './club-copy.js';
 import { eventCopy } from './chain-events.js';
@@ -7,6 +8,7 @@ export const COPY = {
     ...eventCopy.ja,
     ...clubCopy.ja,
     ...japanCopy.ja,
+    ...shopCopy.ja,
     perfectGoal:
       'エリア優勝、全カラー、3人それぞれの後ろについて追い抜き成功でパーフェクトツアーやで',
     perfectPasses: 'あと{names}の後ろについて、合図で車線を変えてな',
@@ -325,6 +327,7 @@ export const COPY = {
     ...eventCopy.en,
     ...clubCopy.en,
     ...japanCopy.en,
+    ...shopCopy.en,
     perfectGoal:
       'For a Perfect Tour, win the championship, collect all three colors and slingshot past each rival.',
     perfectPasses: 'Draft and pass on cue against {names}.',
@@ -652,6 +655,7 @@ export const COPY = {
     ...eventCopy.it,
     ...clubCopy.it,
     ...japanCopy.it,
+    ...shopCopy.it,
     perfectGoal:
       'Per il Tour perfetto vinci il campionato, sblocca le tre livree e supera ogni rivale sfruttando la scia.',
     perfectPasses: 'Segui e supera al segnale le rivali rimaste ({names}).',

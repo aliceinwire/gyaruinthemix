@@ -1,4 +1,5 @@
 import { drawCrown } from './car-evolution.js';
+import { engineControls } from './engine-ui.js';
 import { LIVERY_WINS, REGION_GOAL } from './tour.js';
 import { RIVALS, TITLE_WINS } from './rivals.js';
 import { REWARDS, tuningThresholds } from './rebuild.js';
@@ -60,6 +61,7 @@ export function tuningGoal({ target, build, progress, thresholds }, t) {
 }
 
 export function garageControls({ garage, tour, rally, t, changed, locks }) {
+  const refreshEngines = engineControls({ garage, t, changed, locks });
   let shown,
     locked = false;
   function options(select, values, selected) {
@@ -89,6 +91,7 @@ export function garageControls({ garage, tour, rally, t, changed, locks }) {
     const state = garage.state(car);
     shown = state.build;
     locked = freeze;
+    refreshEngines(state, freeze);
     for (const id of CARS) {
       const input = document.querySelector(
         '[name="garage-car"][value="' + id + '"]',
