@@ -1,5 +1,6 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import DuoNames from '../components/DuoNames.astro';
 import { getSite } from '../data/site.mjs';
 import { getLocale, translator } from '../data/i18n.mjs';
 const locale = getLocale(Astro.url.pathname);
@@ -18,7 +19,7 @@ const site = getSite(locale);
   )}
 >
   <section class="page-heading">
-    <p class="eyebrow">{t('DJありねぇ ＋ DJちゃな', 'DJ Arinee + DJ Chana')}</p>
+    <p class="eyebrow"><DuoNames /></p>
     <h1>
       {t('出演・制作の', 'Bookings & ')}<em class="contact-emphasis"
         >{t('ご相談', 'contact')}</em

@@ -334,6 +334,15 @@ async function inspect(page, pathname, width) {
       (await release.textContent()).includes(`v${releaseVersion}`),
     label + ' release version beside footer credits',
   );
+  if (['/', '/en/'].includes(pathname)) {
+    const names = await page.locator('.unit-hero .duo-names').boundingBox();
+    const heart = await page.locator('.chrome-heart').boundingBox();
+    check(
+      names.x + names.width <= heart.x || names.y + names.height <= heart.y,
+      label + ' decorative heart clears the names and comedy roles',
+      { names, heart },
+    );
+  }
   if (width > 760 && ['/', '/en/'].includes(pathname)) {
     const geometry = await page.evaluate(() => ({
       logoTop: document.querySelector('.hero-brand').getBoundingClientRect()
@@ -400,6 +409,23 @@ async function inspect(page, pathname, width) {
         (await page.locator('main').innerText()).includes(roles),
         label + ' shows all artist roles in the page content',
       );
+      const members = page.locator('main .duo-names .member');
+      const pairs = en
+        ? [
+            ['DJ Chana', 'Boke'],
+            ['DJ Arinee', 'Tsukkomi'],
+          ]
+        : [
+            ['DJちゃな', 'ボケ'],
+            ['DJありねぇ', 'ツッコミ'],
+          ];
+      for (const [name, role] of pairs) {
+        const badge = members.filter({ hasText: name }).locator('.role');
+        check(
+          (await badge.isVisible()) && (await badge.innerText()) === role,
+          label + ' pairs ' + name + ' with ' + role,
+        );
+      }
       if (base === '/' || base === '/about/') {
         const share = page.locator('meta[property="og:description"]');
         check(

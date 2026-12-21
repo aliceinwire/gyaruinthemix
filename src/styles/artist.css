@@ -243,7 +243,7 @@
 .chrome-heart {
   position: absolute;
   top: 40px;
-  left: 44%;
+  left: 46%;
   z-index: 1;
   font-family: Arial, sans-serif;
   font-size: 9rem;
@@ -1040,10 +1040,10 @@
     left: 2%;
   }
   .chrome-heart {
-    top: 58px;
+    top: 88px;
     right: 6%;
     left: auto;
-    font-size: 6.5rem;
+    font-size: min(6.5rem, 20vw);
     opacity: 0.9;
   }
   .leopard-ribbon > div {

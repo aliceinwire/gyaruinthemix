@@ -1,5 +1,6 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import DuoNames from '../components/DuoNames.astro';
 import PodcastSubscribe from '../components/PodcastSubscribe.astro';
 import data from '../../config/podcast.json';
 import {
@@ -170,14 +171,12 @@ const mailto = `mailto:${encodeURIComponent(email).replace('%40', '@')}`;
     <div class="section podcast-hosts-inner">
       <div>
         <p class="eyebrow">MEET THE HOSTS</p>
-        <h2 id="hosts-title">
-          {t('DJありねぇ × DJちゃな', 'DJ Arinee × DJ Chana')}
-        </h2>
+        <h2 id="hosts-title"><DuoNames /></h2>
         <p><strong>{site.artist.roles}</strong></p>
         <p>
           {
             t(
-              '食レポのはずが、まだ食べてへんのに「おいしい！」ってどういうこと？ ちゃながボケて、ありねぇがツッコむ、うちらの普段のノリをそのままお届けするで！',
+              '食レポのはずが、まだひと口も食べてへんのに「おいしい！」ってどういうこと？ うちらの普段の掛け合いをそのままお届けするで！',
               'How do you know it’s delicious if you haven’t taken a bite yet? That’s how we do food reviews. Chana cracks the jokes and Arinee comes right back at her.',
             )
           }

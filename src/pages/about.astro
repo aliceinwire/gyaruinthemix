@@ -1,5 +1,6 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import DuoNames from '../components/DuoNames.astro';
 import { getSite } from '../data/site.mjs';
 import { gameEntryPath } from '../data/urls.mjs';
 import SoundIdentity from '../components/SoundIdentity.astro';
@@ -28,10 +29,11 @@ const site = getSite(locale);
       </h1><p>
         {
           t(
-            `ギャルインザミックスは、DJありねぇとDJちゃなによる${site.artist.aesthetic}ユニット`,
-            'We’re DJ Arinee and DJ Chana, the Heisei gyaru duo behind GYARUINTHEMIX.',
+            `ギャルインザミックスは、${site.artist.aesthetic}のふたり組！`,
+            'We’re GYARUINTHEMIX, a Heisei gyaru duo.',
           )
         }
+        <br /><DuoNames />
       </p>
       <p>
         {

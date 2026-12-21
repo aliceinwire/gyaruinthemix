@@ -1,5 +1,6 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import DuoNames from '../components/DuoNames.astro';
 import cover from '../assets/gyaru-culture.webp?url';
 import gameCar from '../assets/happy-car.png?url';
 import SectionTitle from '../components/SectionTitle.astro';
@@ -53,9 +54,7 @@ const featuredTrack = site.tracks.find((track) => track.release);
   <section class="unit-hero">
     <div class="unit-hero-copy">
       <p class="eyebrow">
-        {site.artist.aesthetic}♡ {
-          t('DJありねぇ ＋ DJちゃな', 'DJ Arinee + DJ Chana')
-        }
+        {site.artist.aesthetic}♡ <DuoNames />
       </p>
       <h1>
         <span>{t('盛って、', 'Glam up.')}</span><br /><em
