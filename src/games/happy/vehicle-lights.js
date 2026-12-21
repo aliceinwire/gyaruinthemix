@@ -1,3 +1,4 @@
+import { finishes } from './rival-finish.js';
 import * as canvasApi from './canvas.js';
 const { createCanvas } = canvasApi;
 const REAR_LAMPS = [
@@ -189,6 +190,9 @@ export function drawBrakeLights(ctx, pose, left, top) {
 
 // Rear lamp centres as fractions of each traffic sprite's width and height.
 const CONTACT_LAMPS = {
+  ...Object.fromEntries(
+    Object.entries(finishes).map(([id, style]) => [id, style.lamps]),
+  ),
   0: [0.15, 0.6],
   1: [0.16, 0.55],
   2: [0.17, 0.6],
@@ -199,6 +203,35 @@ const CONTACT_LAMPS = {
   aya: [0.13, 0.57],
   rin: [0.22, 0.68],
 };
+
+// A steady indicator shows the gap the driver is taking. Sprint jets scale
+// with the rear sprite and stay on the exhausts as the car pulls away.
+export function drawRivalSkill(ctx, rival, signal, width, height, reduced) {
+  if (width < 12) return;
+  if (signal) {
+    const [u, v] = CONTACT_LAMPS[rival.id];
+    const x = Math.round(signal * (0.5 - u) * width);
+    const y = Math.round((v - 0.5) * height);
+    const radius = Math.max(1, Math.round(width * 0.05));
+    ctx.fillStyle = '#ff911b';
+    ctx.fillRect(x - radius, y - 1, radius * 2 + 1, 3);
+    ctx.fillStyle = '#fff9ad';
+    ctx.fillRect(x - radius + 1, y, radius * 2 - 1, 1);
+  } else if (rival.sprint) {
+    const scale = width / rival.width;
+    const offset = Math.round(width / 2 - 10 * scale);
+    const y = Math.round(height / 2 - 5 * scale);
+    const length = Math.max(2, Math.round(scale * (reduced ? 4 : 11)));
+    const radius = Math.max(1, Math.round(scale * 2));
+    for (const x of [-offset, offset]) {
+      ctx.fillStyle = rival.color;
+      ctx.fillRect(x - radius, y, radius * 2 + 1, Math.ceil(length * 0.6));
+      ctx.fillRect(x, y, 1, length);
+      ctx.fillStyle = '#fff7be';
+      ctx.fillRect(x - radius + 1, y, radius * 2 - 1, Math.ceil(length * 0.45));
+    }
+  }
+}
 
 export function drawImpactLights(ctx, model, width, height) {
   if (width < 12) return;

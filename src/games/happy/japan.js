@@ -11,6 +11,7 @@ import {
 import { restoreResults } from './results.js';
 import { cityEvent } from './chain-events.js';
 import { CARS } from './garage.js';
+import { RIVALS } from './rival-roster.js';
 
 export const chapters = Object.keys(JAPAN_SCENES);
 const validGoal = (goal) => [0, 1, 2].includes(goal);
@@ -97,7 +98,7 @@ export function createJapan(storage) {
         CARS.includes(id) &&
         Number.isSafeInteger(generation) &&
         generation >= 0 &&
-        ['stock', 'miki', 'aya', 'rin'].includes(livery) &&
+        (livery === 'stock' || RIVALS.some((r) => r.id === livery)) &&
         (!project ||
           ([0, 1, 2].includes(project.model) &&
             [0, 1, 2].includes(project.stage)))

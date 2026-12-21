@@ -1,4 +1,5 @@
 import { createCanvas } from './canvas.js';
+import { finishes, signature } from './rival-finish.js';
 
 // The door spans 31 by 10 pixels on the road. Work at garage scale so the
 // metallic edges, petal veins and the fold in the flag survive a close-up.
@@ -74,7 +75,7 @@ function gold(x, y) {
 const motifs = { miki: hibiscus, aya: checkers, rin: gold };
 
 export function paintDoor(sideCar, livery) {
-  const motif = motifs[livery];
+  const motif = motifs[livery] ?? ((x, y) => signature(finishes[livery], x, y));
   const scale = 3;
   const closeup = createCanvas(sideCar.width * scale, sideCar.height * scale);
   const g = closeup.getContext('2d');

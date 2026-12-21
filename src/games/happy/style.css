@@ -1782,16 +1782,21 @@ body[data-screen='crashed'] .start-actions {
   border-radius: 4px;
 }
 .rival-badge img {
-  grid-row: 1 / 3;
+  grid-row: 1 / 4;
   align-self: center;
   image-rendering: pixelated;
 }
-.rival-badge:has([data-copy][hidden]) b {
-  grid-row: 1 / 3;
-  align-self: center;
+.rival-badge [data-copy$='Line'] {
+  grid-column: 1 / -1;
+  padding-top: 4px;
 }
-.rival-badge [data-copy] {
+.rival-badge .rival-skill {
   color: var(--cyan);
+}
+.rival-badge .rival-speed {
+  font-size: 0.72rem;
+  color: #ffd9e8;
+  font-variant-numeric: tabular-nums;
 }
 .region-list {
   display: grid;

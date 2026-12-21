@@ -55,6 +55,14 @@ export function roadDuel(duel, scene) {
     if (Number.isFinite(duel[key])) copy[key] = duel[key];
   for (const key of ['passDirection', 'preview'])
     if (duel[key] === 'left' || duel[key] === 'right') copy[key] = duel[key];
+  const skill = (scene ? rival : duel.rival).skill;
+  const laneTarget = duel.skillLane;
+  if (
+    (skill === 'dodge' && [-1, 1].includes(laneTarget)) ||
+    (skill === 'escape' && laneTarget === 0) ||
+    (skill === 'sweep' && [0, -1].includes(laneTarget))
+  )
+    copy.skillLane = laneTarget;
   if (phase === 'ready' && !copy.passDirection) copy.phase = 'drafting';
   for (const key of ['closed', 'teammate', 'assisted', 'touching'])
     if (duel[key] === true) copy[key] = true;
@@ -126,7 +134,7 @@ export function restoreRoadActivity(run, road) {
   if (series) {
     const state = club.series;
     state.passes = count(series.passes, 4);
-    state.beaten = drivers(series.beaten);
+    state.beaten = drivers(series.beaten).slice(0, 3);
     state.locked = series.locked === true;
     state.encountered = series.encountered === true;
     state.won = series.won === true;

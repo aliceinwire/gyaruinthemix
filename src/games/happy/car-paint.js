@@ -1,4 +1,6 @@
 import { REAR_LAMPS } from './vehicle-lights.js';
+import { CHALLENGERS } from './rival-roster.js';
+import { panelTones } from './rival-finish.js';
 
 // The parked sprite includes the crew. The gaps between their legs and
 // between the two figures still show the doors and rocker panel.
@@ -35,6 +37,9 @@ const panels = {
   ]),
 };
 const paint = {
+  ...Object.fromEntries(
+    CHALLENGERS.map(({ id, color }) => [id, panelTones(color)]),
+  ),
   sprint,
   miki: [
     0x320e34, 0x510f46, 0x7f0c48, 0xa80e54, 0xd71b62, 0xf73975, 0xff6992,

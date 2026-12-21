@@ -1,3 +1,4 @@
+import { rivalCopy } from './rival-copy.js';
 import { shopCopy } from './workshop-copy.js';
 import { japanCopy } from './japan-copy.js';
 import { clubCopy } from './club-copy.js';
@@ -5,12 +6,13 @@ import { eventCopy } from './chain-events.js';
 
 export const COPY = {
   ja: {
+    ...rivalCopy.ja,
     ...eventCopy.ja,
     ...clubCopy.ja,
     ...japanCopy.ja,
     ...shopCopy.ja,
     perfectGoal:
-      'エリア優勝、全カラー、3人それぞれの後ろについて追い抜き成功でパーフェクトツアーやで',
+      'エリア優勝、ミキ・アヤ・リンのカラー、3人それぞれの後ろについて追い抜き成功でパーフェクトツアーやで',
     perfectPasses: 'あと{names}の後ろについて、合図で車線を変えてな',
     allPasses: '3人とも追い抜き成功！',
     chainHeading: 'バウンスチェインの遊び方',
@@ -331,12 +333,13 @@ export const COPY = {
     fallback: 'ブラウザでCanvasを有効にして遊んでな。',
   },
   en: {
+    ...rivalCopy.en,
     ...eventCopy.en,
     ...clubCopy.en,
     ...japanCopy.en,
     ...shopCopy.en,
     perfectGoal:
-      'For a Perfect Tour, win the championship, collect all three colors and slingshot past each rival.',
+      'For a Perfect Tour, win the championship, earn the colors of Miki, Aya and Rin and slingshot past each of them.',
     perfectPasses: 'Draft and pass on cue against {names}.',
     allPasses: 'All three slingshots complete!',
     chainHeading: 'How Bounce Chain works',
@@ -666,12 +669,13 @@ export const COPY = {
     fallback: 'Enable Canvas in your browser to play.',
   },
   it: {
+    ...rivalCopy.it,
     ...eventCopy.it,
     ...clubCopy.it,
     ...japanCopy.it,
     ...shopCopy.it,
     perfectGoal:
-      'Per il Tour perfetto vinci il campionato, sblocca le tre livree e supera ogni rivale sfruttando la scia.',
+      'Per il Tour perfetto vinci il campionato, sblocca le livree di Miki, Aya e Rin e superale in scia.',
     perfectPasses: 'Segui e supera al segnale le rivali rimaste ({names}).',
     allPasses: 'Tre sorpassi in scia completati!',
     chainHeading: 'Come funziona Bounce Chain',

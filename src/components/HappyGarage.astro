@@ -254,6 +254,7 @@ for (const [name, landmark] of Object.entries(JAPAN_STAMPS))
       <li data-copy="gapGoal"></li>
       <li data-copy="paintGoal"></li>
     </ol>
+    <p id="rival-invites"></p>
     <div class="challengers">
       {
         RIVALS.map(({ id, name }) => (
@@ -267,6 +268,8 @@ for (const [name, landmark] of Object.entries(JAPAN_STAMPS))
               src={'/game/art/' + id + '-portrait.png'}
             />
             <b data-wins={id} />
+            <span class="rival-skill" data-copy={id + 'Skill'} />
+            <span class="rival-speed" />
             <span data-copy={id + 'Line'} hidden />
           </span>
         ))

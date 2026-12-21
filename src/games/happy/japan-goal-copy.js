@@ -32,7 +32,7 @@ const labels = {
   ],
   jpGoal_places: [
     '一般車4台を抜いてライバル3人に勝ち、ツアーで首位へ',
-    'Take first place on Tour with four clean passes and wins over all three rivals.',
+    'Take first place on Tour with four clean passes and wins over three different rivals.',
     'Conquista il primo posto con quattro sorpassi puliti e tre vittorie sulle rivali.',
   ],
   jpGoal_cover: [
@@ -56,9 +56,9 @@ const labels = {
     'Vinci duelli in due città diverse.',
   ],
   jpGoal_slings: [
-    'ミキ、アヤ、リンの後ろについて矢印で追い抜こう',
-    'Draft and pass Miki, Aya and Rin on the arrow.',
-    'Prendi la scia di Miki, Aya e Rin e superale alla freccia.',
+    '違うライバル3人の後ろについて矢印で追い抜こう',
+    'Draft and pass three different rivals on the arrow.',
+    'Prendi la scia di tre rivali diverse e superale alla freccia.',
   ],
   jpGoal_invites: [
     '仲間の先導のあと、2つの街で招待レースに勝とう',
@@ -91,9 +91,9 @@ const labels = {
     'Tieni l’auto dopo l’offerta di Rika e vinci ancora con quella.',
   ],
   jpGoal_friends: [
-    'ミキ、アヤ、リンに勝って仲間にしよう',
-    'Beat Miki, Aya and Rin to recruit all three.',
-    'Batti Miki, Aya e Rin per averle tutte in squadra.',
+    '違うライバル3人に勝って仲間にしよう',
+    'Beat three different rivals to recruit them.',
+    'Batti tre rivali diverse per averle in squadra.',
   ],
   jpGoal_islands: [
     '北海道、本州、四国、九州で1エリアずつ走破',

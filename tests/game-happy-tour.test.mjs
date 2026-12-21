@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createGarage } from '../src/games/happy/garage.js';
-import { cityNamed } from '../src/games/happy/itinerary.js';
+import { cityNamed, DRIVE_CITIES } from '../src/games/happy/itinerary.js';
 import { stepRival, tourRivals } from '../src/games/happy/rivals.js';
 import { createRun } from '../src/games/happy/simulation.js';
 import { createTour } from '../src/games/happy/tour.js';
+import { RIVALS } from '../src/games/happy/rival-roster.js';
+
+const wins = (count) => Object.fromEntries(RIVALS.map(({ id }) => [id, count]));
 
 function storage() {
   const map = new Map();
@@ -25,7 +28,7 @@ test('old garage wins count once per rival and city across cars, retries and rel
   garage.winRival('sprint', 'SHINJUKU', 'miki');
   garage.winRival('sprint', 'CHOFU', 'miki');
   const tour = createTour(db);
-  assert.deepEqual(tour.state().wins, { miki: 2, aya: 0, rin: 0 });
+  assert.deepEqual(tour.state().wins, { ...wins(0), miki: 2 });
   assert.equal(tour.equip('miki'), false);
   assert.equal(tour.win('SHINJUKU', 'miki'), false);
   assert.equal(tour.win('KAWASAKI', 'miki'), true);
@@ -50,28 +53,30 @@ test('new paint only auto-equips until the player chooses a livery or stock', ()
   assert.equal(createTour(db).state().livery, 'miki');
 });
 
-test('a missed pass carries forward and all rival stories can finish in one drive', () => {
+test('every new city win invites a challenger until all eleven can earn their colors', () => {
   const db = storage();
   const tour = createTour(db);
   const garage = createGarage(db);
   const next = (city) => tour.lineup(garage.rivals(), city).preferred?.id;
   assert.equal(next('SHINJUKU'), 'miki');
-  for (const city of [
-    'CHOFU',
-    'KAWASAKI',
-    'YOKOHAMA',
-    'KAMAKURA',
-    'ATSUGI',
-    'ODAWARA',
-    'HAKONE',
-    'MISHIMA',
-    'NUMAZU',
-  ]) {
+  const stops = DRIVE_CITIES.filter((city) => city.code).slice(
+    0,
+    RIVALS.length * 3,
+  );
+  for (const [i, { name: city }] of stops.entries()) {
     const id = next(city);
+    if (i < RIVALS.length) assert.equal(id, RIVALS[i].id);
     assert.ok(garage.winRival('roadster', city, id));
     assert.ok(tour.win(city, id, true));
   }
-  assert.deepEqual(tour.state().wins, { miki: 3, aya: 3, rin: 3 });
+  assert.deepEqual(tour.state().wins, wins(3));
+  for (const { id } of RIVALS) {
+    garage.preferRival(id);
+    assert.equal(garage.rivals().preferred.id, id);
+    assert.ok(tour.equip(id));
+    assert.equal(createTour(db).state().livery, id);
+  }
+  garage.preferRival('tour');
   assert.equal(next('SHIZUOKA'), undefined);
   assert.equal(tour.state().ending, 'rivalQueens');
   for (const city of ['NAGOYA', 'UJI', 'ONOMICHI', 'KAGOSHIMA'])
@@ -127,7 +132,7 @@ test('unrecognized opponents, unknown cities and island transfers cannot grant t
     assert.equal(tour.burst(city), null);
   }
   assert.deepEqual(tour.state(), {
-    wins: { miki: 0, aya: 0, rin: 0 },
+    wins: wins(0),
     liveries: [],
     slingshots: [],
     livery: 'stock',
@@ -157,5 +162,6 @@ test('all paint and regions still leave a slingshot goal on fresh roads', () => 
   assert.deepEqual(next.state().slingshots, ['miki', 'rin']);
   assert.equal(next.win('AKASHI', 'aya', true), false);
   assert.equal(createTour(db).state().ending, 'perfectTour');
-  assert.equal(next.lineup(roster, 'OKAYAMA').preferred, undefined);
+  assert.equal(next.lineup(roster, 'OKAYAMA').preferred.id, 'yui');
+  assert.equal(next.lineup(tourRivals(2), 'OKAYAMA').preferred, undefined);
 });

@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
 import sharp from 'sharp';
+import { RIVALS } from '../src/games/happy/rival-roster.js';
 import {
   LANDMARK_SHEETS,
   LANDMARK_ART,
@@ -124,7 +125,7 @@ test('the artwork loader waits for every city atlas, caches success and retries 
     assert.equal(await assets(), loaded);
     assert.equal(
       requested.length,
-      2 * (8 + LANDMARK_SHEETS.length + CITY_ART_SHEETS.length),
+      2 * (5 + RIVALS.length + LANDMARK_SHEETS.length + CITY_ART_SHEETS.length),
     );
     assert.deepEqual(
       loaded.citySheets.map((sheet) => sheet.path),
@@ -135,11 +136,7 @@ test('the artwork loader waits for every city atlas, caches success and retries 
     assert.equal(loaded.crossings.path, '/game/art/japan-crossings.png');
     assert.deepEqual(
       Object.values(loaded.rivalCars).map((image) => image.path),
-      [
-        '/game/art/miki-roadster.png',
-        '/game/art/aya-roadster.png',
-        '/game/art/rin-roadster.png',
-      ],
+      RIVALS.map(({ id }) => '/game/art/' + id + '-roadster.png'),
     );
     assert.equal(loaded.vegetationSheet.path, '/game/art/vegetation.png');
   } finally {
@@ -181,7 +178,7 @@ test('the independent radio keeps Japanese and Italian controls without retired 
 });
 
 test('each rival has distinct driver and rear artwork matching her collision width', async () => {
-  const { RIVALS } = await import('../src/games/happy/rivals.js');
+  assert.equal(RIVALS.length, 11);
   const art = new Set();
   for (const rival of RIVALS) {
     for (const role of ['portrait', 'roadster']) {

@@ -1310,6 +1310,15 @@ async function makeRenderer(canvas) {
       dep8.drawImpactLights(ctx, o.rival?.id ?? o.kind, w, h);
     else if (o.braking)
       dep8.drawTrafficBrakes(ctx, o.rival?.id ?? o.kind, w, h);
+    else if (o.skillActive)
+      dep8.drawRivalSkill(
+        ctx,
+        o.rival,
+        o.signal,
+        w,
+        h,
+        m.player?.reducedMotion,
+      );
     if (o.contactSide != null) {
       const sx = Math.round(o.contactSide * (w / 2 - 2));
       const sy = Math.round(h * (o.contactSide ? 0.2 : 0.38));
