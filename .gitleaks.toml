@@ -50,3 +50,11 @@ condition = "AND"
 paths = ['''^tests/game-happy-garage\.test\.mjs$''']
 regexTarget = "secret"
 regexes = ['''^gyaruinthemix\.happy\.garage\.v1\.roadster\.ranks$''']
+
+[[allowlists]]
+description = "Public localStorage prefix for the legacy turbo reserve fixture"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^tests/game-happy-rally\.test\.mjs$''']
+regexTarget = "secret"
+regexes = ['''^gyaruinthemix\.happy\.rally\.v1\.$''']
