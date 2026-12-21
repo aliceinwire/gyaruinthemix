@@ -24,6 +24,7 @@ import { createTour } from './tour.js';
 import { forkEvents } from './chain-events.js';
 import { chainDisplay } from './chain-ui.js';
 import { createGarage } from './garage.js';
+import { installReset } from './reset.js';
 import {
   attachRoad,
   nextStop,
@@ -112,6 +113,11 @@ if (saved) {
   }
 }
 const garageDialog = $('garage-dialog');
+installReset(storage, () => {
+  // Do not let pagehide save a ferry or road checkpoint over a reset.
+  run.status = 'ready';
+  window.location.reload();
+});
 const refreshCars = garageControls({
   garage,
   tour,

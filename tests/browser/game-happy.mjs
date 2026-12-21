@@ -10,6 +10,7 @@ import { checkHappyClub } from './happy-club.mjs';
 import { checkHappyJapan } from './happy-japan.mjs';
 import { checkHappyMiki } from './happy-miki.mjs';
 import { checkHappyRally } from './happy-rally.mjs';
+import { checkHappyWorkshop } from './happy-workshop.mjs';
 import { checkHappyRadio } from './happy-radio.mjs';
 import { checkHappyScenery } from './happy-scenery.mjs';
 import { checkHappyStamps } from './happy-stamps.mjs';
@@ -239,6 +240,17 @@ export async function checkHappyGame(browser, { root, csp }) {
           await japanPage.close();
         }
         await rallyPage.close();
+        if (width === 390) {
+          const workshopPage = await context.newPage();
+          workshopPage.on('pageerror', (error) => errors.push(error.message));
+          await workshopPage.goto(origin + '/game/');
+          await checkHappyWorkshop(workshopPage);
+          assert.deepEqual(
+            await workshopPage.evaluate(() => window.happyCsp),
+            [],
+          );
+          await workshopPage.close();
+        }
       }
       assert.deepEqual(errors, []);
     } finally {
