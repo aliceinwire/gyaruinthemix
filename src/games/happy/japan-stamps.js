@@ -1,3 +1,8 @@
+import { prefectures, roadLine } from './road-atlas.js';
+
+export const MUNICIPAL_STAMPS = new Map(
+  prefectures.flatMap(({ cities }) => cities.map((city) => [city.name, city])),
+);
 // Souvenirs for the regional stops without a stamp on the original drive.
 // These motifs belong to the album, independent of the roadside scenery.
 export const JAPAN_STAMPS = {
@@ -12,6 +17,12 @@ export const JAPAN_STAMPS = {
   MORIOKA: 'AKARENGA',
   AOMORI: 'ASPAM',
   CHIBA: 'PORT TOWER',
+  MISATO: 'EDOGAWA HANABI',
+  KASHIWA: 'KASHIWA LEAF',
+  MORIYA: 'MILK SOFT CREAM',
+  TSUKUBA: 'H-II ROCKET',
+  TSUCHIURA: 'LOTUS',
+  ISHIOKA: 'SHISHIGASHIRA',
   MITO: 'KAIRAKUEN',
   UTSUNOMIYA: 'GYOZA',
   MAEBASHI: 'ROSE GARDEN',
@@ -136,6 +147,59 @@ export function drawJapanStamp(target, city) {
     box(white, 20 - span / 2, 16 - r, span);
     box(wood, 19 - span / 2, 18 - r, span + 2, 2);
     box(gold, 19 - span / 2, 18 - r, span + 2);
+  }
+  // A route stamp shows the actual approach to city hall and the city's
+  // five-digit municipal code, including leading zeros for northern Japan.
+  const stop = MUNICIPAL_STAMPS.get(city);
+  if (stop) {
+    const points = roadLine(stop);
+    const xs = points.map((p) => p[0]),
+      ys = points.map((p) => p[1]);
+    const east = Math.cos((points[0][1] * PI) / 180);
+    const w = Math.max(...xs) - Math.min(...xs),
+      h = Math.max(...ys) - Math.min(...ys);
+    const scale = Math.min(25 / (w * east), 14 / h);
+    const path = points.map(([x, y]) => [
+      round(19 + (x - Math.min(...xs) - w / 2) * scale * east),
+      round(12 - (y - Math.min(...ys) - h / 2) * scale),
+    ]);
+    const colors = {
+      mountain: mint,
+      city: pink,
+      coast: aqua,
+      tropical: lime,
+      country: gold,
+      traditional: lilac,
+    };
+    const colour = colors[stop.type];
+    box(ink, 2, 3, 36, 19);
+    box(colour, 4, 1, 32, 23);
+    box(colour, 2, 3, 36, 19);
+    box(ink, 4, 3, 32, 19);
+    for (let x = 6; x < 35; x += 4)
+      for (let y = 5; y < 22; y += 4) box(slate, x, y);
+    for (const [paint, size] of [
+      [plum, 3],
+      [colour, 1],
+    ])
+      for (let i = 1; i < path.length; i++)
+        line(paint, ...path[i - 1], ...path[i], size);
+    box(white, ...path[0], 2, 2);
+    const [x, y] = path.at(-1);
+    oval(pink, x, y, 2);
+    box(white, x, y);
+    const digits = [
+      0x7b6f, 0x2492, 0x73e7, 0x73cf, 0x5bc9, 0x79cf, 0x79ef, 0x7249, 0x7bef,
+      0x7bcf,
+    ];
+    for (const [i, digit] of String(stop.code)
+      .padStart(5, '0')
+      .split('')
+      .entries())
+      for (let n = 0; n < 15; n++)
+        if (digits[digit] & (1 << (14 - n)))
+          box(cream, 10 + 4 * i + (n % 3), 26 + Math.floor(n / 3));
+    return;
   }
   switch (city) {
     case 'HAKODATE':
@@ -313,6 +377,123 @@ export function drawJapanStamp(target, city) {
       box(gold, 13, 10, 15, 2);
       box(white, 14, 14, 1, 11);
       shine(31, 15);
+      break;
+    case 'MISATO':
+      water();
+      for (const [x, y, r, c] of [
+        [13, 12, 10, pink],
+        [29, 15, 7, aqua],
+      ]) {
+        line(cream, x, 24, x + 1, y + 4);
+        for (let i = 0; i < 14; i++) {
+          const angle = (i * PI) / 7;
+          const dx = cos(angle),
+            dy = sin(angle);
+          line(c, x + dx * 3, y + dy * 3, x + dx * (r - 2), y + dy * (r - 2));
+          box(i % 2 ? gold : white, x + dx * r, y + dy * r, 2, 2);
+        }
+        shine(x, y);
+        box(c, x - 3, 26, 6);
+        box(c, x, 29, 4);
+      }
+      break;
+    case 'KASHIWA':
+      line(amber, 7, 29, 28, 7, 3);
+      for (const [x, y, r] of [
+        [13, 18, 5],
+        [20, 21, 5],
+        [15, 12, 5],
+        [26, 17, 5],
+        [21, 9, 5],
+        [30, 11, 5],
+        [28, 7, 5],
+      ])
+        foliage(x, y, r);
+      for (let i = 0; i < 4; i++) {
+        line(mint, 13 + i * 4, 23 - i * 4, 11 + i * 4, 16 - i * 3);
+        line(lime, 13 + i * 4, 23 - i * 4, 20 + i * 4, 23 - i * 4);
+      }
+      line(cream, 10, 27, 30, 6);
+      shine(8, 9);
+      break;
+    case 'MORIYA':
+      for (let i = 0; i < 13; i++) {
+        const w = 7 - Math.floor(i / 2);
+        box(wood, 20 - w, 18 + i, 2 * w);
+        box(i % 3 === 0 ? amber : gold, 21 - w, 18 + i, w + 1);
+      }
+      box(amber, 11, 17, 18, 3);
+      box(cream, 12, 18, 13);
+      for (const [x, y, r] of [
+        [20, 15, 10],
+        [19, 11, 8],
+        [21, 8, 6],
+        [20, 5, 4],
+        [18, 3, 2],
+      ]) {
+        oval(aqua, x, y, r, 3);
+        oval(white, x - 1, y - 1, r - 1, 2);
+        box(cream, x + 1, y, r - 1);
+      }
+      shine(31, 7);
+      shine(7, 21);
+      break;
+    case 'TSUKUBA':
+      for (const x of [11, 20, 30]) {
+        oval(lilac, x, 28, 7, 3);
+        oval(white, x - 1, 27, 6, 2);
+      }
+      oval(red, 20, 23, 4, 7);
+      oval(gold, 20, 23, 2, 5);
+      box(amber, 16, 7, 9, 15);
+      box(gold, 17, 7, 4, 15);
+      box(ink, 16, 18, 9, 2);
+      for (let i = 0; i < 6; i++) box(white, 20 - i, 1 + i, 1 + i * 2);
+      box(white, 15, 7, 11, 3);
+      box(red, 18, 12, 3, 3);
+      for (const x of [12, 25]) {
+        box(lilac, x, 12, 4, 12);
+        box(white, x, 11, 3, 11);
+        box(slate, x, 21, 4, 2);
+      }
+      shine(7, 10);
+      shine(31, 5);
+      break;
+    case 'TSUCHIURA':
+      water();
+      oval(pine, 20, 24, 16, 4);
+      oval(green, 20, 23, 15, 3);
+      for (const d of [-1, 1]) {
+        for (let i = 0; i < 3; i++) {
+          const x = 20 + d * (11 - 4 * i),
+            y = 17 - 3 * i;
+          oval(plum, x, y, 5, 6);
+          oval(pink, x, y - 1, 4, 5);
+          line(white, x, y - 5, 20, 21, 2);
+        }
+      }
+      oval(blush, 20, 11, 4, 9);
+      oval(white, 20, 12, 2, 6);
+      oval(gold, 20, 21, 7, 2);
+      break;
+    case 'ISHIOKA':
+      oval(pine, 20, 20, 16, 10);
+      oval(wood, 20, 14, 15, 11);
+      oval(red, 20, 12, 14, 10);
+      box(ink, 9, 19, 23, 8);
+      for (let i = 0; i < 5; i++) box(cream, 11 + 4 * i, 20, 3, 3);
+      box(gold, 12, 25, 17);
+      for (const d of [-1, 1]) {
+        const x = 20 + d * 8;
+        oval(ink, x, 11, 6, 5);
+        oval(gold, x, 12, 5, 3);
+        oval(ink, x - d, 12, 2);
+        box(white, x - d, 11);
+        line(cream, x + 5 * d, 4, x - d * 3, 8, 2);
+        oval(amber, 20 + d * 4, 17, 5, 3);
+        oval(plum, 20 + d * 4, 17, 2, 1);
+      }
+      shine(20, 6);
       break;
     case 'MITO':
       line(wood, 4, 28, 25, 14, 3);

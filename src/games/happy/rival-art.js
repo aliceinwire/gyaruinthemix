@@ -1,4 +1,6 @@
 import { createCanvas } from './canvas.js';
+import { finishes } from './rival-finish.js';
+import { CHALLENGERS } from './rival-roster.js';
 
 // Draw the loose ends over the open cockpit in the sprite's own pixel grid.
 // The fixed hairline, seats, wheels and contact footprint never move.
@@ -19,7 +21,18 @@ export function drawLooseHair(ctx, id, sway) {
       ctx.fillRect(left + Math.floor(w / 3), y + i, Math.ceil(w / 2), 1);
     }
   }
-  if (id === 'miki') {
+  if (finishes[id]) {
+    const { hair } = finishes[id];
+    const cx = Math.round(CHALLENGERS.find((r) => r.id === id).width * 0.66);
+    const lock =
+      id === 'nao'
+        ? [0, 1, 1, 2, 3, 4]
+        : id === 'rei'
+          ? [0, 0, 1, 1, 1, 2, 2, 3, 3, 4, 4, 5]
+          : [0, 1, 2, 3, 3, 2, 1, 2, 3, 4, 4];
+    strand(cx + (side > 0 ? 3 : -6), 8, lock, 3, ...hair);
+    strand(cx - 2, 10, lock.slice(0, 8), 3, ...hair);
+  } else if (id === 'miki') {
     const gold = ['#a36840', '#e6bb95', '#fff0cf'];
     const curl = [0, 1, 2, 3, 3, 2, 2, 3, 4, 5, 5, 4];
     strand(side > 0 ? 42 : 30, 8, curl, 4, ...gold);

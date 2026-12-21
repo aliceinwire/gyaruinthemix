@@ -3,13 +3,15 @@
   "attribution": "© OpenStreetMap contributors",
   "license": "https://opendatacommons.org/licenses/odbl/1-0/",
   "source": "https://github.com/kazuakitk/road-quiz-data/tree/fc2199afaa2634bec001f4f60281550c12977238/data",
-  "description": "Selected sections of simplified OpenStreetMap lines from national.json, streets.json and expressways.json, in WGS84 longitude and latitude. The stages represent separate local roads. Each bridgeSpan gives the approximate start and end as fractions of stage distance.",
+  "description": "Selected sections of simplified OpenStreetMap lines from national.json, streets.json and expressways.json, in WGS84 longitude and latitude. The E6 stages between Chiba and Mito use the same OpenStreetMap driving line as road-links.json, with extra samples on long straights. Each bridgeSpan gives the approximate start and end as fractions of stage distance.",
   "bridgeSources": {
     "SENDAI": "https://www.tohokuck.jp/contents/zadankai/pdf/zadankai_001.pdf#page=2",
     "KOBE": "https://www.jb-honshi.co.jp/corp_index/technology/introduction/introduction_akashi.html",
     "IMABARI": "https://www.jb-honshi.co.jp/shimanami/about/shimanami/p07.html",
     "NIIGATA": "https://www.hrr.mlit.go.jp/niikoku/bandaibridge/about.html",
-    "NIIGATA_POSITION": "https://www1.river.go.jp/cgi-bin/SiteInfoDetail.exe?ID=404031284401040"
+    "NIIGATA_POSITION": "https://www1.river.go.jp/cgi-bin/SiteInfoDetail.exe?ID=404031284401040",
+    "EDOGAWA": "https://www.ktr.mlit.go.jp/edogawa/study/sora/edo/detail/31ha01.html",
+    "TONEGAWA": "https://anniversary.kawada.jp/photo/detail/no1001717.html"
   },
   "features": [
     {
@@ -344,6 +346,145 @@
           [140.12106, 35.59302],
           [140.12237, 35.5905],
           [140.12599, 35.58252]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "MISATO",
+      "properties": {
+        "region": "kanto",
+        "prefecture": "Saitama",
+        "road": "E6",
+        "place": "MISATO",
+        "type": "city"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [139.868248, 35.842039],
+          [139.871685, 35.845214],
+          [139.874302, 35.849055],
+          [139.876918, 35.852896],
+          [139.879675, 35.858996],
+          [139.882432, 35.865096]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "KASHIWA",
+      "properties": {
+        "region": "kanto",
+        "prefecture": "Chiba",
+        "road": "E6",
+        "place": "KASHIWA NO HA",
+        "type": "city"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [139.935111, 35.909144],
+          [139.937658, 35.910676],
+          [139.940205, 35.912209],
+          [139.945403, 35.914497],
+          [139.950601, 35.916785],
+          [139.953715, 35.919299],
+          [139.956829, 35.921814]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "MORIYA",
+      "properties": {
+        "region": "kanto",
+        "prefecture": "Ibaraki",
+        "road": "E6",
+        "place": "MORIYA SA",
+        "type": "country"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [139.96618, 35.935927],
+          [139.968497, 35.940129],
+          [139.970814, 35.944332],
+          [139.972401, 35.947931],
+          [139.973988, 35.95153],
+          [139.976757, 35.95936],
+          [139.979526, 35.96719]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "TSUKUBA",
+      "properties": {
+        "region": "kanto",
+        "prefecture": "Ibaraki",
+        "road": "E6",
+        "place": "YATABE",
+        "type": "country"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [140.059542, 36.016762],
+          [140.071866, 36.020345],
+          [140.077975, 36.022964],
+          [140.083525, 36.026753],
+          [140.089832, 36.032786],
+          [140.092896, 36.034568],
+          [140.097728, 36.03603],
+          [140.103123, 36.036452],
+          [140.107548, 36.035995],
+          [140.117381, 36.033892],
+          [140.122149, 36.033781]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "TSUCHIURA",
+      "properties": {
+        "region": "kanto",
+        "prefecture": "Ibaraki",
+        "road": "E6",
+        "place": "TSUCHIURA KITA",
+        "type": "city"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [140.157621, 36.08819],
+          [140.162065, 36.092689],
+          [140.170071, 36.098098],
+          [140.173592, 36.101455],
+          [140.181942, 36.115562],
+          [140.193411, 36.130003]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "ISHIOKA",
+      "properties": {
+        "region": "kanto",
+        "prefecture": "Ibaraki",
+        "road": "E6",
+        "place": "ISHIOKA",
+        "type": "country"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [140.257223, 36.19076],
+          [140.261603, 36.20049],
+          [140.263936, 36.203678],
+          [140.272151, 36.209994],
+          [140.276858, 36.216923],
+          [140.279714, 36.219902]
         ]
       }
     },

@@ -72,6 +72,36 @@ test('a teammate offers a real tow before the challenger without crediting a com
   }
 });
 
+test('a selected challenger cannot be taken out of the race to lead the team', () => {
+  const { run, team, ctx } = setup({ runa: 1 });
+  run.rivals = { ...tourRivals(10, 'runa'), manual: true };
+  team.begin(run, ctx);
+  assert.equal(run.club.team.lead, null);
+  assert.equal(run.rivals.preferred.id, 'runa');
+});
+
+test('a new teammate gives her own assist and a captain still fields only two drivers', () => {
+  const { run, team, ctx } = setup({
+    miki: 3,
+    aya: 1,
+    rin: 2,
+    nao: 1,
+    runa: 1,
+  });
+  team.act('captain', ctx);
+  team.act('nao', ctx);
+  run.rivals = tourRivals(10, 'runa');
+  ride(team, run, ctx, true);
+  assert.deepEqual(
+    run.club.team.crew.map((r) => r.id),
+    ['nao', 'aya'],
+  );
+  assert.equal(run.boost, 68);
+  assert.equal(run.health, 70);
+  assert.equal(run.score, 160);
+  assert.equal(run.duel.rival.id, 'runa');
+});
+
 test('the last beaten rival leads by default while a manual pick keeps her seat', () => {
   const { run, team, ctx } = setup({ miki: 1, aya: 1, rin: 1 });
   function advance(id) {

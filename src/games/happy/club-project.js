@@ -1,4 +1,5 @@
 import { createCanvas } from './canvas.js';
+import { legacyReserve, reserveOffer } from './rally.js';
 import { profileStorage } from './profile-storage.js';
 import { REAR_LAMPS } from './vehicle-lights.js';
 
@@ -100,6 +101,29 @@ function progress(t, p) {
 export function createProject(storage) {
   const db = profileStorage(storage, 'gyaruinthemix.happy.club.v1.project.');
   const save = (s) => db.write('shop', JSON.stringify(s));
+  const reserve = (s = load(db)) =>
+    reserveOffer(
+      s.reserve === undefined ? legacyReserve(storage) : s.reserve,
+      s.credits,
+    );
+  // The payment and the tank share one durable shop record. Re-read the
+  // balance and the quoted level inside the lock before charging anything.
+  function buyReserve(expectedLevel) {
+    const s = load(db);
+    const { level, next, spec } = reserve(s);
+    if (!next || level !== expectedLevel || s.credits < next.price)
+      return false;
+    s.credits -= next.price;
+    s.reserve = { level: level + 1, tune: level ? spec.tune : 'base' };
+    return db.commit('shop', JSON.stringify(s));
+  }
+  function selectReserve(tune) {
+    const s = load(db);
+    const { level, tunes } = reserve(s);
+    if (!level || !tunes.includes(tune)) return false;
+    s.reserve = { level, tune };
+    return db.commit('shop', JSON.stringify(s));
+  }
   function options(s) {
     const list = [];
     for (const p of s.bays) {
@@ -153,6 +177,9 @@ export function createProject(storage) {
     return list;
   }
   return {
+    reserve: () => reserve(),
+    buyReserve,
+    selectReserve,
     menu(t) {
       const s = load(db),
         project = s.bays[0];

@@ -1,4 +1,5 @@
 import atlas from './road-links.json' with { type: 'json' };
+import municipalities from './municipal-roads.json' with { type: 'json' };
 
 // Geometry is stored as encoded polylines at six decimal places. Keep only
 // the roads actually driven in memory, in longitude/latitude like the city data.
@@ -33,4 +34,6 @@ export function roadLine(record) {
 export const localRoad = (name) =>
   atlas.local[name] && roadLine(atlas.local[name]);
 export const roadKey = (scene) => (scene.region ? 'j.' : '') + scene.name;
-export const roads = atlas.links;
+export const roads = { ...atlas.links, ...municipalities.links };
+export const prefectures = municipalities.prefectures;
+export const crossings = municipalities.crossings;

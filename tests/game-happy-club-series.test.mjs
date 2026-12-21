@@ -4,7 +4,7 @@ import { createSeries, seriesCopy } from '../src/games/happy/club-series.js';
 import { updateExit } from '../src/games/happy/drive-network.js';
 import { CITY_JUNCTIONS, cityNamed } from '../src/games/happy/itinerary.js';
 import { createJapan } from '../src/games/happy/japan.js';
-import { tourRivals } from '../src/games/happy/rivals.js';
+import { RIVALS, tourRivals } from '../src/games/happy/rivals.js';
 import { createRun, step } from '../src/games/happy/simulation.js';
 
 const t = (key) => seriesCopy.en[key];
@@ -18,14 +18,16 @@ function start(series, city = 'SHIBUYA', preferred) {
     progress: road.start,
     checkpoint: road.index,
     speed: 340,
-    rivals: tourRivals(2),
+    rivals: tourRivals(RIVALS.length - 1),
     club: { activity: series, index: road.index, passes: 0 },
   });
   if (road.region) {
     run.drive = { path: road.region };
     createJapan().attach(run, road.region);
   }
-  series.begin(run, { garage: { rivals: () => tourRivals(2, preferred) } });
+  series.begin(run, {
+    garage: { rivals: () => tourRivals(RIVALS.length - 1, preferred) },
+  });
   return run;
 }
 function race(series, id, passes = 0, slingshot = true) {
@@ -35,6 +37,18 @@ function race(series, id, passes = 0, slingshot = true) {
   series.tick(run, { won: win });
   series.finish(run, { passes, win });
 }
+
+test('new challengers appear in the eight-car grid and a fourth win cannot put the player above P1', () => {
+  const series = createSeries();
+  start(series, 'SHIBUYA', 'runa');
+  assert.ok(series.menu(t).order.includes('runa'));
+  for (const id of ['runa', 'nao', 'yui', 'kira']) {
+    race(series, id, 4);
+    assert.equal(series.menu(t).order.length, 8);
+  }
+  assert.match(series.menu(t).text, /^P1\/8/);
+  assert.deepEqual(series.menu(t).order.slice(-3), ['yui', 'nao', 'runa']);
+});
 
 test('the eight-car order survives city changes and a promotion keeps the title but requires slingshots', () => {
   const values = new Map();

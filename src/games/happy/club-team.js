@@ -11,7 +11,7 @@ export const teamCopy = {
     teamAuto: '前の街で勝った相手',
     teamRecruit: 'ライバルに勝つと、次の街で先導してくれるで',
     teamDraft:
-      '仲間の後ろについて矢印で抜くとチェイン満タン！ 3人そろったら3勝した子を主将にして、残り2人の特典を一緒に使えるで',
+      '仲間の後ろについて矢印で抜くとチェイン満タン！ 3人そろったら3勝した子を主将にして、2人の特典を一緒に使えるで',
     teamCaptain: '主将にして2人編成へ',
     teamPair: '主将 {name} · 先導役を選んでな。2人分の特典がつくで',
     teamLoan: 'レンタカー',
@@ -25,15 +25,15 @@ export const teamCopy = {
     teamLaunch: '連携成功！ チェイン満タン',
     teamNext: '次はライバルやで',
     teamWin: '招待レース勝利＋500',
-    teamBoost: 'ブースト＋20',
-    teamRepair: '耐久＋10',
+    teamBoost: 'ブースト＋{n}',
+    teamRepair: '耐久＋{n}',
   },
   en: {
     teamTitle: 'Team drive',
     teamAuto: 'Last rival beaten',
     teamRecruit: 'Beat a rival to recruit her for the next city.',
     teamDraft:
-      'Follow your teammate and pass on the arrow for a full chain. Recruit all three, then promote a three-win leader to combine both remaining perks.',
+      'Follow your teammate and pass on the arrow for a full chain. Recruit three drivers and promote a three-win leader to combine two crew perks.',
     teamCaptain: 'Promote to captain for two perks',
     teamPair: 'Captain {name} · Pick a leader. Both perks apply.',
     teamLoan: 'Loaner',
@@ -47,15 +47,15 @@ export const teamCopy = {
     teamLaunch: 'Team pass! Full chain',
     teamNext: 'Rival ahead',
     teamWin: 'Invitation win +500',
-    teamBoost: '+20 boost',
-    teamRepair: '+10 HP',
+    teamBoost: '+{n} boost',
+    teamRepair: '+{n} HP',
   },
   it: {
     teamTitle: 'Gioco di squadra',
     teamAuto: 'Ultima rivale battuta',
     teamRecruit: 'Batti una rivale per averla in squadra nella prossima città.',
     teamDraft:
-      'Segui la compagna e superala alla freccia per riempire la catena. Reclutale tutte e nomina capitana una pilota con tre vittorie per unire gli altri due bonus.',
+      'Segui la compagna e superala alla freccia per riempire la catena. Recluta tre pilote e nomina capitana una pilota con tre vittorie per unire due bonus.',
     teamCaptain: 'Nomina capitana per due bonus',
     teamPair:
       'Capitana {name} · Scegli chi guida il gruppo. Entrambi i bonus sono attivi.',
@@ -70,8 +70,8 @@ export const teamCopy = {
     teamLaunch: 'Staffetta! Catena piena',
     teamNext: 'Arriva una rivale',
     teamWin: 'Vittoria su invito +500',
-    teamBoost: '+20 turbo',
-    teamRepair: '+10 PV',
+    teamBoost: '+{n} turbo',
+    teamRepair: '+{n} PV',
   },
 };
 
@@ -136,8 +136,7 @@ export function createTeam(storage) {
   const db = profileStorage(storage, 'gyaruinthemix.happy.club.v1.team.');
   function lineup({ record }) {
     const recruits = RIVALS.filter((r) => record.wins[r.id] > 0);
-    const veteran = (r) =>
-      recruits.length === RIVALS.length && record.wins[r.id] >= 3;
+    const veteran = (r) => recruits.length >= 3 && record.wins[r.id] >= 3;
     const captain = recruits.find(
       (r) => r.id === db.read('captain') && veteran(r),
     );
@@ -169,10 +168,17 @@ export function createTeam(storage) {
     const { drivers, captain, lead, picked, promote, posts, mission } =
       lineup(ctx);
     const car = parked(ctx);
-    const skill = { miki: t('teamBoost'), aya: t('teamRepair'), rin: '+250' };
+    const skill = ({ boost, health, score }) =>
+      [
+        boost && t('teamBoost').replace('{n}', boost),
+        health && t('teamRepair').replace('{n}', health),
+        score && '+' + score,
+      ]
+        .filter(Boolean)
+        .join(' · ');
     const actions = drivers.map((r) => ({
       id: r.id,
-      label: r.name + ' · ' + skill[r.id],
+      label: r.name + ' · ' + skill(r.assist),
       selected: r === picked,
     }));
     if (lead)
@@ -231,7 +237,7 @@ export function createTeam(storage) {
     run.club.team = {
       scout: car ? ctx.garage.state(car).build : { id: 'sprint' },
       lead,
-      crew: captain ? drivers : [lead],
+      crew: captain ? [lead, drivers.find((r) => r !== lead)] : [lead],
       mission,
       fork:
         !run.japan &&
@@ -240,7 +246,10 @@ export function createTeam(storage) {
       from: invite && otherExit(fork, side),
       start: run.elapsed,
     };
-    if (ctx.teamLead === false) {
+    if (
+      ctx.teamLead === false ||
+      (run.rivals.manual && run.rivals.preferred === lead)
+    ) {
       run.club.team.lead = null;
       return;
     }
@@ -276,10 +285,10 @@ export function createTeam(storage) {
       run.rivalVictory = prior;
       if (duel.assisted) {
         run.chain.points = CHAIN_GOAL;
-        for (const { id } of s.crew) {
-          if (id === 'miki') run.boost = Math.min(100, run.boost + 20);
-          if (id === 'aya') run.health = Math.min(100, run.health + 10);
-          if (id === 'rin') run.score += 250;
+        for (const { assist } of s.crew) {
+          run.boost = Math.min(100, run.boost + (assist.boost ?? 0));
+          run.health = Math.min(100, run.health + (assist.health ?? 0));
+          run.score += assist.score ?? 0;
         }
       }
     }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createGarage } from '../../src/games/happy/garage.js';
-import { cityNamed } from '../../src/games/happy/itinerary.js';
+import { cityNamed, DRIVE_CITIES } from '../../src/games/happy/itinerary.js';
+import { CHALLENGERS, RIVALS } from '../../src/games/happy/rival-roster.js';
 import { SAVE_KEY } from '../../src/games/happy/simulation.js';
 import { createTour } from '../../src/games/happy/tour.js';
 import { citySave } from './happy-save.mjs';
@@ -110,6 +111,63 @@ export async function checkHappyMiki(page) {
         );
       }
     }
+    const entries = new Map([
+      [
+        SAVE_KEY,
+        JSON.stringify(
+          citySave(cityNamed('SHIBUYA').index, {
+            routeChoices: { 'shinjuku-cities': -1 },
+          }),
+        ),
+      ],
+    ]);
+    const storage = {
+      getItem: (key) => entries.get(key),
+      setItem: (key, value) => entries.set(key, value),
+    };
+    const garage = createGarage(storage);
+    const tour = createTour(storage);
+    for (const city of DRIVE_CITIES.slice(0, RIVALS.length - 1))
+      garage.winRival('roadster', city.name, 'miki');
+    for (const { id } of CHALLENGERS)
+      for (const city of ['SHINJUKU', 'KAWASAKI', 'HAKONE'])
+        tour.win(city, id, true);
+    await page.evaluate(
+      (pairs) => {
+        localStorage.clear();
+        for (const [key, value] of pairs) localStorage.setItem(key, value);
+      },
+      [...entries],
+    );
+    await page.reload();
+    await page.locator('#resume:enabled').waitFor();
+    await page.locator('#language').selectOption('en');
+    await page.locator('#open-garage').click();
+    assert.equal(
+      await page.locator('.rival-badge:visible').count(),
+      RIVALS.length,
+    );
+    for (const { id, cruise } of CHALLENGERS) {
+      const card = page
+        .locator('.rival-badge')
+        .filter({ has: page.locator('[data-challenger="' + id + '"]') });
+      assert.ok((await card.locator('.rival-skill').innerText()).length);
+      assert.ok(
+        (await card.locator('.rival-speed').innerText()).includes(
+          String(cruise),
+        ),
+      );
+      await page.locator('#garage-paint').selectOption(id);
+      await page.locator('#garage-opponent').selectOption(id);
+      assert.equal(await page.locator('#garage-paint').inputValue(), id);
+    }
+    await page.locator('#garage-opponent').selectOption('runa');
+    await page.locator('#garage-drive').click();
+    await untilCue(/Runa/);
+    assert.equal(
+      await page.locator('#rival-portrait').getAttribute('src'),
+      '/game/art/runa-portrait.png',
+    );
   } finally {
     await touch.detach();
   }

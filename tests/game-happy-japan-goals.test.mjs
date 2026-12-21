@@ -49,7 +49,7 @@ function setup() {
     club.finish(run, result);
     japan.settle(run, result);
   }
-  return { club, japan, storage, enter, finish };
+  return { club, japan, garage, storage, enter, finish };
 }
 function pass(run, id = run.rivals.preferred.id, slingshot = true) {
   const won = { id, slingshot };
@@ -199,6 +199,27 @@ test('actual teammates and relay drivers must pass before checkpoint settlement'
       assert.equal(japan.options('chugoku', en)[1].progress, '1/2');
     } else assert.equal(run.japanLeg.winIds.size, 2);
   }
+});
+
+test('a manually invited challenger stays in the race on team and regional objectives', () => {
+  const { enter, garage } = setup();
+  for (const city of Object.values(JAPAN_SCENES).flat().slice(0, 10))
+    garage.winRival('roadster', city.name, 'miki');
+  garage.preferRival('runa');
+  for (const [region, goal] of [
+    ['okinawa', 1],
+    ['kansai', 2],
+    ['tohoku', 1],
+  ]) {
+    const run = enter(region, goal, 1);
+    assert.equal(run.rivals.preferred.id, 'runa');
+    assert.notEqual(run.club.team.lead?.id, 'runa');
+    assert.equal(run.club.series.rival.id, 'runa');
+  }
+  garage.preferRival('miki');
+  const run = enter('tohoku', 1, 1);
+  assert.equal(run.rivals.preferred.id, 'miki');
+  assert.equal(run.club.team.lead.id, 'aya');
 });
 
 test('team invitations rotate guest leads, crediting each driver once', () => {

@@ -1,8 +1,15 @@
 import { createChain } from './chain.js';
 import { controlAt } from './controls.js';
-import { exitTime, nextRoad, updateExit } from './drive-network.js';
+import {
+  exitTime,
+  MAX_TOUR_HEARTS,
+  nextRoad,
+  updateExit,
+} from './drive-network.js';
+import { cityRoutes } from './japan-routes.js';
 import { END, sceneForStage } from './itinerary.js';
 import { MAX_ROAD_SPEED } from './parts.js';
+import { matchesTank } from './rally.js';
 import { roadActivity, roadDuel } from './road-activity.js';
 import { NAV } from './route.js';
 import { roadLink, roadPosition } from './road-links.js';
@@ -148,7 +155,7 @@ export function restoreRoad(run, road) {
     !between(elapsed, run.elapsed, 86400) ||
     elapsed >= 86400 ||
     !Number.isInteger(hearts) ||
-    !between(hearts, run.hearts, run.drive ? 4000 : 1000) ||
+    !between(hearts, run.hearts, run.drive ? MAX_TOUR_HEARTS : 1000) ||
     !Number.isInteger(combo) ||
     !between(combo, 0, hearts) ||
     !between(boost, 0, 100) ||
@@ -170,6 +177,15 @@ export function restoreRoad(run, road) {
   const routeChoices = { ...run.routeChoices };
   const fork = forkAt(scene, progress);
   if (fork) routeChoices[fork.id] = road.choice;
+  // Older saves on the through road predate the local exit. The segment
+  // check below still has to match the original path and both endpoints.
+  if (
+    road.turn === null &&
+    progress >= scene.end - 2 &&
+    exitTime(run, scene) !== undefined &&
+    cityRoutes.has(nextRoad({ ...run, turn: 1 }, routeChoices)?.path)
+  )
+    road = { ...road, turn: -1 };
   const expected = segment({ ...run, progress, turn: road.turn, routeChoices });
   if (
     !expected ||
@@ -196,7 +212,7 @@ export function restoreRoad(run, road) {
   });
   if (road.tuned === true) run.tuned = true;
   run.duel = roadDuel(road.duel, scene);
-  if (tank?.tune === run.tank.tune && tank.capacity === run.tank.capacity) {
+  if (matchesTank(run.tank, tank)) {
     if ([0, 1, 2].includes(tank.charge)) run.tank.charge = tank.charge;
     run.tank.used = tank.used === true;
   }

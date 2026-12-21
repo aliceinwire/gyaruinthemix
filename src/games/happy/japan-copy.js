@@ -2,6 +2,34 @@ import { japanGoalCopy } from './japan-goal-copy.js';
 import { japanRadioCopy } from './japan-radio.js';
 
 const phrases = {
+  jpCityRoads: [
+    '市の道路データ · ODbL',
+    'City roads · ODbL',
+    'Strade urbane · ODbL',
+  ],
+  jpCorrectMap: ['地図の修正', 'Fix the map', 'Correggi la mappa'],
+  jpCities: ['全国の市', 'Cities', 'Città'],
+  jpSearchCity: ['市名で検索', 'Find a city', 'Cerca una città'],
+  jpPrefecture: ['都道府県', 'Prefecture', 'Prefettura'],
+  jpNational: ['全国', 'All Japan', 'Tutto il Giappone'],
+  jpCityGuide: [
+    '中野から右に入る分岐。ほかは直進やで',
+    'Take these right exits from Nakano. Keep straight at other forks.',
+    'Da Nakano prendi queste uscite a destra. Prosegui dritto agli altri bivi.',
+  ],
+  jpStraight: [
+    '中野から直進',
+    'Straight from Nakano',
+    'Sempre dritto da Nakano',
+  ],
+  jpNoCity: ['市が見つからへん', 'No matching city', 'Nessuna città trovata'],
+  jpCityProgress: ['走破した市', 'Cities completed', 'Città completate'],
+  jpCityGuideOpen: [
+    '全国の市とスタンプを見る',
+    'Find city routes and stamps',
+    'Percorsi e timbri delle città',
+  ],
+  jpFerry: ['船で移動', 'Boat crossing', 'Traversata'],
   jpTour: ['旅の記録', 'Travel log', 'Diario di viaggio'],
   jpLog: ['エリア', 'Regions', 'Regioni'],
   jpHint: [

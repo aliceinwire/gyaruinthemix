@@ -6,7 +6,13 @@ import {
   SCENES,
   sceneForStage,
 } from '../src/games/happy/itinerary.js';
-import { roadKey, roads, localRoad } from '../src/games/happy/road-atlas.js';
+import {
+  roadKey,
+  roadLine,
+  roads,
+  localRoad,
+  crossings,
+} from '../src/games/happy/road-atlas.js';
 import {
   roadLink,
   roadPosition,
@@ -59,7 +65,9 @@ function checkRoadResume(route, scene, link) {
       path: route.drive.path,
       completed: 1,
       meter: 1,
-      rows: [{ name: 'NAKANO', time: 1, score: 0 }],
+      rows: [
+        { name: route.drive.rows?.at(-1)?.name ?? 'NAKANO', time: 1, score: 0 },
+      ],
     },
     progress: stageTime(link.start + link.seconds / 2, link),
     routeChoices: { ...route.routeChoices },
@@ -112,6 +120,9 @@ test('every reachable exit, shared approach, return and terminal connects to its
     }
   }
   const terminals = {
+    ...Object.fromEntries(
+      Object.keys(crossings).map((id) => [id, [id + '_OUT', id + '_IN']]),
+    ),
     north: ['AOMORI_PORT', 'HAKODATE_PORT'],
     south: ['HAKODATE_PORT', 'AOMORI_PORT'],
     motobu: ['KAGOSHIMA_PORT', 'MOTOBU_PORT'],
@@ -339,6 +350,50 @@ test('Tokyo Bay bends and Rainbow Bridge move with the car between Tokyo and Chi
   const cars = trafficOnRoad(run.progress, run.traffic, scene, link.next);
   assert.ok(cars.length > 0);
   assert.ok(cars.every((car) => car.z > PLAYER_Z));
+});
+
+test('each E6 stage and its connecting roads follow the through highway including both river decks', () => {
+  const express = roads['j.CHIBA>j.MITO'];
+  const line = roadLine(express);
+  const via = JAPAN_SCENES.kanto.slice(0, 8);
+  const decks = [];
+  let meters = 0,
+    vertex = 0;
+  for (const [i, city] of via.slice(0, -1).entries()) {
+    const next = via[i + 1];
+    const link = roads[roadKey(city) + '>' + roadKey(next)];
+    for (const [a, b, kind] of link.bridges ?? [])
+      decks.push([a + meters, b + meters, kind]);
+    const points = roadLine(link);
+    assert.deepEqual(points, line.slice(vertex, vertex + points.length));
+    meters += link.meters;
+    vertex += points.length - 1;
+    if (next.name === 'MITO') break;
+    const [start, end, name] = express.places[i];
+    assert.equal(next.name, name);
+    assert.equal(next.road, 'E6');
+    assert.equal(meters, start);
+    samePoint(next.points[0], line[vertex], name);
+    for (const p of next.points.slice(1)) {
+      const a = line[vertex],
+        b = line[vertex + 1];
+      if (p[0] === b[0] && p[1] === b[1]) vertex++;
+      else
+        samePoint(
+          p,
+          a.map((v, j) => (v + b[j]) / 2),
+          name,
+        );
+    }
+    meters = end;
+  }
+  assert.equal(vertex, line.length - 1);
+  assert.equal(meters, express.meters);
+  assert.deepEqual(decks, express.bridges);
+  assert.deepEqual(
+    decks.map(([a, b]) => b - a),
+    [414, 775],
+  );
 });
 
 test('Matsuyama returns to Hiroshima by road across the Shimanami Kaido decks', () => {

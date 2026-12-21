@@ -18,6 +18,8 @@ const progress = [
   'garage.v1.roadster.engines',
   'garage.v1.comet.rebuild.2',
   'club.v1.meet.score',
+  'club.v1.project.shop',
+  'rally.v1.rebuild',
   'tour.v1.region.kanto',
   'japan.v1.garage.disc',
   'japan.goals.v1.cities',

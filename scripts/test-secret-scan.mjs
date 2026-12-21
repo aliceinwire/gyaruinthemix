@@ -178,6 +178,10 @@ try {
   assert.equal(scan('staged').status, 0);
   // History scans include records from branches outside the current checkout.
   await mkdir(join(root, 'src/games/flyer'), { recursive: true });
+  const rallyPath = 'tests/game-happy-rally.test.mjs';
+  const rallyPrefix = (
+    await readFile(new URL('../' + rallyPath, import.meta.url), 'utf8')
+  ).match(/^ +const key = '(gyaruinthemix\.happy\.rally\.v1\.)';$/m)[1];
   for (const [path, name, value] of [
     [
       'src/games/flyer/course.js',
@@ -189,6 +193,7 @@ try {
       'key',
       'gyaruinthemix.happy.garage.v1.roadster.ranks',
     ],
+    [rallyPath, 'key', rallyPrefix],
   ]) {
     const declaration = (id) => `const ${name} = '${id}';\n`;
     await writeFile(join(root, path), declaration(value));

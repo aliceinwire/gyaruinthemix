@@ -8,6 +8,7 @@ import {
 import {
   drawDriveLights,
   drawImpactLights,
+  drawRivalSkill,
   drawTrafficBrakes,
   rebuildColor,
 } from '../src/games/happy/vehicle-lights.js';
@@ -139,6 +140,32 @@ test('braking follows each lamp cluster and stays distinct from the impact flash
     if (typeof model === 'string') clusters.add(JSON.stringify(brake.pixels));
   }
   assert.equal(clusters.size, RIVALS.length);
+});
+
+test('rivals signal on the chosen side and show paired exhaust jets only for sprints', () => {
+  for (const rival of RIVALS) {
+    const full = paint(),
+      reduced = paint();
+    drawRivalSkill(full, rival, 0, rival.width, 44, false);
+    drawRivalSkill(reduced, rival, 0, rival.width, 44, true);
+    if (rival.sprint) {
+      for (const side of [-1, 1])
+        assert.ok(
+          full.pixels.some(
+            (p) => Math.sign(p.x) === side && p.color === rival.color,
+          ),
+        );
+      const end = (ctx) => Math.max(...ctx.pixels.map((p) => p.y + p.h));
+      assert.ok(end(reduced) < end(full));
+    } else assert.deepEqual(full.pixels, []);
+    if (['escape', 'dodge', 'sweep'].includes(rival.skill))
+      for (const side of [-1, 1]) {
+        const turning = paint();
+        drawRivalSkill(turning, rival, side, 40, 32, true);
+        assert.ok(turning.pixels.length);
+        assert.ok(turning.pixels.every((p) => Math.sign(p.x) === side));
+      }
+  }
 });
 
 test('loose hair stays above the bodywork and inside the open cockpit', () => {
