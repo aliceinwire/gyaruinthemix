@@ -27,8 +27,8 @@ const mailto = `mailto:${encodeURIComponent(email).replace('%40', '@')}`;
 <Layout
   title={t('ポッドキャスト｜ギャルインザミックス', 'Podcast | GYARUINTHEMIX')}
   description={t(
-    'DJありねぇとDJちゃなのポッドキャスト。ギャルインザミックスの番組紹介、エピソード、配信情報をまとめてチェック。',
-    'The podcast from DJ Arinee and DJ Chana. Meet GYARUINTHEMIX, explore episodes, and find where to listen.',
+    'ギャルインザミックスのポッドキャスト｜食レポから推しの話まで、ちゃなのボケとありねぇのツッコミをお届け！ 最新エピソードと配信先はこちら',
+    'Listen to the GYARUINTHEMIX podcast with DJ Arinee and DJ Chana. From food reviews to favorite performers, find episodes and listening links here.',
   )}
 >
   <Fragment slot="share-image">
@@ -173,11 +173,12 @@ const mailto = `mailto:${encodeURIComponent(email).replace('%40', '@')}`;
         <h2 id="hosts-title">
           {t('DJありねぇ × DJちゃな', 'DJ Arinee × DJ Chana')}
         </h2>
+        <p><strong>{site.artist.roles}</strong></p>
         <p>
           {
             t(
-              'ギャルインザミックスは、DJありねぇとDJちゃなのB2B DJユニット。かわいさも、強さも、自分たちらしく。',
-              'GYARUINTHEMIX is the B2B DJ duo of DJ Arinee and DJ Chana. Cute, fierce, and always ourselves.',
+              '食レポのはずが、まだ食べてへんのに「おいしい！」ってどういうこと？ ちゃながボケて、ありねぇがツッコむ、うちらの普段のノリをそのままお届けするで！',
+              'How do you know it’s delicious if you haven’t taken a bite yet? That’s how we do food reviews. Chana cracks the jokes and Arinee comes right back at her.',
             )
           }
         </p>

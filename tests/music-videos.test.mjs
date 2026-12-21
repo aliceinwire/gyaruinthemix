@@ -49,7 +49,7 @@ function fixture(id = musicVideos[0].id) {
   };
 }
 
-test('the music catalog contains only the two verified official-channel videos', () => {
+test('the music catalog pairs official music videos with their YouTube IDs', () => {
   assert.equal(youtubeChannel, 'https://www.youtube.com/@arisu_gyaru');
   assert.deepEqual(musicVideos, [
     {
@@ -58,6 +58,8 @@ test('the music catalog contains only the two verified official-channel videos',
       releaseSlug: 'ooritoori-gyaru',
     },
     { id: 'aKUpdL75XwA', title: 'Floors becomes mandatory' },
+    { id: 's9dTjjn0Q1g', title: 'Happy Retro Bounce Reactor' },
+    { id: 'Mnj-V-kkWxo', title: 'メリクリ、もう一枚！' },
   ]);
 });
 

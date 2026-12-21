@@ -17,8 +17,8 @@ const {
     'GYARUINTHEMIX | Official Website',
   ),
   description = t(
-    `DJありねぇとDJちゃなのB2B DJユニット、ギャルインザミックス（GYARUINTHEMIX）。${site.artist.genres.map((genre) => genre.label).join('／')}、${site.artist.bpm} BPM。${site.artist.aesthetic}の音楽、出演情報、出演依頼・お問い合わせ。`,
-    `GYARUINTHEMIX is the B2B DJ duo of DJ Arinee and DJ Chana. Hard bounce and bounce rap at ${site.artist.bpm} BPM, with Heisei gyaru spirit. Music, appearances, bookings and contact.`,
+    `ギャルインザミックス公式サイト｜${site.artist.roles}として活動する${site.artist.aesthetic}ユニット、DJありねぇとDJちゃなの楽曲・MV・ゲーム・ポッドキャスト、B2Bライブやテレビの出演情報をチェック！`,
+    `GYARUINTHEMIX | ${site.artist.roles}. Discover DJ Arinee and DJ Chana’s music, videos, games, podcast, B2B sets and TV appearances.`,
   ),
 } = Astro.props;
 const current = Astro.url.pathname;
@@ -34,7 +34,7 @@ const navigation = [
   ['/news/', t('お知らせ', 'News')],
   ['/fanclub/', t('ファンクラブ', 'Fan club')],
   ['/shop/', t('グッズ', 'Merch')],
-  ['/contact/', t('出演依頼・お問い合わせ', 'Bookings & contact')],
+  ['/contact/', t('出演・制作のご相談', 'Bookings & contact')],
 ].map(([href, label]) => [
   href === '/game/' ? gameEntryPath(locale) : localizePath(href, locale),
   label,

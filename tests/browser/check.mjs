@@ -392,6 +392,31 @@ async function inspect(page, pathname, width) {
       data,
     );
     const base = pathname.replace(/^\/en/, '') || '/';
+    if (['/', '/about/', '/contact/', '/podcast/'].includes(base)) {
+      const roles = en
+        ? 'DJs, creators and entertainers'
+        : 'DJ・クリエイター・マルチタレント';
+      check(
+        (await page.locator('main').innerText()).includes(roles),
+        label + ' shows all artist roles in the page content',
+      );
+      if (base === '/' || base === '/about/') {
+        const share = page.locator('meta[property="og:description"]');
+        check(
+          data.description.includes(roles) &&
+            (await share.getAttribute('content')) === data.description,
+          label + ' includes the artist roles in search and share descriptions',
+        );
+        const intro = page.locator(
+          base === '/' ? '.unit-hero-copy' : '.about-copy',
+        );
+        const podcast = en ? '/en/podcast/' : '/podcast/';
+        check(
+          await intro.locator(`a[href="${podcast}"]`).isVisible(),
+          label + ' links directly to the localized podcast',
+        );
+      }
+    }
     if (publicPaths.includes(base)) {
       check(
         data.canonical === 'https://gyaruinthemix.com' + pathname &&
@@ -1224,6 +1249,7 @@ try {
       '/en/404/',
       '/',
       '/about/',
+      '/contact/',
       '/podcast/',
       '/fanclub/',
       '/shop/',
