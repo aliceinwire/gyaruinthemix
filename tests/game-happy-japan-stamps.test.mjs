@@ -3,6 +3,7 @@ import test from 'node:test';
 import { ALL_CITIES, DRIVE_CITIES } from '../src/games/happy/itinerary.js';
 import {
   JAPAN_STAMPS,
+  MUNICIPAL_STAMPS,
   drawJapanStamp,
 } from '../src/games/happy/japan-stamps.js';
 
@@ -10,15 +11,20 @@ test('each city has exactly one album slot, keeping all original stamp designs',
   const slots = [
     ...ALL_CITIES.map((city) => city.name),
     ...Object.keys(JAPAN_STAMPS),
+    ...MUNICIPAL_STAMPS.keys(),
   ];
   assert.deepEqual(slots.sort(), DRIVE_CITIES.map((city) => city.name).sort());
-  assert.equal(slots.length, 86);
+  assert.equal(slots.length, 797);
+  assert.equal(MUNICIPAL_STAMPS.size, 711);
   assert.equal(Object.keys(JAPAN_STAMPS).length, 45);
 });
 
 test('regional stamps have distinct silhouettes with integer pixels inside the garage canvas', () => {
   const shapes = new Set();
-  for (const [city, caption] of Object.entries(JAPAN_STAMPS)) {
+  for (const [city, caption] of [
+    ...Object.entries(JAPAN_STAMPS),
+    ...Array.from(MUNICIPAL_STAMPS, ([name, data]) => [name, data.ja]),
+  ]) {
     assert.ok(caption.trim());
     const pixels = new Uint8Array(80 * 64);
     const ctx = {

@@ -174,6 +174,18 @@ export async function checkHappyRally(page) {
   await driveTo(cityNamed('CHOFU').start);
   assert.equal(await page.locator('#city').innerText(), 'CHOFU');
   assert.equal(JSON.parse(await checkpoint()).routeChoices[fork.id], 1);
+  // Move back to the through lane before the Inagi exit.
+  await driveTo(cityNamed('CHOFU').end - 3.2);
+  assert.equal(await page.locator('#next-city').innerText(), 'INAGI');
+  await page.keyboard.down('ArrowLeft');
+  await page.clock.runFor(352);
+  await page.keyboard.up('ArrowLeft');
+  await driveTo(cityNamed('CHOFU').end - 1.9);
+  assert.equal(await page.locator('#next-city').innerText(), 'KAWASAKI');
+  // Return to the clear lane on the connector after committing to Kawasaki.
+  await page.keyboard.down('ArrowRight');
+  await page.clock.runFor(352);
+  await page.keyboard.up('ArrowRight');
   await driveTo(cityNamed('KAWASAKI').start);
   assert.equal(await page.locator('#city').innerText(), 'KAWASAKI');
   assert.ok(await page.locator('#overlay').isHidden());

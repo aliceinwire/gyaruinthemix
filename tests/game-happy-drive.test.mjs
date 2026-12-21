@@ -12,9 +12,11 @@ import {
   journeyProgress,
   nextRoad,
   nextStop,
+  tourDirections,
   regionGuide,
 } from '../src/games/happy/drive-network.js';
 import { LEGS } from '../src/games/happy/boat.js';
+import { prefectures, crossings } from '../src/games/happy/road-atlas.js';
 import { CONTROL_WINDOWS } from '../src/games/happy/controls.js';
 import {
   roadLink,
@@ -105,7 +107,11 @@ function roadTrip() {
     );
     assert.equal(run.checkpoint, destination.index);
     assert.equal(run.drive?.path ?? 'main', destination.path);
-    assert.equal(run.japan?.region ?? null, destination.region);
+    assert.equal(
+      run.japan?.region ?? null,
+      sceneForStage(run.checkpoint, run.routeChoices).district ??
+        destination.region,
+    );
     assert.equal(crossing, destination.crossing);
     assert.equal(run.score, score);
     assert.equal(run.health, health);
@@ -155,6 +161,52 @@ function roadTrip() {
   }
   return { run, drive, stops, japan, crossings, rally, club };
 }
+
+test('the city guide leads from Nakano through every municipal road and back onto Tour', () => {
+  const routes = tourDirections();
+  const completed = new Set(),
+    boats = new Set();
+  const cityNames = prefectures.flatMap((pref) =>
+    [...pref.existing, ...pref.cities].map((c) => c.name),
+  );
+  assert.equal(prefectures.length, 47);
+  assert.equal(new Set(cityNames).size, 792);
+  for (const name of cityNames) assert.ok(routes.has(name), name);
+  for (const pref of prefectures) {
+    const { run, drive, stops, crossings: sea, rally } = roadTrip();
+    const turns = [...routes.get(pref.cities[0].name)];
+    while (turns.length && stops.length < 100) {
+      const name = cityAt(run);
+      const right =
+        turns[0].at === name && turns[0].path === (run.drive?.path ?? 'main');
+      const fork = !run.japan && CITY_JUNCTIONS.find((j) => j.city === name);
+      if (fork) {
+        run.progress = fork.time - 0.01;
+        run.lane = right ? 1 : 0;
+        step(run, {}, 0.05);
+      }
+      drive(right && !fork);
+      if (right) assert.equal(cityAt(run), turns.shift().to, pref.name);
+    }
+    assert.equal(turns.length, 0, pref.name);
+    for (const { name, code } of pref.cities) {
+      assert.equal(cityAt(run), name, pref.name);
+      assert.equal(cityNamed(name).code, code);
+      assert.equal(run.club.index, run.checkpoint, name);
+      assert.equal(run.japanLeg.index, run.checkpoint, name);
+      drive();
+      assert.equal(run.checkpointResult.name, name);
+      completed.add(name);
+    }
+    assert.equal(cityAt(run), pref.exit[1], pref.name);
+    assert.equal(run.drive.path, pref.exit[0]);
+    rally.importJourney(run);
+    for (const { name } of pref.cities) assert.ok(rally.stamped(name), name);
+    for (const type of sea) if (crossings[type]) boats.add(type);
+  }
+  assert.equal(completed.size, 711);
+  assert.deepEqual(boats, new Set(Object.keys(crossings)));
+});
 
 test('Nakano follows the lane at the split, never a discarded preview', () => {
   const { run } = roadTrip();
@@ -414,6 +466,43 @@ test('old Kanto roads resume at the same location without granting the new stops
     new Set(rally.cities),
     new Set(['NAKANO', 'TOKYO', 'CHIBA']),
   );
+});
+
+test('a save from before the Nagareyama exit keeps its road to Kashiwa', () => {
+  const { run, drive } = roadTrip();
+  drive(true);
+  drive();
+  drive(true);
+  assert.equal(cityAt(run), 'MISATO');
+  run.turn = -1;
+  run.progress = SCENES[run.checkpoint].end - 0.5;
+  const save = snapshot(run);
+  save.road.turn = null;
+  const restored = createRun(save);
+  assert.ok(restored.resumedRoad);
+  assert.equal(restored.progress, run.progress);
+  assert.equal(nextStop(restored), 'KASHIWA');
+  save.road.to = 'NAGAREYAMA';
+  assert.ok(!createRun(save).resumedRoad);
+});
+
+test('long nationwide drives retain their history and hearts through a mid-road save', () => {
+  const { run, drive } = roadTrip();
+  drive(true);
+  run.drive.rows = prefectures
+    .flatMap((p) => p.cities)
+    .slice(0, 330)
+    .map(({ name }) => ({ name, score: 300, time: 20 }));
+  run.drive.completed = run.drive.rows.length;
+  run.hearts = 4620;
+  run.elapsed = 6600;
+  run.progress = SCENES[run.checkpoint].end - 0.5;
+  const saved = snapshot(run);
+  assert.ok(validSave(saved));
+  const restored = createRun(saved);
+  assert.ok(restored.resumedRoad);
+  assert.deepEqual(restored.drive, run.drive);
+  assert.equal(restored.hearts, run.hearts);
 });
 
 test('older Chiba saves resume without replaying or stamping Tokyo', () => {

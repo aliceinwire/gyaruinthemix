@@ -67,14 +67,23 @@ export function drawDriveSign(ctx, sign, text, palette) {
 
     const direction = sign.directions?.[sign.committed ? Number(right) : i];
     const arrow = sign.committed ? CHECK : i ? EXIT : STRAIGHT;
-    const ox = x + Math.floor((width - (name.length * 12 - 2) - 16) / 2);
-    const ax = i ? ox + name.length * 12 + 2 : ox;
+    const size = name.length * 12 + 20 > width ? 1 : 2;
+    const labelWidth = name.length * 6 * size;
+    const ox = x + Math.floor((width - (labelWidth - size) - 16) / 2);
+    const ax = i ? ox + labelWidth + 2 : ox;
     ctx.fillStyle = palette[ink];
     for (const [row, bits] of arrow.entries())
       for (let col = 0; col < bits.length; col++)
         if (bits[col] === '1')
           ctx.fillRect(ax + 2 * col, y + 6 + 2 * row, 2, 2);
-    text(ctx, name, i ? ox : ox + 16, y + (direction ? 4 : 6), ink, 2);
+    text(
+      ctx,
+      name,
+      i ? ox : ox + 16,
+      y + (direction ? 4 : 6) + (size === 1 ? 3 : 0),
+      ink,
+      size,
+    );
     if (direction) {
       const label = 'TO ' + direction;
       text(ctx, label, x + width / 2 - label.length * 3, y + 19, ink, 1);

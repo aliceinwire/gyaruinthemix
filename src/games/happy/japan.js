@@ -1,4 +1,4 @@
-import { JAPAN_SCENES } from './itinerary.js';
+import { JAPAN_SCENES, TOUR_ROADS } from './itinerary.js';
 import { createJapanGoals } from './japan-goals.js';
 import { profileStorage } from './profile-storage.js';
 import {
@@ -182,9 +182,10 @@ export function createJapan(storage) {
     Object.assign(run.japan, { goal, objective, start });
     return run;
   }
-  function attach(run, region, connector = false) {
-    const scenes = JAPAN_SCENES[region];
-    run.routeChoices = { japan: region };
+  function attach(run, path, connector = false) {
+    const scenes = TOUR_ROADS[path];
+    const region = scenes[0].district ?? path;
+    run.routeChoices = { japan: path };
     run.japan = {
       region,
       goal: 0,

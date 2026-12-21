@@ -613,11 +613,66 @@ const aobayama = [
 
 const width = 360,
   height = 64;
+// Sample the bends of each municipal road for its horizon profile. Stable
+// lots keep the same buildings on a retry or when seen from the ferry.
+function localView(scene) {
+  const { code, type, points } = scene;
+  const rand = (n) => sceneryNoise(code * 37 + n);
+  const pick = (n, range) => Math.floor(rand(n) * range);
+  const left = pick(12, 95),
+    right = 191 + pick(13, 76);
+  const relief = type === 'mountain' ? 38 : type === 'city' ? 9 : 21;
+  const ridge = Array.from({ length: 18 }, (_, i) => {
+    const point = points[Math.floor((i * (points.length - 1)) / 17)];
+    const rise = Math.abs(point[1] - points[0][1]) * 90;
+    return (
+      4 + Math.round(relief * (0.25 + 0.45 * rand(i) + 0.3 * Math.min(1, rise)))
+    );
+  });
+  return [
+    ridge,
+    (p) => {
+      if (type === 'city') {
+        p.city(-20, 360, 15 + pick(22, 12));
+        p.highrise(left, 18, 27 + pick(23, 16));
+        p.highrise(right, 16 + pick(31, 10), 26 + pick(30, 15));
+        if (rand(28) < 0.5) p.rail(60 + left);
+        else p.neon(right - 52);
+        p.grove(left + 22, 65, 10);
+      } else if (type === 'coast' || type === 'tropical') {
+        const port = scene.shoreSide > 0 ? 222 : 16;
+        p.city(port === 16 ? 112 : -20, 224, 15 + pick(21, 8));
+        if (type === 'tropical') {
+          p.tiles(left, 114);
+          p.palms(right - 30, 82);
+          p.sails(port);
+        } else {
+          p.gables(left + 70, 132);
+          p.docks(port);
+          if (rand(31) < 0.5) p.ferry(port + 42);
+          else p.ship(port + 47);
+        }
+      } else {
+        p.pines(-20, 360, type === 'mountain' ? 21 : 12);
+        p.fields(-20, 144 + left);
+        p.gables(left + 40, 160);
+        p.grove(right, 95, 16);
+        if (type === 'traditional') {
+          p.tiles(0, 125);
+          p.eaves(105 + left, 44, 27);
+        } else if (type === 'mountain') p.terraces(right - 54, 90);
+        else if (rand(33) < 0.5) p.silos(right - 21);
+        else p.power(left + 15);
+      }
+    },
+  ];
+}
 // Draw in whole pixels, measured up from the horizon. Extend 20px beyond
 // either edge to accommodate every bend without stretching the artwork.
 export function paintPanorama(ctx, scene, sky, seed, view = views[scene.name]) {
-  const [heights, details] = view;
-  const snow = scene.region === 'hokkaido';
+  const [heights, details] = view ?? localView(scene);
+  const district = scene.district ?? scene.region;
+  const snow = district === 'hokkaido';
   const night = sky === 'twilight';
   const warm = night || sky === 'sunset';
   const [rock, face, foot, ink, shadow, wall, light, red, leaf] =
@@ -800,7 +855,7 @@ export function paintPanorama(ctx, scene, sky, seed, view = views[scene.name]) {
       }
     },
     grove(x, w, h) {
-      const autumn = scene.region === 'tohoku';
+      const autumn = district === 'tohoku';
       for (let u = x; u < x + w; u += 5) {
         const t = Math.max(5, round(h * (0.4 + rand(u) * 0.48)));
         box(u - 4, 0, 9, t, ink);
@@ -928,7 +983,8 @@ export function paintPanorama(ctx, scene, sky, seed, view = views[scene.name]) {
   });
 }
 
-const cache = new WeakMap();
+// Only the current skyline and nearby approaches need live canvases.
+const cache = new Map();
 function panorama(m, view) {
   const key = view ?? m.scene;
   if (!cache.has(key)) {
@@ -940,6 +996,7 @@ function panorama(m, view) {
       m.japan.seed,
       view,
     );
+    if (cache.size >= 8) cache.delete(cache.keys().next().value);
     cache.set(key, art);
   }
   return cache.get(key);

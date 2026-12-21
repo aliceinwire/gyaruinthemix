@@ -1,7 +1,7 @@
 import {
   SCENES,
   END,
-  JAPAN_SCENES,
+  TOUR_ROADS,
   sceneAt,
   sceneForStage,
 } from './itinerary.js';
@@ -163,7 +163,7 @@ export function japanCourse(scene) {
 // Use the same chapter before and after a bend, including the last pixels
 // of the beat-synced approach to the next city.
 function courseAt(world, choices) {
-  const chapters = JAPAN_SCENES[choices.japan];
+  const chapters = TOUR_ROADS[choices.japan];
   const scene = chapters.find((s) => world < distanceAt(s.end) + PLAYER_Z);
   return japanCourse(scene ?? chapters.at(-1));
 }

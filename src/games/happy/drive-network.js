@@ -1,8 +1,11 @@
 import { exitSide } from './navigation.js';
+import { cityRoutes } from './japan-routes.js';
+import { crossings } from './road-atlas.js';
 import {
   DRIVE_CITIES,
+  CITY_JUNCTIONS,
   END,
-  JAPAN_SCENES,
+  TOUR_ROADS,
   SCENES,
   sceneForStage,
 } from './itinerary.js';
@@ -31,7 +34,7 @@ export function regionOf(path) {
   if (Object.hasOwn(approaches, path)) return approaches[path].region ?? null;
   return returns[path]?.region ?? path;
 }
-const scenes = (path) => JAPAN_SCENES[regionOf(path)] ?? SCENES;
+const scenes = (path) => TOUR_ROADS[regionOf(path)] ?? SCENES;
 function to(path, city, crossing) {
   const stop = city
     ? scenes(path).find((scene) => scene.name === city)
@@ -96,6 +99,35 @@ const joins = {
   kumamoto: { KUMAMOTO: to('saga', 'KAGOSHIMA') },
   okinawa: { NAHA: to('okinawa', 'ISHIGAKI', 'ishigaki') },
 };
+// Each prefecture road rejoins the through lane's onward road, even on
+// return journeys. Only connections between separate islands use a boat.
+const ferries = new Map(
+  Object.entries(crossings).map(([id, [from, dest]]) => [
+    from + '>' + dest,
+    id,
+  ]),
+);
+function localTarget(from, path, name) {
+  return to(path, name, ferries.get(from + '>' + name));
+}
+for (const [path, { entry, exit, stops, prefecture }] of cityRoutes) {
+  if (entry) {
+    const [parent, from] = entry;
+    const branch = (exits[parent] ??= {});
+    branch[from] = {
+      ...localTarget(from, path, stops[0].name),
+      directions: [null, prefecture.toUpperCase()],
+    };
+  }
+  const last = stops.at(-1).name;
+  joins[path] = { [last]: localTarget(last, ...exit) };
+  for (let i = 1; i < stops.length; i++) {
+    const from = stops[i - 1].name;
+    const target = localTarget(from, path, stops[i].name);
+    if (target.crossing) joins[path][from] = target;
+  }
+}
+
 const guides = {
   kanto: 'NAKANO → TOKYO → CHIBA → MISATO → MITO',
   tohoku: 'NAKANO → TOKYO → CHIBA → UTSUNOMIYA → FUKUSHIMA',
@@ -111,6 +143,9 @@ const guides = {
 export const regionGuide = (id) => guides[id];
 
 const cities = new Set(DRIVE_CITIES.map((city) => city.name));
+// Return journeys can visit a stop twice.
+const MAX_STOPS = cities.size * 2;
+export const MAX_TOUR_HEARTS = MAX_STOPS * 32;
 export function validDrive(drive, checkpoint) {
   if (!drive) return drive === undefined;
   const { path, rows } = drive;
@@ -119,7 +154,7 @@ export function validDrive(drive, checkpoint) {
     (path === 'main' ||
       Object.hasOwn(approaches, path) ||
       Object.hasOwn(returns, path) ||
-      Object.hasOwn(JAPAN_SCENES, path)) &&
+      Object.hasOwn(TOUR_ROADS, path)) &&
     checkpoint < scenes(path).length &&
     (!Object.hasOwn(approaches, path) ||
       (checkpoint >= to(path, approaches[path].first).index &&
@@ -129,10 +164,10 @@ export function validDrive(drive, checkpoint) {
         checkpoint <= to(path, returns[path].from).index)) &&
     Array.isArray(rows) &&
     rows.length > 0 &&
-    rows.length < 256 &&
+    rows.length <= MAX_STOPS &&
     Number.isInteger(drive.completed) &&
     drive.completed >= rows.length &&
-    drive.completed < 256 &&
+    drive.completed <= MAX_STOPS &&
     Number.isFinite(drive.meter) &&
     drive.meter >= 0 &&
     drive.meter < END &&
@@ -179,6 +214,60 @@ export function nextRoad(run, choices = run.routeChoices) {
 
 export function nextStop(run, choices = run.routeChoices) {
   return nextRoad(run, choices)?.name;
+}
+
+// Walk the same exits as the driver. A city may be encountered again on
+// the return leg, with different options from the outbound approach.
+export function tourDirections() {
+  const routes = new Map(),
+    visited = new Set();
+  const queue = [{ path: 'main', scene: SCENES[0], turns: [], previous: null }];
+  for (const { path, scene, turns, previous } of queue) {
+    const key = path + '/' + scene.name;
+    if (visited.has(key)) continue;
+    visited.add(key);
+    // On the original road Naha and Ishigaki are transfers. The Okinawa
+    // route has the full driving stages in both cities.
+    if (
+      !routes.has(scene.name) &&
+      (scene.region || scene.index < SCENES.length - 2)
+    )
+      routes.set(scene.name, turns);
+    const fork =
+      !scene.region && CITY_JUNCTIONS.find((f) => f.city === scene.name);
+    const alternate =
+      !scene.region && CITY_JUNCTIONS.find((f) => f.alternate === scene);
+    for (const turn of [-1, 1]) {
+      const choices = scene.region ? { japan: scene.region } : {};
+      if (alternate) choices[alternate.id] = 1;
+      if (fork) choices[fork.id] = turn;
+      const target = nextRoad({
+        drive: { path },
+        checkpoint: scene.index,
+        turn,
+        routeChoices: choices,
+      });
+      if (!target) continue;
+      const next = sceneForStage(
+        target.index,
+        target.region ? { japan: target.region } : scene.region ? {} : choices,
+      );
+      const via =
+        turn === 1
+          ? [
+              ...turns,
+              { at: scene.name, from: previous, to: target.name, path },
+            ]
+          : turns;
+      queue.push({
+        path: target.path,
+        scene: next,
+        turns: via,
+        previous: scene.name,
+      });
+    }
+  }
+  return routes;
 }
 
 export function exitTime(run, scene) {
@@ -243,7 +332,8 @@ export function attachRoad(run, japan) {
   if (!run.drive) return;
   const { path } = run.drive;
   const region = regionOf(path);
-  if (region) japan.attach(run, region, region !== path);
+  if (region)
+    japan.attach(run, region, region !== path || cityRoutes.has(path));
 }
 
 // Spread the rest of the progress bar across the road ahead. A detour

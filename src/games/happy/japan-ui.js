@@ -3,12 +3,15 @@ import { JAPAN_SCENES } from './itinerary.js';
 import { japanRadio, stations } from './japan-radio.js';
 import { collection, mixLabel, recordShelf } from './japan-records.js';
 import { regionGuide } from './drive-network.js';
+import { cityDirectory } from './city-directory.js';
+import { prefectures } from './road-atlas.js';
 
 const $ = (name) => document.getElementById('jp-' + name);
 
 export function japanPlanner({ japan, t, sound, rally, renderer, reduced }) {
   const radio = japanRadio($('radio'), sound, t, showRecords);
   const dialog = $('dialog');
+  const directory = cityDirectory(rally, t, renderer);
   const shelf = recordShelf(sound, t, showHint);
   let region = chapters[0];
   let photo;
@@ -17,9 +20,10 @@ export function japanPlanner({ japan, t, sound, rally, renderer, reduced }) {
 
   function tabs(next, selected) {
     tab = next;
-    for (const key of ['log', 'album', 'records'])
+    for (const key of ['log', 'album', 'records', 'cities'])
       $(key).setAttribute('aria-pressed', String(tab === key));
     $('trips').hidden = tab !== 'log';
+    $('directory').hidden = tab !== 'cities';
     $('photos').hidden = tab !== 'album';
     $('collection').hidden = tab !== 'records';
     const gallery = japan.gallery();
@@ -133,14 +137,20 @@ export function japanPlanner({ japan, t, sound, rally, renderer, reduced }) {
 
   function showLog(id = region) {
     const gallery = tabs('log');
-    const prefectures = new Set(
+    const visited = new Set(
       Object.values(JAPAN_SCENES)
         .flat()
         .filter((s) => rally.stamped(s.name))
         .map((s) => s.prefecture),
     );
-    $('progress').textContent =
-      t('jpProgress') + ' ' + prefectures.size + '/47';
+    for (const pref of prefectures) {
+      if (
+        pref.existing.some((c) => rally.stamped(c.name)) ||
+        pref.cities.some((c) => rally.stamped(c.name))
+      )
+        visited.add(pref.name);
+    }
+    $('progress').textContent = t('jpProgress') + ' ' + visited.size + '/47';
     $('regions').textContent =
       t('jpLog') + ' ' + japan.visited().length + '/' + chapters.length;
     const entries = [region, ...chapters.filter((key) => key !== region)];
@@ -183,6 +193,13 @@ export function japanPlanner({ japan, t, sound, rally, renderer, reduced }) {
     hint.scrollIntoView({ block: 'nearest' });
   }
 
+  function showCities() {
+    if (!dialog.open) dialog.showModal();
+    tabs('cities');
+    directory();
+    dialog.scrollTop = 0;
+  }
+  $('cities').onclick = showCities;
   $('log').onclick = () => showLog();
   $('records').onclick = () => showRecords();
   $('album').onclick = () => showAlbum(photo);
@@ -215,6 +232,7 @@ export function japanPlanner({ japan, t, sound, rally, renderer, reduced }) {
   });
   $('album').addEventListener('click', play);
   return {
+    showCities,
     remember(ending) {
       photo = ending;
     },
@@ -235,7 +253,8 @@ export function japanPlanner({ japan, t, sound, rally, renderer, reduced }) {
     },
     refresh() {
       if (dialog.open) {
-        if (tab === 'album') showAlbum(photo);
+        if (tab === 'cities') directory();
+        else if (tab === 'album') showAlbum(photo);
         else if (tab === 'records') tabs('records');
         else showLog();
       }

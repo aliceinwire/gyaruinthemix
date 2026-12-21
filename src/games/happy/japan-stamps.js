@@ -1,3 +1,8 @@
+import { prefectures, roadLine } from './road-atlas.js';
+
+export const MUNICIPAL_STAMPS = new Map(
+  prefectures.flatMap(({ cities }) => cities.map((city) => [city.name, city])),
+);
 // Souvenirs for the regional stops without a stamp on the original drive.
 // These motifs belong to the album, independent of the roadside scenery.
 export const JAPAN_STAMPS = {
@@ -142,6 +147,59 @@ export function drawJapanStamp(target, city) {
     box(white, 20 - span / 2, 16 - r, span);
     box(wood, 19 - span / 2, 18 - r, span + 2, 2);
     box(gold, 19 - span / 2, 18 - r, span + 2);
+  }
+  // A route stamp shows the actual approach to city hall and the city's
+  // five-digit municipal code, including leading zeros for northern Japan.
+  const stop = MUNICIPAL_STAMPS.get(city);
+  if (stop) {
+    const points = roadLine(stop);
+    const xs = points.map((p) => p[0]),
+      ys = points.map((p) => p[1]);
+    const east = Math.cos((points[0][1] * PI) / 180);
+    const w = Math.max(...xs) - Math.min(...xs),
+      h = Math.max(...ys) - Math.min(...ys);
+    const scale = Math.min(25 / (w * east), 14 / h);
+    const path = points.map(([x, y]) => [
+      round(19 + (x - Math.min(...xs) - w / 2) * scale * east),
+      round(12 - (y - Math.min(...ys) - h / 2) * scale),
+    ]);
+    const colors = {
+      mountain: mint,
+      city: pink,
+      coast: aqua,
+      tropical: lime,
+      country: gold,
+      traditional: lilac,
+    };
+    const colour = colors[stop.type];
+    box(ink, 2, 3, 36, 19);
+    box(colour, 4, 1, 32, 23);
+    box(colour, 2, 3, 36, 19);
+    box(ink, 4, 3, 32, 19);
+    for (let x = 6; x < 35; x += 4)
+      for (let y = 5; y < 22; y += 4) box(slate, x, y);
+    for (const [paint, size] of [
+      [plum, 3],
+      [colour, 1],
+    ])
+      for (let i = 1; i < path.length; i++)
+        line(paint, ...path[i - 1], ...path[i], size);
+    box(white, ...path[0], 2, 2);
+    const [x, y] = path.at(-1);
+    oval(pink, x, y, 2);
+    box(white, x, y);
+    const digits = [
+      0x7b6f, 0x2492, 0x73e7, 0x73cf, 0x5bc9, 0x79cf, 0x79ef, 0x7249, 0x7bef,
+      0x7bcf,
+    ];
+    for (const [i, digit] of String(stop.code)
+      .padStart(5, '0')
+      .split('')
+      .entries())
+      for (let n = 0; n < 15; n++)
+        if (digits[digit] & (1 << (14 - n)))
+          box(cream, 10 + 4 * i + (n % 3), 26 + Math.floor(n / 3));
+    return;
   }
   switch (city) {
     case 'HAKODATE':

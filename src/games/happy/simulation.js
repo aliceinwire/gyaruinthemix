@@ -7,6 +7,7 @@ import {
   journeyProgress,
   updateExit,
   validDrive,
+  MAX_TOUR_HEARTS,
 } from './drive-network.js';
 import { ports, roadLink, roadTime, stageTime } from './road-links.js';
 import { restoreRoad, roadSnapshot } from './road-save.js';
@@ -42,6 +43,7 @@ import {
   sceneForStage,
   OLD_CITY_NAMES,
   JAPAN_SCENES,
+  TOUR_ROADS,
 } from './itinerary.js';
 
 import {
@@ -134,7 +136,7 @@ const chofuPickups = PICKUPS.map((heart) => {
 const drives = new Map();
 function regionalHearts(region) {
   if (drives.has(region)) return drives.get(region);
-  const roads = JAPAN_SCENES[region];
+  const roads = TOUR_ROADS[region];
   const hearts = [];
   const slalom = [-1, 0, 1, 0],
     sweeping = [-1, -1, 0, 1, 1, 0];
@@ -189,7 +191,7 @@ function pickupsFor(run, road, link) {
 }
 function cityPickups(run, road) {
   const line = run.japan
-    ? regionalHearts(run.japan.region)
+    ? regionalHearts(run.routeChoices.japan)
     : run.routeChoices?.[shinjukuFork.id] === 1
       ? chofuPickups
       : PICKUPS;
@@ -402,7 +404,7 @@ export function validSave(save) {
     save.score <= Number.MAX_SAFE_INTEGER &&
     save.health <= 100 &&
     validDrive(save.drive, save.checkpoint) &&
-    save.hearts <= (save.drive ? 4000 : 1000) &&
+    save.hearts <= (save.drive ? MAX_TOUR_HEARTS : 1000) &&
     save.elapsed < 86400
   );
 }

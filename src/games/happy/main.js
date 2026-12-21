@@ -1,4 +1,4 @@
-import { roadLink, roadPosition } from './road-links.js';
+import { crossingLabel, roadLink, roadPosition } from './road-links.js';
 import { roadLabel, roadSnapshot } from './road-save.js';
 import { restoreRoadActivity } from './road-activity.js';
 import { makeRenderer } from './renderer.js';
@@ -16,7 +16,7 @@ import {
   SAVE_KEY,
 } from './simulation.js';
 import { SCENES, NAV } from './route.js';
-import { cityIndexAt, sceneForStage } from './itinerary.js';
+import { cityIndexAt, sceneForStage, DRIVE_CITIES } from './itinerary.js';
 import { TITLE_WINS } from './rivals.js';
 import { rivalCue } from './rival-ui.js';
 import { shinjuku } from './tokyo-roads.js';
@@ -335,7 +335,7 @@ function updateOverlay() {
   if (!card.hidden) renderer.drawCrossing(card, run.voyage.type, 1.75, run);
   if (run.japan && overlay === 'paused')
     $('overlay-copy').textContent = run.voyage
-      ? t('jpCrossing_' + run.voyage.type)
+      ? crossingLabel(run.voyage.type, t)
       : run.japan.hint;
   if (run.japan?.ending && overlay === 'finished') {
     const { region, goal } = run.japan.ending;
@@ -714,7 +714,7 @@ function updateUI() {
             : sceneForStage(trip.length - 1, run.routeChoices).name)
         : t('route');
     $('route-goal').textContent = voyage
-      ? t('jpCrossing_' + voyage.type)
+      ? crossingLabel(voyage.type, t)
       : trip
         ? trip.hint
         : t('routeCopy');
@@ -724,7 +724,7 @@ function updateUI() {
       `GYARUINTHEMIX / ${city}. ${t('guideCopy')}`,
     );
     $('live-status').textContent = voyage
-      ? t('jpCrossing_' + voyage.type)
+      ? crossingLabel(voyage.type, t)
       : `${t('now')}: ${city}`;
   }
   if (!voyage && run.event === 'checkpoint' && run.event !== previousEvent)
@@ -879,7 +879,7 @@ function updateGarage() {
   $('garage-drive').textContent = t(driveKey);
   $('garage-drive').disabled = !ready;
   const stamps = garageDialog.querySelectorAll('[data-stamp]');
-  $('stamp-count').textContent = cities.size + ' / ' + stamps.length;
+  $('stamp-count').textContent = cities.size + ' / ' + DRIVE_CITIES.length;
   for (const item of stamps) {
     const earned = cities.has(item.dataset.stamp);
     item.classList.toggle('earned', earned);
@@ -961,6 +961,7 @@ radioSets.onclick = () => {
   planner.showRadio();
 };
 $('jp-open').onclick = () => planner.show(run.japan?.region);
+$('stamp-cities').onclick = () => planner.showCities();
 $('garage-drive').addEventListener('click', () => {
   if (!ready) return;
   garageDialog.close();

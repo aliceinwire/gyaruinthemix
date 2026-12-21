@@ -376,6 +376,7 @@ canvas {
   justify-content: space-between;
 }
 .city-heading h2 {
+  overflow-wrap: anywhere;
   font:
     bold 23px ArcadeMono,
     monospace;

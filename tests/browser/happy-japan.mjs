@@ -47,6 +47,30 @@ export async function checkHappyJapan(page) {
   );
   assert.match(await q('jp-progress').innerText(), /0\/47/);
   assert.match(await q('jp-regions').innerText(), /0\/9/);
+  await q('jp-cities').click();
+  assert.equal(await q('jp-city-count').innerText(), '0 / 792');
+  assert.equal(await q('jp-prefecture').locator('option').count(), 47);
+  await q('jp-search-city').fill('府中市');
+  assert.equal(await q('jp-prefecture').innerText(), 'All Japan');
+  const cities = q('jp-city-list').locator('button');
+  assert.equal(await cities.count(), 2);
+  await cities.filter({ hasText: 'HIROSHIMA' }).click();
+  assert.match(await q('jp-directions').textContent(), /HIROSHIMA/);
+  await q('jp-search-city').fill('Nishitokyo');
+  assert.equal(await cities.count(), 1);
+  assert.match(
+    await q('jp-directions').textContent(),
+    /SHINJUKU.*CHOFU.*INAGI/,
+  );
+  await q('jp-search-city').fill('');
+  assert.equal(await q('jp-prefecture').inputValue(), 'Tokyo');
+  await q('jp-prefecture').selectOption('Hokkaido');
+  assert.equal(await cities.count(), 35);
+  assert.ok(
+    await q('jp-dialog').evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+  );
+  await q('jp-log').click();
+  assert.deepEqual(await journey(), original);
   const banners = new Set();
   const stickers = new Set();
   for (const region of chapters) {
@@ -268,6 +292,7 @@ export async function checkHappyJapan(page) {
   await q('pause').click();
   const east = await journey();
   assert.equal(east.road.turn, 1);
+  assert.ok(east.road.lane > 0.55);
   await reload();
   await q('resume').click();
   assert.equal(await q('next-city').textContent(), 'MISATO');
@@ -276,6 +301,30 @@ export async function checkHappyJapan(page) {
   assert.equal(await q('next-city').textContent(), 'KASHIWA');
   assert.equal((await journey()).driveId, start.driveId);
   assert.ok(await q('overlay').isHidden());
+
+  await advanceUntil(async () =>
+    (await q('live-status').textContent()).includes('NAGAREYAMA'),
+  );
+  // The right lane from Chiba carries through both forks.
+  assert.equal(await q('next-city').textContent(), 'NAGAREYAMA');
+  await advanceUntil(
+    async () => (await q('city').innerText()) === 'NAGAREYAMA',
+  );
+  assert.equal(await q('next-city').textContent(), 'MATSUDO');
+  await advanceUntil(async () => (await journey()).road?.from === 'NAGAREYAMA');
+  await q('pause').click();
+  await reload();
+  await q('resume').click();
+  assert.equal(await q('city').innerText(), 'NAGAREYAMA');
+  await advanceUntil(async () => (await q('city').innerText()) === 'MATSUDO');
+  assert.equal((await journey()).driveId, start.driveId);
+  await q('pause').click();
+  await q('jp-open').click();
+  await q('jp-cities').click();
+  await q('jp-search-city').fill('流山市');
+  assert.equal(await cities.count(), 1);
+  assert.ok(await cities.locator('canvas').isVisible());
+  await page.locator('#jp-dialog form button').click();
 
   // A regional finish shows the earned photo without stopping the drive.
   const kanto = JAPAN_SCENES.kanto;

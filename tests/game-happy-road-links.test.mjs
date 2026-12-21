@@ -11,6 +11,7 @@ import {
   roadLine,
   roads,
   localRoad,
+  crossings,
 } from '../src/games/happy/road-atlas.js';
 import {
   roadLink,
@@ -64,7 +65,9 @@ function checkRoadResume(route, scene, link) {
       path: route.drive.path,
       completed: 1,
       meter: 1,
-      rows: [{ name: 'NAKANO', time: 1, score: 0 }],
+      rows: [
+        { name: route.drive.rows?.at(-1)?.name ?? 'NAKANO', time: 1, score: 0 },
+      ],
     },
     progress: stageTime(link.start + link.seconds / 2, link),
     routeChoices: { ...route.routeChoices },
@@ -117,6 +120,9 @@ test('every reachable exit, shared approach, return and terminal connects to its
     }
   }
   const terminals = {
+    ...Object.fromEntries(
+      Object.keys(crossings).map((id) => [id, [id + '_OUT', id + '_IN']]),
+    ),
     north: ['AOMORI_PORT', 'HAKODATE_PORT'],
     south: ['HAKODATE_PORT', 'AOMORI_PORT'],
     motobu: ['KAGOSHIMA_PORT', 'MOTOBU_PORT'],

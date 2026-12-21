@@ -1,5 +1,5 @@
 import { CHAIN_GOAL } from './chain.js';
-import { JAPAN_SCENES, sceneForStage } from './itinerary.js';
+import { TOUR_ROADS, sceneForStage } from './itinerary.js';
 import { profileStorage } from './profile-storage.js';
 import { RIVALS } from './rivals.js';
 
@@ -47,7 +47,7 @@ const challenges = {
 };
 const targets = Object.fromEntries(Object.values(challenges).flat());
 const cities = new Set(
-  Object.values(JAPAN_SCENES)
+  Object.values(TOUR_ROADS)
     .flat()
     .map((s) => s.name),
 );
