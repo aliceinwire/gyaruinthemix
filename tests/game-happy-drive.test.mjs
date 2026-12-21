@@ -16,12 +16,17 @@ import {
 } from '../src/games/happy/drive-network.js';
 import { LEGS } from '../src/games/happy/boat.js';
 import { CONTROL_WINDOWS } from '../src/games/happy/controls.js';
-import { roadLink } from '../src/games/happy/road-links.js';
+import {
+  roadLink,
+  roadPosition,
+  stageTime,
+} from '../src/games/happy/road-links.js';
 import { advanceTraffic, trafficAt } from '../src/games/happy/traffic.js';
 import { COPY } from '../src/games/happy/i18n.js';
 import { NAV } from '../src/games/happy/route.js';
 import {
   CITY_JUNCTIONS,
+  SCENES,
   cityNamed,
   JAPAN_SCENES,
   sceneForStage,
@@ -333,12 +338,91 @@ test('the port connector never awards a skipped region and the mountain route re
   for (const region of chapters) assert.ok(regionGuide(region).includes('→'));
 });
 
+test('the Chiba turn adds six complete city checkpoints before rejoining the Mito road', () => {
+  const { run, drive, stops, rally, crossings, japan } = roadTrip();
+  drive(true);
+  drive();
+  assert.equal(cityAt(run), 'CHIBA');
+  drive(true);
+  const extra = [
+    'MISATO',
+    'KASHIWA',
+    'MORIYA',
+    'TSUKUBA',
+    'TSUCHIURA',
+    'ISHIOKA',
+  ];
+  for (const city of extra) {
+    assert.equal(cityAt(run), city);
+    assert.equal(run.club.index, run.checkpoint);
+    assert.equal(run.japanLeg.index, run.checkpoint);
+    assert.equal(snapshot(run).kantoCity, city);
+    drive();
+  }
+  assert.equal(cityAt(run), 'MITO');
+  assert.equal(nextStop(run), 'UTSUNOMIYA');
+  assert.deepEqual(stops, ['NAKANO', 'TOKYO', 'CHIBA', ...extra]);
+  assert.equal(run.drive.completed, stops.length);
+  assert.deepEqual(crossings, []);
+  assert.deepEqual(japan.visited(), []);
+  rally.importJourney(run);
+  assert.deepEqual(new Set(rally.cities), new Set(stops));
+});
+
+test('old Kanto roads resume at the same location without granting the new stops', () => {
+  const { run, drive, japan, rally } = roadTrip();
+  drive(true);
+  const tokyo = JAPAN_SCENES.kanto[run.checkpoint];
+  run.progress = tokyo.end - 0.48;
+  const expected = roadPosition(roadLink(run, tokyo), run.progress);
+  const oldTokyo = snapshot(run);
+  delete oldTokyo.kantoCity;
+  oldTokyo.checkpoint = 5;
+  oldTokyo.road.progress = SCENES[5].end - 0.48;
+  const resume = createRun(oldTokyo);
+  attachRoad(resume, japan);
+  assert.equal(cityAt(resume), 'TOKYO');
+  assert.equal(nextStop(resume), 'CHIBA');
+  assert.ok(resume.resumedRoad);
+  const position = roadPosition(roadLink(resume, tokyo), resume.progress);
+  assert.ok(Math.abs(position.remaining - expected.remaining) < 0.001);
+  drive();
+  const chiba = JAPAN_SCENES.kanto[0];
+  run.turn = -1;
+  run.progress = chiba.end - 0.5;
+  const through = snapshot(run);
+  delete through.kantoCity;
+  through.road.turn = null;
+  const original = { start: chiba.end, seconds: 18 };
+  through.road.progress = stageTime(chiba.end + 9, original);
+  const restored = createRun(through);
+  assert.equal(restored.turn, -1);
+  assert.equal(nextStop(restored), 'MITO');
+  const link = roadLink(restored, chiba);
+  assert.ok(
+    Math.abs(roadPosition(link, restored.progress).fraction - 0.5) < 1e-8,
+  );
+  drive();
+  const oldMito = snapshot(run);
+  oldMito.checkpoint = 1;
+  delete oldMito.kantoCity;
+  const mito = createRun(oldMito);
+  assert.equal(cityAt(mito), 'MITO');
+  assert.equal(cityAt(createRun(snapshot(mito))), 'MITO');
+  rally.importJourney(mito);
+  assert.deepEqual(
+    new Set(rally.cities),
+    new Set(['NAKANO', 'TOKYO', 'CHIBA']),
+  );
+});
+
 test('older Chiba saves resume without replaying or stamping Tokyo', () => {
   const { run, drive, japan, rally } = roadTrip();
   drive(true);
   const save = snapshot(run);
   save.drive.path = 'kanto';
   save.checkpoint = 0;
+  delete save.kantoCity;
   const resumed = createRun(save);
   attachRoad(resumed, japan);
   assert.equal(cityAt(resumed), 'CHIBA');
@@ -462,6 +546,7 @@ test('regional signs and city junctions commit at the right lane boundary', () =
       ['main', 'ONOMICHI', 'HIROSHIMA', 'IMABARI'],
       ['main', 'SHIMONOSEKI', 'KITAKYUSHU', 'KITAKYUSHU'],
       ['main', 'KURUME', 'KUMAMOTO', 'KUMAMOTO'],
+      ['kanto', 'CHIBA', 'MITO', 'MISATO'],
       ['kanto', 'UTSUNOMIYA', 'MAEBASHI', 'FUKUSHIMA'],
       ['kansai', 'OSAKA', 'KOBE', 'KOBE'],
       ['tohoku', 'AOMORI', 'MORIOKA', 'HAKODATE'],

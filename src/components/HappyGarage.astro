@@ -114,6 +114,39 @@ for (const [name, landmark] of Object.entries(JAPAN_STAMPS))
     </div>
     <p id="engine-error" role="alert" hidden data-copy="rebuildFailed"></p>
   </details>
+  <details class="garage-accessory" id="tank-shop">
+    <summary>
+      <strong data-copy="tankBase">ターボリザーブ</strong>
+      <b id="tank-credits"></b>
+      <span id="tank-capacity" aria-live="polite"></span>
+    </summary>
+    <meter id="tank-meter" min="0" max="100" aria-labelledby="tank-capacity"
+    ></meter>
+    <button id="tank-buy" type="button" class="primary"></button>
+    <p id="tank-error" role="alert" hidden data-copy="rebuildFailed"></p>
+    <label id="tank-select-label" hidden>
+      <span data-copy="tankSetup">タンク設定</span>
+      <select id="tank-setup">
+        <option value="stock" data-copy="tankStock">ノーマル</option>
+        <option value="base" data-copy="tankBase">ターボリザーブ</option>
+        <option value="touring" data-copy="tankTouring">ツーリング</option>
+        <option value="traffic" data-copy="tankTraffic">トラフィック</option>
+      </select>
+    </label>
+    <p data-copy="tankGuide"></p>
+    <p id="tank-tunes" data-copy="tunesGuide" hidden></p>
+    <section id="restoration" aria-labelledby="restoration-title">
+      <h4 id="restoration-title" data-copy="projectTitle">レストア工房</h4>
+      <canvas
+        id="club-project-art"
+        hidden
+        width="152"
+        height="48"
+        aria-hidden="true"></canvas>
+      <p data-copy="tankCredits"></p>
+      <div id="club-upgrades"></div>
+    </section>
+  </details>
   <details class="garage-accessory">
     <summary data-copy="chainHeading">バウンスチェイン</summary>
     <p id="chain-guide"></p>
@@ -258,23 +291,6 @@ for (const [name, landmark] of Object.entries(JAPAN_STAMPS))
     <p id="tour-title"></p>
     <p id="perfect-goal" hidden></p>
   </section>
-  <details class="garage-accessory">
-    <summary data-copy="tankBase">リザーブタンク</summary>
-    <p id="tank-guide"></p>
-    <label id="tank-select-label"
-      ><span data-copy="tankSetup">タンク設定</span>
-      <select id="tank-setup">
-        <option value="stock" data-copy="tankStock">ノーマル</option>
-        <option value="base" data-copy="tankBase">リザーブタンク</option>
-        <option value="touring" data-copy="tankTouring">ツーリング</option>
-        <option value="traffic" data-copy="tankTraffic">トラフィック</option>
-      </select>
-    </label>
-    <p id="tank-marks"></p>
-    <button id="tank-rebuild" type="button" data-copy="tankRebuild" hidden
-      >タンクを組み直す（36 → 27）</button
-    >
-  </details>
   <section aria-labelledby="trial-title">
     <h3 id="trial-title" data-copy="forkTrial">新宿分岐の走行記録</h3>
     <p id="trial-guide" data-copy="trialGuide"></p>

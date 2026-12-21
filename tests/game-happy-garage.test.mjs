@@ -42,15 +42,14 @@ test('the two distinct completed exits award the Sprint across tours and reloads
   const db = storage(),
     rally = createRally(db),
     garage = createGarage(db, rally);
-  for (const name of ['SHINJUKU', 'CHOFU', 'CHOFU'])
-    rally.complete({ name }, stock);
+  for (const name of ['SHINJUKU', 'CHOFU', 'CHOFU']) rally.stamp(name);
   garage.select('sprint');
   assert.equal(garage.active(), 'roadster');
   assert.equal(
     garage.clear({ ...starterBuild, id: 'sprint' }, 'trial', 1),
     null,
   );
-  rally.complete({ name: 'SHIBUYA' }, stock);
+  rally.stamp('SHIBUYA');
   garage.select('sprint');
   assert.equal(createGarage(db, createRally(db)).active(), 'sprint');
 });

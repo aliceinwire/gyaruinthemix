@@ -6,6 +6,7 @@ import {
   createRun,
   advanceDrive,
   isTunedCar,
+  kantoSave,
   step,
   loadSave,
   writeSave,
@@ -92,7 +93,11 @@ const tour = createTour(storage);
 const garage = createGarage(storage, rally, tour);
 const club = createClub(storage, { garage, tour });
 const japan = createJapan(storage);
-const refreshClub = clubControls(club, t, updateGarage);
+const refreshClub = clubControls(club, t, (reserveChanged) => {
+  if (reserveChanged) applyEquipment();
+  updateGarage();
+  if (reserveChanged) updateUI();
+});
 const updateChain = chainDisplay($('chain-strip'), t);
 function equippedBuild(car) {
   const { build, chainPerk } = garage.state(car);
@@ -105,7 +110,11 @@ function updateLineup() {
 }
 let run, pausedPlace;
 if (saved) {
-  const journey = createRun(saved, rally.equipment(), equippedBuild());
+  const journey = createRun(
+    saved,
+    club.project.reserve().spec,
+    equippedBuild(),
+  );
   rally.importJourney(journey);
   if (journey.resumedRoad) {
     attachRoad(journey, japan);
@@ -146,7 +155,7 @@ const highScores = { stock: readBest(BEST_KEY), tuned: readBest(tunedBestKey) };
 function tourBest() {
   return highScores[run.tuned ? 'tuned' : 'stock'];
 }
-run ??= createRun(null, rally.equipment(), equippedBuild());
+run ??= createRun(null, club.project.reserve().spec, equippedBuild());
 const resumePlace = run.resumedRoad && roadLabel(run);
 const motionSetting = window.matchMedia('(prefers-reduced-motion: reduce)');
 run.reducedMotion = motionSetting.matches;
@@ -404,14 +413,14 @@ function start(continueSaved = false) {
   scoreShare.close();
   run = createRun(
     continueSaved ? saved : null,
-    rally.equipment(),
+    club.project.reserve().spec,
     equippedBuild(),
   );
   attachRoad(run, japan);
   beginDrive();
   if (run.resumedRoad) {
     // Keep the original city record for retries and subsequent autosaves.
-    checkpointSave = { ...saved };
+    checkpointSave = { ...kantoSave(saved) };
     delete checkpointSave.road;
     nextRoadSave = run.elapsed + 2;
   } else storeCheckpoint();
@@ -587,8 +596,7 @@ function updateUI() {
         japan.photoCar(checkpoint.photo),
       );
     }
-    $('checkpoint-city').textContent =
-      `${checkpoint.name} / ${t('cityClear')}${checkpoint.tankUnlocked ? ' · ' + t('tankUnlocked') : ''}`;
+    $('checkpoint-city').textContent = `${checkpoint.name} / ${t('cityClear')}`;
     // Keep the route call visible while the previous city's prizes are shown.
     const bonus = checkpoint.clubReward;
     const reward = [
@@ -720,8 +728,7 @@ function updateUI() {
       : `${t('now')}: ${city}`;
   }
   if (!voyage && run.event === 'checkpoint' && run.event !== previousEvent)
-    $('live-status').textContent =
-      `${city} / ${t(checkpoint?.tankUnlocked ? 'tankUnlocked' : 'event_checkpoint')}`;
+    $('live-status').textContent = `${city} / ${t('event_checkpoint')}`;
   if (run.exitSign) {
     const cue = exitCue(run.exitSign, t);
     if (cue !== previousForkCue) {
@@ -858,7 +865,7 @@ for (const button of document.querySelectorAll('[data-drive]')) {
 }
 function updateGarage() {
   const cities = new Set(rally.cities),
-    spec = rally.equipment();
+    spec = club.project.reserve().spec;
   refreshCars(renderer, false);
   refreshClub(run, renderer, garage.state().build, tour.state().livery);
   const driveKey =
@@ -871,9 +878,6 @@ function updateGarage() {
           : 'start';
   $('garage-drive').textContent = t(driveKey);
   $('garage-drive').disabled = !ready;
-  const rebuilt = rally.rebuilt(),
-    marks = rally.marks();
-  const unlocked = cities.size >= 3;
   const stamps = garageDialog.querySelectorAll('[data-stamp]');
   $('stamp-count').textContent = cities.size + ' / ' + stamps.length;
   for (const item of stamps) {
@@ -888,29 +892,6 @@ function updateGarage() {
       art.dataset.painted = 'true';
     }
   }
-  $('tank-guide').textContent = t(unlocked ? 'tankGuide' : 'tankLocked');
-  $('tank-select-label').hidden = !unlocked;
-  for (const option of $('tank-setup').options) {
-    option.hidden =
-      option.value === 'base'
-        ? rebuilt
-        : ['touring', 'traffic'].includes(option.value) && !rebuilt;
-    option.disabled = option.hidden;
-  }
-  $('tank-setup').value = spec.tune;
-  const goal = rebuilt ? 1 : 3;
-  $('tank-marks').hidden = !unlocked;
-  $('tank-marks').textContent =
-    t('tankProgress')
-      .replace('{marks}', Math.min(goal, marks))
-      .replace('{goal}', goal)
-      .replace('{capacity}', rally.capacity()) +
-    (rebuilt
-      ? ' ' + t('tunesGuide')
-      : marks >= goal
-        ? ' ' + t('rebuildOffer') + ' ' + t('tunesGuide')
-        : '');
-  $('tank-rebuild').hidden = rebuilt || marks < 3;
   const hasRecord = cities.has('SHIBUYA') || cities.has('CHOFU');
   const trialBuild = garage.state().build;
   const carRecords = ['SHIBUYA', 'CHOFU']
@@ -949,7 +930,7 @@ function applyEquipment(car = run.build.id) {
     updateLineup();
   if (isTunedCar(run.build)) run.tuned = true;
   needsDraw = true;
-  const spec = rally.equipment();
+  const spec = club.project.reserve().spec;
   if (spec.tune !== run.tank.tune || spec.capacity !== run.tank.capacity) {
     const previous = run.tank;
     run.tank = makeTank(spec);
@@ -990,19 +971,6 @@ $('garage-drive').addEventListener('click', () => {
 $('open-garage').addEventListener('click', () => {
   updateGarage();
   garageDialog.showModal();
-});
-$('tank-setup').addEventListener('change', () => {
-  rally.select($('tank-setup').value);
-  applyEquipment();
-  updateGarage();
-  updateUI();
-});
-$('tank-rebuild').addEventListener('click', () => {
-  if (rally.rebuild()) {
-    applyEquipment();
-    updateGarage();
-    updateUI();
-  }
 });
 window.addEventListener('storage', (event) => {
   if (
@@ -1215,7 +1183,7 @@ function loop(now) {
       const result = run.checkpointResult;
       const hadSprint = garage.owns('sprint');
       result.newStamp = !rally.stamped(result.name);
-      rally.complete(result, run.tank);
+      rally.stamp(result.name);
       if (result.newStamp) showStamp(result.name);
       result.sprintUnlocked = !hadSprint && garage.owns('sprint');
       const reward =
@@ -1234,7 +1202,6 @@ function loop(now) {
         if (state.build.crown && !run.build.crown)
           result.crown = run.build.crown = true;
       }
-      result.tankUnlocked = result.newStamp && rally.cities.length === 3;
       club.finish(run, result);
       if (run.japan) {
         const before = japan.gallery();

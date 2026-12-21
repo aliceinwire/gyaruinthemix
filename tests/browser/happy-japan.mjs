@@ -249,9 +249,38 @@ export async function checkHappyJapan(page) {
     ['NAKANO', 'TOKYO', 'CHIBA'],
   );
 
+  // Take the longer route from the same Chiba checkpoint and resume on the road to Misato.
+  await q('pause').click();
+  await page.evaluate(
+    ([key, save]) => localStorage.setItem(key, JSON.stringify(save)),
+    [SAVE_KEY, chiba],
+  );
+  await reload();
+  await q('resume').click();
+  await advanceUntil(async () =>
+    (await q('live-status').textContent()).includes('MISATO'),
+  );
+  await page.clock.runFor(4000);
+  await page.keyboard.down('ArrowRight');
+  await page.clock.runFor(350);
+  await page.keyboard.up('ArrowRight');
+  await advanceUntil(async () => (await journey()).road?.to === 'MISATO');
+  await q('pause').click();
+  const east = await journey();
+  assert.equal(east.road.turn, 1);
+  await reload();
+  await q('resume').click();
+  assert.equal(await q('next-city').textContent(), 'MISATO');
+  await advanceUntil(async () => (await q('city').innerText()) !== 'CHIBA');
+  assert.equal(await q('city').innerText(), 'MISATO');
+  assert.equal(await q('next-city').textContent(), 'KASHIWA');
+  assert.equal((await journey()).driveId, start.driveId);
+  assert.ok(await q('overlay').isHidden());
+
   // A regional finish shows the earned photo without stopping the drive.
   const kanto = JAPAN_SCENES.kanto;
   const yokohama = citySave(kanto.length - 1, {
+    kantoCity: 'YOKOHAMA',
     drive: {
       path: 'kanto',
       completed: kanto.length,

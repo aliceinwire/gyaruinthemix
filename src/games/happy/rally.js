@@ -11,28 +11,8 @@ const names = DRIVE_CITIES.map(({ name }) => name);
 export function createRally(storage) {
   const { read, write, keys } = profileStorage(storage, prefix);
   const stamped = (name) => read('stamp.' + name) === '1';
-  const rebuilt = () => read('rebuild') === '1';
-  const marks = () => {
-    const group = rebuilt() ? 'rebuilt.' : 'base.';
-    return names.filter((name) => read(group + name) === '1').length;
-  };
   function stamp(name) {
     if (names.includes(name) && !stamped(name)) write('stamp.' + name, '1');
-  }
-  function capacity() {
-    const count = marks();
-    return rebuilt() ? (count ? 36 : 27) : count >= 3 ? 36 : count ? 27 : 18;
-  }
-  function equipment() {
-    const pref = read('tune');
-    if (!pref || pref === 'stock' || names.filter(stamped).length < 3)
-      return stock;
-    const tune = rebuilt()
-      ? pref === 'traffic'
-        ? 'traffic'
-        : 'touring'
-      : 'base';
-    return { tune, capacity: capacity() };
   }
   const trialKey = (name, tank, build) => {
     // Retain the old keys until a new part actually affects a time.
@@ -76,25 +56,8 @@ export function createRally(storage) {
     },
     stamped,
     stamp,
-    rebuilt,
-    marks,
-    equipment,
-    capacity,
     get cities() {
       return names.filter(stamped);
-    },
-    select(tune) {
-      if (
-        ['stock', ...(rebuilt() ? ['touring', 'traffic'] : ['base'])].includes(
-          tune,
-        )
-      )
-        write('tune', tune);
-    },
-    rebuild() {
-      if (rebuilt() || marks() < 3) return false;
-      write('rebuild', '1');
-      return true;
     },
     importJourney(run) {
       if (run.drive) {
@@ -105,11 +68,6 @@ export function createRally(storage) {
       for (const row of run.ledger.cities) {
         if (row) stamp(sceneForStage(row.index, run.routeChoices).name);
       }
-    },
-    complete(result, tank) {
-      stamp(result.name);
-      if (result.reserveUsed && tank.capacity)
-        write((tank.tune === 'base' ? 'base.' : 'rebuilt.') + result.name, '1');
     },
     async finishTrial(name, tank, seconds, locks, build) {
       const key = trialKey(name, tank, build);
@@ -129,11 +87,75 @@ export function createRally(storage) {
   };
 }
 
+// Existing drivers can keep a tank they fitted or used. Collecting stamps
+// alone never creates a tank, including when importing an old journey.
+export function legacyReserve(storage) {
+  const { read } = profileStorage(storage, prefix);
+  const pref = read('tune');
+  const rebuilt = read('rebuild') === '1';
+  if (!pref && !rebuilt) return;
+  const group = rebuilt ? 'rebuilt.' : 'base.';
+  const marks = names.filter((name) => read(group + name) === '1').length;
+  if (!rebuilt && !marks && pref !== 'base') return;
+  const level = rebuilt ? (marks ? 3 : 2) : marks >= 3 ? 3 : marks ? 2 : 1;
+  const tune =
+    !pref || pref === 'stock'
+      ? 'stock'
+      : !rebuilt
+        ? 'base'
+        : pref === 'traffic'
+          ? 'traffic'
+          : 'touring';
+  return { level, tune };
+}
+
+const upgrades = [
+  { capacity: 18, price: 5 },
+  { capacity: 27, price: 8 },
+  { capacity: 36, price: 12 },
+  { capacity: 48, price: 18 },
+  { capacity: 64, price: 24 },
+  { capacity: 80, price: 32 },
+  { capacity: 100, price: 45 },
+];
+
+export function reserveOffer(reserve, credits) {
+  const level =
+    Number.isInteger(reserve?.level) && upgrades[reserve.level - 1]
+      ? reserve.level
+      : 0;
+  const capacity = upgrades[level - 1]?.capacity ?? 0;
+  const tunes = ['stock'];
+  if (level) tunes.push('base');
+  if (level >= 2) tunes.push('touring', 'traffic');
+  const tune = tunes.includes(reserve?.tune) ? reserve.tune : 'stock';
+  return {
+    credits,
+    level,
+    capacity,
+    tunes,
+    next: upgrades[level],
+    spec: tune === 'stock' ? stock : { tune, capacity },
+  };
+}
+
+// An upgrade in the Garage may be newer than the checkpoint. Only restore
+// charge, never ownership or capacity, from a drive.
+export function matchesTank(spec, saved) {
+  return (
+    saved?.tune === spec.tune &&
+    saved.capacity <= spec.capacity &&
+    upgrades.some(({ capacity }) => capacity === saved.capacity)
+  );
+}
+
 export function makeTank(spec = stock, saved) {
-  const valid = saved?.tune === spec.tune && saved.capacity === spec.capacity;
   return {
     ...spec,
-    charge: valid && [1, 2].includes(saved.charge) ? saved.charge : 0,
+    charge:
+      matchesTank(spec, saved) && [1, 2].includes(saved.charge)
+        ? saved.charge
+        : 0,
     used: false,
   };
 }

@@ -1,7 +1,13 @@
 import { JAPAN_SCENES } from './itinerary.js';
 import { createJapanGoals } from './japan-goals.js';
 import { profileStorage } from './profile-storage.js';
-import { createRun, snapshot, validSave } from './simulation.js';
+import {
+  createRun,
+  kantoIndex,
+  kantoSave,
+  snapshot,
+  validSave,
+} from './simulation.js';
 import { restoreResults } from './results.js';
 import { cityEvent } from './chain-events.js';
 import { CARS } from './garage.js';
@@ -37,6 +43,14 @@ export function createJapan(storage) {
     if (!chapters.includes(region)) return;
     try {
       const item = JSON.parse(db.read('drive.' + region));
+      if (
+        region === 'kanto' &&
+        item?.save &&
+        item.save.kantoCity === undefined
+      ) {
+        item.start = kantoIndex(item.start);
+        item.save = kantoSave(item.save, region);
+      }
       if (
         item?.region === region &&
         validObjective(region, item.objective, item.goal) &&

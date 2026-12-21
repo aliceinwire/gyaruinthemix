@@ -320,7 +320,76 @@ export function createForkTrial(spec = stock, build = starterBuild) {
   return run;
 }
 
+// Kanto used numeric checkpoints before the E6 stops were added. Keep the
+// old slot intact until a successful save, including for pagehide comparisons.
+const previousKanto = [
+  'CHIBA',
+  'MITO',
+  'UTSUNOMIYA',
+  'MAEBASHI',
+  'SAITAMA',
+  'TOKYO',
+  'YOKOHAMA',
+];
+export function kantoIndex(index) {
+  if (!Number.isInteger(index)) return -1;
+  return JAPAN_SCENES.kanto.findIndex((s) => s.name === previousKanto[index]);
+}
+
+export function kantoSave(save, path = save?.drive?.path) {
+  if (save?.version !== 2 || !['tokyoBay', 'kanto'].includes(path)) return save;
+  const old = save.checkpoint;
+  if (save.kantoCity !== undefined)
+    return JAPAN_SCENES.kanto[old]?.name === save.kantoCity ? save : null;
+  const checkpoint = kantoIndex(old);
+  if (checkpoint < 0) return null;
+  const copy = { ...save, checkpoint, kantoCity: previousKanto[old] };
+  if (
+    old &&
+    Array.isArray(save.ledger?.cities) &&
+    save.ledger.cities.length === old
+  ) {
+    const cities = Array(checkpoint).fill(null);
+    for (const [i, row] of save.ledger.cities.entries()) {
+      const index = kantoIndex(i);
+      if (row?.index === i) cities[index] = { ...row, index };
+    }
+    copy.ledger = { ...save.ledger, cities };
+  }
+  const road = save.road;
+  if (road && Number.isFinite(road.progress)) {
+    // Link progress is measured in the last two seconds of the city clock.
+    const progress = road.progress + (SCENES[checkpoint].end - SCENES[old].end);
+    copy.road = { ...road, progress };
+    if (!old && road.to === 'MITO' && road.turn === null) {
+      copy.road.turn = -1;
+      // The old express link had a uniform clock before bridge decks.
+      const link = roadLink(
+        {
+          drive: save.drive,
+          checkpoint,
+          progress,
+          turn: -1,
+          routeChoices: { japan: 'kanto' },
+        },
+        JAPAN_SCENES.kanto[0],
+      );
+      if (link) {
+        const previous = { start: link.start, seconds: 18 };
+        const time = roadTime(progress, previous) - link.start;
+        if (time >= 0 && time <= previous.seconds)
+          copy.road.progress = stageTime(
+            link.start + link.timeAt((link.meters * time) / previous.seconds),
+            link,
+          );
+      }
+    }
+  }
+  return copy;
+}
+
 export function validSave(save) {
+  save = kantoSave(save);
   return (
     [1, 2].includes(save?.version) &&
     Number.isInteger(save.checkpoint) &&
@@ -339,7 +408,7 @@ export function validSave(save) {
 }
 function migrateSave(save) {
   if (!validSave(save)) return null;
-  if (save.version === 2) return save;
+  if (save.version === 2) return kantoSave(save);
   const checkpoint = cityNamed(OLD_CITY_NAMES[save.checkpoint]).index;
   let ledger;
   if (
@@ -368,6 +437,9 @@ function migrateSave(save) {
 export function snapshot(run) {
   const checkpoint = {
     version: 2,
+    ...(run.routeChoices.japan === 'kanto'
+      ? { kantoCity: JAPAN_SCENES.kanto[run.checkpoint].name }
+      : {}),
     driveId: run.driveId,
     ...(run.drive ? { drive: structuredClone(run.drive) } : {}),
     ...(run.voyage

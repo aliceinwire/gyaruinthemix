@@ -12,8 +12,8 @@ test('each city has exactly one album slot, keeping all original stamp designs',
     ...Object.keys(JAPAN_STAMPS),
   ];
   assert.deepEqual(slots.sort(), DRIVE_CITIES.map((city) => city.name).sort());
-  assert.equal(slots.length, 80);
-  assert.equal(Object.keys(JAPAN_STAMPS).length, 39);
+  assert.equal(slots.length, 86);
+  assert.equal(Object.keys(JAPAN_STAMPS).length, 45);
 });
 
 test('regional stamps have distinct silhouettes with integer pixels inside the garage canvas', () => {

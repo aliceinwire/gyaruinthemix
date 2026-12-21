@@ -128,6 +128,7 @@ export function createClub(storage, { garage, tour }) {
   return {
     begin,
     finish,
+    project,
     menu(t, id) {
       return systems[id].menu(t, context());
     },

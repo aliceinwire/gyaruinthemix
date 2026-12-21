@@ -193,22 +193,21 @@ export const COPY = {
     resetConfirm: 'すべて消す',
     resetFailed:
       'リセットを完了できへんかったで。ブラウザの保存設定を確認して、もう一度試してな',
-    tankUnlocked: 'リザーブタンク解放',
     cityStamps: '街のスタンプ',
     newStamp: 'スタンプ獲得',
     tankSetup: 'タンク設定',
     tankStock: 'ノーマル',
-    tankBase: 'リザーブタンク',
+    tankBase: 'ターボリザーブ',
     tankTouring: 'ツーリング',
     tankTraffic: 'トラフィック',
-    tankLocked: '3つの街を走り切るとリザーブタンク解放',
     tankGuide:
       '道路のハート2個で予備ブーストが満タン。ブーストを使い切っても押し続けると発動するで',
-    tankProgress:
-      '予備ブーストを使って完走した街 {marks}/{goal} · 容量 {capacity}',
-    tankRebuild: 'タンクを組み直す（36 → 27）',
-    rebuildOffer:
-      '組み直すと2種類の設定が解放。もう1つの街で予備ブーストを使って完走すると容量36に戻るで',
+    tankCredits:
+      '街を完走してパネルを付けたら、ライバルに勝ってレストア車をリカに売ろ！',
+    tankCapacity: '容量 {capacity} / 100',
+    tankBuy: 'タンク購入',
+    tankUpgrade: '容量アップ',
+    tankMax: '最大容量',
     tunesGuide:
       'ツーリングは車で次の街に入った時、トラフィックは車をギリギリでかわした時に半分チャージ',
     reserve: '予備',
@@ -527,22 +526,21 @@ export const COPY = {
     resetConfirm: 'Erase all progress',
     resetFailed:
       'Reset incomplete. Check browser storage permissions and try again.',
-    tankUnlocked: 'Reserve tank unlocked',
     cityStamps: 'City stamps',
     newStamp: 'New stamp',
     tankSetup: 'Tank setup',
     tankStock: 'Stock',
-    tankBase: 'Reserve tank',
+    tankBase: 'Turbo reserve',
     tankTouring: 'Touring',
     tankTraffic: 'Traffic',
-    tankLocked: 'Clear three different cities to unlock the reserve tank.',
     tankGuide:
       'Two road hearts fill the reserve. Keep holding boost when the main tank empties to use it.',
-    tankProgress:
-      'Cities cleared using reserve: {marks}/{goal} · Capacity {capacity}',
-    tankRebuild: 'Rebuild tank (36 → 27)',
-    rebuildOffer:
-      'Unlock both tunes. Use the reserve and finish one more city to restore 36 capacity.',
+    tankCredits:
+      'Earn credits by finishing a city to fit panels, beating a rival, then selling the restored car to Rika.',
+    tankCapacity: 'Capacity {capacity} / 100',
+    tankBuy: 'Buy tank',
+    tankUpgrade: 'Upgrade',
+    tankMax: 'Max capacity',
     tunesGuide:
       'Touring adds half a charge when you drive into a city. Traffic adds half a charge for each close pass.',
     reserve: 'Reserve',
@@ -869,22 +867,21 @@ export const COPY = {
     resetConfirm: 'Cancella tutto',
     resetFailed:
       'Ripristino incompleto. Controlla le autorizzazioni di archiviazione del browser e riprova.',
-    tankUnlocked: 'Serbatoio di riserva sbloccato',
     cityStamps: 'Timbri delle città',
     newStamp: 'Nuovo timbro',
     tankSetup: 'Serbatoio',
     tankStock: 'Di serie',
-    tankBase: 'Riserva',
+    tankBase: 'Riserva turbo',
     tankTouring: 'Turismo',
     tankTraffic: 'Traffico',
-    tankLocked: 'Completa tre città diverse per sbloccare la riserva.',
     tankGuide:
       'Due cuori su strada caricano la riserva. Tieni premuto il boost quando il serbatoio principale è vuoto per usarla.',
-    tankProgress:
-      'Città completate usando la riserva: {marks}/{goal} · Capacità {capacity}',
-    tankRebuild: 'Modifica serbatoio (36 → 27)',
-    rebuildOffer:
-      'Sblocca entrambi gli assetti. Usa la riserva e completa un’altra città per tornare a 36.',
+    tankCredits:
+      'Per ottenere crediti, completa una città per montare i pannelli, batti una rivale e vendi l’auto restaurata a Rika.',
+    tankCapacity: 'Capacità {capacity} / 100',
+    tankBuy: 'Compra riserva',
+    tankUpgrade: 'Potenzia',
+    tankMax: 'Capacità massima',
     tunesGuide:
       'Turismo aggiunge mezza carica quando entri in una città in auto. Traffico aggiunge mezza carica a ogni sorpasso ravvicinato.',
     reserve: 'Riserva',

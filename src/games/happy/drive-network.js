@@ -66,7 +66,10 @@ const exits = {
       directions: ['NAHA', 'MOTOBU'],
     },
   },
-  kanto: { UTSUNOMIYA: to('tohoku') },
+  kanto: {
+    CHIBA: { ...to('kanto', 'MISATO'), directions: [null, 'MITO'] },
+    UTSUNOMIYA: to('tohoku'),
+  },
   kansai: { OSAKA: osakaExit },
   fukui: { NAGOYA: to('kansai') },
   tohoku: { AOMORI: to('hokkaido', null, 'north') },
@@ -75,7 +78,10 @@ const exits = {
 // Fixed continuations at the end of each road, including the return drives
 // to the ferry ports. A connector never counts as finishing another chapter.
 const joins = {
-  kanto: { YOKOHAMA: to('main', 'FUJISAWA') },
+  kanto: {
+    CHIBA: to('kanto', 'MITO'),
+    YOKOHAMA: to('main', 'FUJISAWA'),
+  },
   tohoku: { AOMORI: to('morioka', 'MORIOKA') },
   hokkaido: { WAKKANAI: to('hakodate', 'ASAHIKAWA') },
   hakodate: { HAKODATE: to('morioka', 'AOMORI', 'south') },
@@ -91,7 +97,7 @@ const joins = {
   okinawa: { NAHA: to('okinawa', 'ISHIGAKI', 'ishigaki') },
 };
 const guides = {
-  kanto: 'NAKANO → TOKYO → CHIBA',
+  kanto: 'NAKANO → TOKYO → CHIBA → MISATO → MITO',
   tohoku: 'NAKANO → TOKYO → CHIBA → UTSUNOMIYA → FUKUSHIMA',
   hokkaido:
     'NAKANO → TOKYO → CHIBA → UTSUNOMIYA → FUKUSHIMA → AOMORI → HAKODATE',
@@ -159,10 +165,12 @@ function continuation(path, name, index) {
 export function nextRoad(run, choices = run.routeChoices) {
   const path = run.drive?.path ?? choices?.japan ?? 'main';
   const current = sceneForStage(run.checkpoint, choices);
-  const side = run.turn ?? run.exitSign?.side;
-  const exit = side === 1 && exits[path]?.[current.name];
-  const target = exit || continuation(path, current.name, current.index);
-  if (target) return target;
+  if (!run.japan || run.drive) {
+    const side = run.turn ?? run.exitSign?.side;
+    const exit = side === 1 && exits[path]?.[current.name];
+    const target = exit || continuation(path, current.name, current.index);
+    if (target) return target;
+  }
   const next = sceneForStage(current.index + 1, choices);
   return next
     ? { path, region: regionOf(path), index: next.index, name: next.name }

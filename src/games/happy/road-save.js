@@ -3,6 +3,7 @@ import { controlAt } from './controls.js';
 import { exitTime, nextRoad, updateExit } from './drive-network.js';
 import { END, sceneForStage } from './itinerary.js';
 import { MAX_ROAD_SPEED } from './parts.js';
+import { matchesTank } from './rally.js';
 import { roadActivity, roadDuel } from './road-activity.js';
 import { NAV } from './route.js';
 import { roadLink, roadPosition } from './road-links.js';
@@ -196,7 +197,7 @@ export function restoreRoad(run, road) {
   });
   if (road.tuned === true) run.tuned = true;
   run.duel = roadDuel(road.duel, scene);
-  if (tank?.tune === run.tank.tune && tank.capacity === run.tank.capacity) {
+  if (matchesTank(run.tank, tank)) {
     if ([0, 1, 2].includes(tank.charge)) run.tank.charge = tank.charge;
     run.tank.used = tank.used === true;
   }

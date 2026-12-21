@@ -38,6 +38,16 @@ export async function checkHappyRally(page) {
   await page.evaluate(
     ({ key, save }) => {
       localStorage.clear();
+      localStorage.setItem(
+        'gyaruinthemix.happy.club.v1.project.shop',
+        JSON.stringify({
+          credits: 0,
+          serial: 0,
+          paired: false,
+          plans: false,
+          bays: [{ id: 0, model: 0, stage: 2 }],
+        }),
+      );
       localStorage.setItem(key, JSON.stringify(save));
     },
     { key: SAVE_KEY, save },
@@ -88,7 +98,7 @@ export async function checkHappyRally(page) {
   }
   await page.locator('[data-target="acceleration"]').click();
   await page.locator('.garage-album summary').click();
-  await page.locator('summary[data-copy="tankBase"]').click();
+  await page.locator('#tank-shop summary').click();
   assert.equal(
     await page.locator('#stamp-count').innerText(),
     `3 / ${DRIVE_CITIES.length}`,
@@ -106,7 +116,26 @@ export async function checkHappyRally(page) {
   assert.ok(await page.locator('[data-stamp="SAPPORO"] canvas').isHidden());
   assert.ok(await page.locator('[data-stamp="SAPPORO"] small').isHidden());
   assert.equal(await page.locator('#tank-setup').inputValue(), 'stock');
-  await page.locator('#tank-setup').selectOption('base');
+  const buy = page.locator('#tank-buy');
+  const credits = page.locator('#tank-credits');
+  assert.equal(await credits.textContent(), '0 cr');
+  assert.ok(await buy.isDisabled());
+  assert.ok(await page.locator('#tank-setup').isHidden());
+  assert.ok(await page.locator('#restoration').isVisible());
+  await page.locator('[data-action=sell0]').click();
+  await page.locator('#tank-buy:enabled').waitFor();
+  assert.equal(await credits.innerText(), '5 cr');
+  assert.match(await buy.innerText(), /0 → 18.*5 cr/);
+  await failNextSave('project.shop');
+  await buy.click();
+  await page.locator('#tank-error').waitFor();
+  assert.equal(await credits.innerText(), '5 cr');
+  await buy.click();
+  await page.locator('#tank-setup:enabled').waitFor();
+  assert.equal(await page.locator('#tank-setup').inputValue(), 'base');
+  assert.equal(await credits.innerText(), '0 cr');
+  assert.ok(await buy.isDisabled());
+  assert.equal(await balance.innerText(), '0 pt');
   await page.locator('#garage-drive').click();
   await page.clock.runFor(1000);
   await page.locator('#pause').click();
@@ -191,12 +220,6 @@ export async function checkHappyRally(page) {
   };
   const profile = createRally(backing);
   const garage = createGarage(backing, profile);
-  for (const name of ['NAKANO', 'SHINJUKU', 'SHIBUYA']) {
-    profile.complete(
-      { name, reserveUsed: true },
-      { tune: 'base', capacity: 36 },
-    );
-  }
   for (let i = 0; i < 12; i++)
     garage.clear(garage.state('roadster').build, 'earlier' + i, 2);
   await page.evaluate(
@@ -298,11 +321,25 @@ export async function checkHappyRally(page) {
     'GEN 1',
   );
   assert.equal(await page.locator('.tune-meter .earned').count(), 0);
-  await page.locator('summary[data-copy="tankBase"]').click();
-  await page.locator('#tank-rebuild').click();
-  assert.equal(await page.locator('#tank-setup').inputValue(), 'touring');
-  assert.match(await page.locator('#tank-marks').innerText(), /27/);
+  await page.locator('#tank-shop summary').click();
+  assert.ok(await buy.isDisabled());
+  assert.match(await page.locator('#tank-capacity').innerText(), /18 \/ 100/);
+  await page.evaluate(() => {
+    const key = 'gyaruinthemix.happy.club.v1.project.shop';
+    const project = JSON.parse(localStorage.getItem(key));
+    localStorage.setItem(key, JSON.stringify({ ...project, credits: 8 }));
+  });
+  await page.locator('#garage-dialog form button').click();
+  await page.locator('#open-garage').click();
+  await buy.click();
+  await page
+    .locator('#tank-capacity')
+    .filter({ hasText: '27 / 100' })
+    .waitFor();
+  assert.equal(await credits.innerText(), '0 cr');
+  assert.equal(await balance.innerText(), '2 pt');
   await page.locator('#tank-setup').selectOption('traffic');
+  await page.locator('#tank-setup:enabled').waitFor();
   await page.locator('#garage-dialog form button').click();
   await page.reload();
   await page.locator('#start:not([disabled])').waitFor();
@@ -319,7 +356,7 @@ export async function checkHappyRally(page) {
     await page.locator('[name="garage-car"][value="sprint"]').isEnabled(),
   );
   assert.equal(await checkpoint(), original);
-  assert.ok(await page.locator('#tank-rebuild').isHidden());
+  assert.match(await page.locator('#tank-capacity').textContent(), /27 \/ 100/);
   assert.equal(await page.locator('[data-crown]:visible').count(), 0);
   const rivalProgress = await page.locator('#rival-title').innerText();
   assert.match(rivalProgress, /draft kit/);

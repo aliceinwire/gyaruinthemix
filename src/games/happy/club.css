@@ -14,12 +14,18 @@
   border-top: 1px solid var(--line);
   padding-block: 0.4rem;
 }
-#club .tour-actions {
+#restoration h4 {
+  margin: 1rem 0 0;
+  color: var(--cyan);
+}
+#club .tour-actions,
+#restoration .tour-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
 }
-#club button {
+#club button,
+#restoration button {
   flex: 1 1 auto;
   font-size: 0.82rem;
   font-weight: bold;

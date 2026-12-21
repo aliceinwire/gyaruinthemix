@@ -1437,18 +1437,58 @@ body[data-screen='crashed'] .start-actions {
 #garage-reward {
   color: var(--cyan);
 }
+#tank-meter,
+#tank-buy {
+  display: block;
+  width: 100%;
+  margin-bottom: 0.65rem;
+}
+#tank-buy:disabled {
+  cursor: not-allowed;
+  opacity: 1;
+  background: #30243b;
+  border-color: var(--line);
+  color: #eed4e9;
+}
+#tank-meter::-webkit-meter-bar {
+  background: #362542;
+  border: none;
+}
+#tank-meter::-webkit-meter-optimum-value {
+  background: var(--cyan);
+}
+#tank-meter::-moz-meter-bar {
+  background: var(--cyan);
+}
+#tank-select-label:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+#tank-setup {
+  flex: 1;
+  padding-inline: 0.4rem;
+}
+#tank-error {
+  color: #ffb3ce;
+}
+#tank-shop,
 #engine-shop {
   font-variant-numeric: tabular-nums;
   font-size: 0.9rem;
 }
+#tank-shop summary,
 #engine-shop summary {
   font-size: 1rem;
   cursor: pointer;
 }
+#tank-credits,
 #engine-points {
   float: right;
   color: #ffcf65;
 }
+#tank-capacity,
 #engine-current,
 .engine-speed {
   display: block;

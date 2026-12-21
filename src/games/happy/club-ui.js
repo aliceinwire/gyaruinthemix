@@ -1,5 +1,78 @@
 import { RIVALS } from './rivals.js';
 
+const $ = (id) => document.getElementById(id);
+
+async function withShopLock(action) {
+  try {
+    return navigator.locks
+      ? await navigator.locks.request(
+          'gyaruinthemix.happy.club.v1.project.shop',
+          action,
+        )
+      : action();
+  } catch {
+    return false;
+  }
+}
+
+function reserveControls(project, t, changed) {
+  const buy = $('tank-buy');
+  const setup = $('tank-setup');
+  const error = $('tank-error');
+  let shown,
+    saving = false;
+  async function save(action) {
+    if (saving) return;
+    saving = buy.disabled = setup.disabled = true;
+    const saved = await withShopLock(action);
+    saving = false;
+    changed(saved);
+    error.hidden = saved;
+  }
+  buy.addEventListener('click', () => {
+    const { level } = shown;
+    save(() => project.buyReserve(level));
+  });
+  setup.addEventListener('change', () => {
+    const tune = setup.value;
+    save(() => project.selectReserve(tune));
+  });
+  $('open-restoration').addEventListener('click', () => {
+    $('tank-shop').open = true;
+    $('tank-shop').querySelector('summary').focus({ preventScroll: true });
+    $('restoration').scrollIntoView({ block: 'center' });
+  });
+
+  return () => {
+    shown = project.reserve();
+    const { credits, level, next, capacity, spec, tunes } = shown;
+    $('tank-credits').textContent = credits + ' cr';
+    $('tank-capacity').textContent = t('tankCapacity').replace(
+      '{capacity}',
+      capacity,
+    );
+    $('tank-meter').value = capacity;
+    buy.disabled = saving || !next || credits < next.price;
+    buy.textContent = next
+      ? t(level ? 'tankUpgrade' : 'tankBuy') +
+        ' · ' +
+        capacity +
+        ' → ' +
+        next.capacity +
+        ' · ' +
+        next.price +
+        ' cr'
+      : t('tankMax');
+    $('tank-select-label').hidden = !level;
+    setup.disabled = saving || !level;
+    for (const option of setup.options)
+      option.hidden = option.disabled = !tunes.includes(option.value);
+    setup.value = spec.tune;
+    $('tank-tunes').hidden = !tunes.includes('touring');
+    error.hidden = true;
+  };
+}
+
 function position(id, i, t) {
   const slot = document.createElement('li');
   slot.dataset.entry = id;
@@ -26,23 +99,31 @@ export function clubControls(club, t, changed) {
   const progress = document.getElementById('club-progress');
   const upgrades = document.getElementById('club-upgrades');
   const preview = document.getElementById('club-project-art');
+  const renderReserve = reserveControls(club.project, t, changed);
 
-  root.addEventListener('click', (event) => {
+  async function act(event) {
     const button = event.target.closest('button[data-action]');
     if (!button || button.disabled) return;
     const { source, action } = button.dataset;
-    club.act(source, action);
+    if (source === 'project') {
+      button.disabled = true;
+      await withShopLock(() => club.act(source, action));
+    } else club.act(source, action);
     changed();
-    const next = [...root.querySelectorAll('button')].find(
+    const panel = source === 'project' ? $('tank-shop') : root;
+    const next = [...panel.querySelectorAll('button')].find(
       (b) =>
         b.dataset.source === source &&
         b.dataset.action === action &&
         !b.disabled,
     );
-    (next || root.querySelector('summary')).focus({ preventScroll: true });
-  });
+    (next || panel.querySelector('summary')).focus({ preventScroll: true });
+  }
+  progress.addEventListener('click', act);
+  upgrades.addEventListener('click', act);
 
   return (run, renderer, build, livery) => {
+    renderReserve();
     root.hidden = run.trial;
     if (root.hidden) return;
     const series = club.menu(t, 'series');
