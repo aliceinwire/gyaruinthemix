@@ -57,15 +57,66 @@ export const ENGINES = {
     boost: 495,
     gains: [6, 7],
   },
+  twinScroll: {
+    name: '2.2 Twin-Scroll I4',
+    cars: ['roadster'],
+    price: 21,
+    cruise: 430,
+    boost: 560,
+    gains: [8, 12],
+  },
+  turboFive: {
+    name: '2.5 Turbo I5',
+    cars: ['sprint'],
+    price: 24,
+    cruise: 445,
+    boost: 565,
+    gains: [7, 13],
+  },
+  twinTurbo: {
+    name: '4.0 Twin Turbo V6',
+    cars: ['comet'],
+    price: 27,
+    cruise: 460,
+    boost: 590,
+    gains: [8, 12],
+  },
+  raceFour: {
+    name: '2.4 Race I4',
+    cars: ['roadster'],
+    price: 32,
+    cruise: 480,
+    boost: 570,
+    gains: [11, 9],
+  },
+  raceSix: {
+    name: '3.0 Race V6',
+    cars: ['sprint'],
+    price: 35,
+    cruise: 495,
+    boost: 585,
+    gains: [10, 9],
+  },
+  superEight: {
+    name: '5.2 Supercharged V8',
+    cars: ['comet'],
+    price: 38,
+    cruise: 510,
+    boost: 600,
+    gains: [9, 10],
+  },
 };
 export const MAX_ENGINE_LEVEL = 10;
 export const upgradePrice = (level) => 1 + Math.floor(level / 3);
 
-export function engineSpeeds(id, level, gearing = 0) {
+export function engineSpeeds(id, level, { speed = 0, speedPercent = 0 } = {}) {
   const { cruise, boost, gains } = ENGINES[id];
+  // Scale the tuned rating once. Legacy boxes still add a fixed km/h offset.
+  const geared = (rating) =>
+    Math.round((rating * (100 + speedPercent)) / 100) + speed;
   return {
-    cruise: cruise + gains[0] * level + gearing,
-    boost: boost + gains[1] * level + gearing,
+    cruise: geared(cruise + gains[0] * level),
+    boost: geared(boost + gains[1] * level),
   };
 }
 

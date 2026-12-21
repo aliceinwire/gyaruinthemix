@@ -39,6 +39,24 @@ const tires = {
     front: { steering: 22, braking: 10, shoulder: 30 },
     rear: { acceleration: 15, shoulder: 30 },
   },
+  wet: {
+    price: 6,
+    cars: ['roadster', 'sprint'],
+    front: { steering: 9, braking: 16, shoulder: -15 },
+    rear: { acceleration: 5, braking: 13, shoulder: -15 },
+  },
+  radial: {
+    price: 8,
+    cars: ['sprint', 'comet'],
+    front: { steering: 7, braking: 23, shoulder: 18 },
+    rear: { acceleration: 26, braking: -5, shoulder: 20 },
+  },
+  qualifying: {
+    price: 10,
+    cars: ['roadster', 'comet'],
+    front: { steering: 32, braking: 14, shoulder: 28 },
+    rear: { acceleration: 19, braking: 12, shoulder: 28 },
+  },
 };
 const axle = (side) =>
   Object.fromEntries(
@@ -74,6 +92,26 @@ export const CATALOG = {
       cars: ['comet'],
       stats: { acceleration: 14, speed: 10 },
     },
+    sportSix: {
+      price: 9,
+      cars: ['roadster', 'sprint', 'comet'],
+      stats: { speedPercent: 12, acceleration: 8 },
+    },
+    raceSeven: {
+      price: 15,
+      cars: ['roadster', 'sprint'],
+      stats: { speedPercent: 25, acceleration: -10 },
+    },
+    dualClutch: {
+      price: 18,
+      cars: ['comet'],
+      stats: { speedPercent: 25, acceleration: 4 },
+    },
+    topSpeed: {
+      price: 26,
+      cars: ['roadster', 'sprint', 'comet'],
+      stats: { speedPercent: 40, acceleration: -36 },
+    },
   },
   suspension: {
     stock: standard,
@@ -97,10 +135,51 @@ export const CATALOG = {
       cars: ['comet'],
       stats: { steering: 14, braking: 8 },
     },
+    track: {
+      price: 9,
+      cars: ['roadster', 'comet'],
+      stats: { steering: 26, braking: 14, shoulder: 18 },
+    },
+    longTravel: {
+      price: 8,
+      cars: ['sprint'],
+      stats: { steering: 15, braking: 6, shoulder: -16 },
+    },
+  },
+  brakeKit: {
+    stock: standard,
+    vented: {
+      price: 4,
+      cars: ['roadster', 'sprint', 'comet'],
+      stats: { braking: 20 },
+    },
+    fourPiston: {
+      price: 8,
+      cars: ['roadster', 'sprint'],
+      stats: { braking: 38, steering: 5 },
+    },
+    sixPiston: {
+      price: 10,
+      cars: ['comet'],
+      stats: { braking: 50, acceleration: -4 },
+    },
+    ceramic: {
+      price: 16,
+      cars: ['roadster', 'sprint', 'comet'],
+      stats: { braking: 65, acceleration: 4 },
+    },
   },
 };
-export const SLOTS = Object.keys(CATALOG);
-const hardware = SLOTS.filter((slot) => slot !== 'engine');
+// Keep the garage controls paired and the record key in its original order.
+export const SLOTS = [
+  'engine',
+  'gearbox',
+  'front',
+  'rear',
+  'suspension',
+  'brakeKit',
+];
+const hardware = Object.keys(CATALOG).filter((slot) => slot !== 'engine');
 
 export function fits(car, slot, id) {
   return (
@@ -124,7 +203,7 @@ export function partStats(fitted) {
     for (const [name, value] of Object.entries(
       CATALOG[slot][fitted[slot]].stats,
     ))
-      stats[name] += value;
+      stats[name] = (stats[name] ?? 0) + value;
   }
   return stats;
 }
@@ -136,21 +215,24 @@ export function equipment({ fitted, level }) {
   if (hardware.some((slot) => fitted[slot] !== 'stock'))
     build.parts = {
       ...stats,
-      key: hardware.map((slot) => fitted[slot]).join('.'),
+      // Keep existing time trial records when the new brake slot is stock.
+      key: hardware
+        .filter((slot) => slot !== 'brakeKit' || fitted[slot] !== 'stock')
+        .map((slot) => fitted[slot])
+        .join('.'),
     };
-  if (id !== 'stock' || level || stats.speed)
-    build.engine = { id, level, ...engineSpeeds(id, level, stats.speed) };
+  if (id !== 'stock' || level || stats.speed || stats.speedPercent)
+    build.engine = { id, level, ...engineSpeeds(id, level, stats) };
   return build;
 }
 
 // Road saves must also accept a fully tuned engine during a rival pass.
 export const MAX_ROAD_SPEED = slingshotSpeed(
   Math.max(
-    ...Object.keys(ENGINES).map(
-      (id) => engineSpeeds(id, MAX_ENGINE_LEVEL).boost,
+    ...Object.keys(ENGINES).flatMap((id) =>
+      Object.values(CATALOG.gearbox).map(
+        (gear) => engineSpeeds(id, MAX_ENGINE_LEVEL, gear.stats).boost,
+      ),
     ),
-  ) +
-    Math.max(
-      ...Object.values(CATALOG.gearbox).map((gear) => gear.stats.speed ?? 0),
-    ),
+  ),
 );

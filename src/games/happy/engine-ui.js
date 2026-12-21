@@ -41,7 +41,7 @@ export function engineControls({ garage, t, locks, changed }) {
     $('engine-error').hidden = true;
     const { fitted, level, points, car } = shown.shop;
     const { key, ...modifiers } = shown.build.parts ?? {};
-    const gearing = modifiers.speed ?? 0;
+    const gearing = CATALOG.gearbox[fitted.gearbox].stats;
     $('part-guide').textContent = t('engineGuide').replace('{car}', t(car));
     $('engine-points').textContent = points + ' pt';
     $('engine-current').textContent =
@@ -59,7 +59,9 @@ export function engineControls({ garage, t, locks, changed }) {
     $('part-stats').hidden = !key;
     $('part-heading').hidden = false;
     $('part-heading').textContent =
-      slot === 'engine' ? t('engineSpeeds') : t('slot_' + slot);
+      slot === 'engine' || slot === 'gearbox'
+        ? t('engineSpeeds')
+        : t('slot_' + slot);
     options.replaceChildren();
     for (const [id, item] of Object.entries(CATALOG[slot])) {
       const deal = offer(shown.shop, slot, id);
@@ -80,10 +82,25 @@ export function engineControls({ garage, t, locks, changed }) {
           rank,
           gearing,
         );
-        row.querySelector('.engine-gain').textContent =
-          rank === MAX_ENGINE_LEVEL
-            ? ''
-            : t('engineGain').replace('{gains}', '+' + item.gains.join(' / +'));
+        if (rank < MAX_ENGINE_LEVEL) {
+          const current = engineSpeeds(id, rank, gearing);
+          const next = engineSpeeds(id, rank + 1, gearing);
+          const gains =
+            '+' +
+            (next.cruise - current.cruise) +
+            ' / +' +
+            (next.boost - current.boost);
+          row.querySelector('.engine-gain').textContent = t(
+            'engineGain',
+          ).replace('{gains}', gains);
+        }
+      } else if (slot === 'gearbox') {
+        row.querySelector('.engine-speed').textContent = speeds(
+          fitted.engine,
+          level,
+          item.stats,
+        );
+        row.querySelector('.engine-gain').textContent = stats(item.stats);
       } else {
         row.querySelector('.engine-speed').textContent = stats(item.stats);
       }

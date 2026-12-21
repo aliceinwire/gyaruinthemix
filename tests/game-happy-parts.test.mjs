@@ -220,6 +220,13 @@ test('gearing trades acceleration against cruise and boost, even on an untuned e
   const sprint = initial('sprint');
   const short = fit(sprint, 'gearbox', 'shortRatio');
   const long = fit(sprint, 'gearbox', 'overdriveGear');
+  const top = fit(sprint, 'gearbox', 'topSpeed');
+  const race = fit(sprint, 'gearbox', 'raceSeven');
+  const sport = fit(sprint, 'gearbox', 'sportSix');
+  assert.ok(drive(sport, {}, 0).speed > drive(sprint, {}, 0).speed);
+  assert.ok(drive(race, {}, 0).speed < drive(sprint, {}, 0).speed);
+  assert.ok(drive(top).speed < drive(sprint).speed);
+  assert.ok(drive(top, {}, 340).speed > drive(sprint, {}, 340).speed);
   assert.ok(drive(short).speed > drive(sprint).speed);
   assert.ok(drive(long).speed < drive(sprint).speed);
   assert.equal(drive(short, {}, 330).speed, 330);
@@ -263,6 +270,59 @@ test('all part and stat names are available in every shop language', () => {
         assert.ok(copy['part_' + id]);
         for (const stat in item.stats) assert.ok(copy['stat_' + stat]);
       }
+    }
+  }
+});
+
+test('older garages gain stock brakes without losing purchases or time trial keys', () => {
+  let old = fit(initial(), 'engine', 'turbo');
+  old = fit(fit(old, 'engine', 'turbo'), 'gearbox', 'closeRatio');
+  const data = JSON.parse(JSON.stringify(old));
+  delete data.fitted.brakeKit;
+  const restored = readShop(JSON.stringify(data), 100, 'roadster');
+  assert.deepEqual(restored, old);
+  const build = equipment(restored);
+  assert.equal(build.parts.key, 'stock.stock.closeRatio.stock');
+  const upgraded = fit(restored, 'brakeKit', 'fourPiston');
+  assert.notEqual(equipment(upgraded).parts.key, build.parts.key);
+  assert.ok(
+    drive(upgraded, { brake: true }, 510).speed <
+      drive(restored, { brake: true }, 510).speed,
+  );
+  assert.deepEqual(equipment(fit(upgraded, 'brakeKit', 'stock')), build);
+});
+
+test('every car has three higher ratios and two new engines with different strengths', () => {
+  for (const [car, fast, boost] of [
+    ['roadster', 'raceFour', 'twinScroll'],
+    ['sprint', 'raceSix', 'turboFive'],
+    ['comet', 'superEight', 'twinTurbo'],
+  ]) {
+    const full = (id) => ({
+      ...fit(initial(car), 'engine', id),
+      level: MAX_ENGINE_LEVEL,
+    });
+    const top = full(fast);
+    const motor = equipment(top).engine;
+    assert.ok(motor.cruise >= 590 && motor.cruise <= 600);
+    assert.ok(motor.boost < equipment(full(boost)).engine.boost);
+    const choices = Object.entries(CATALOG.gearbox).filter(
+      ([id, box]) => fits(car, 'gearbox', id) && box.stats.speedPercent,
+    );
+    assert.deepEqual(
+      choices.map(([, box]) => box.stats.speedPercent),
+      [12, 25, 40],
+    );
+    for (const [id, box] of choices) {
+      const { engine } = equipment({
+        ...top,
+        fitted: { ...top.fitted, gearbox: id },
+      });
+      for (const key of ['cruise', 'boost'])
+        assert.equal(
+          engine[key],
+          Math.round((motor[key] * (100 + box.stats.speedPercent)) / 100),
+        );
     }
   }
 });
