@@ -84,7 +84,7 @@ export async function checkHappyRally(page) {
     ['brakes', '+0% → +20%'],
     ['armor', '0 HP → 1 HP'],
     ['recharge', '+9/s → +11/s'],
-    ['chainWindow', '1.0 s → 1.2 s'],
+    ['chainWindow', '1 s → 1.2 s'],
   ]) {
     const button = page.locator('[data-target="' + part + '"]');
     assert.equal(await button.locator('.part-value').innerText(), values);
@@ -199,13 +199,15 @@ export async function checkHappyRally(page) {
   assert.match(await page.locator('#car-records').innerText(), /CHOFU 00:/);
   assert.match(
     await page.locator('[data-part-progress="acceleration"]').innerText(),
-    /2\/3/,
+    /2\/100/,
   );
   // Shinjuku was already stamped. The new Chofu exit adds two points.
   assert.equal(await balance.innerText(), '2 pt');
   assert.equal(
-    await page.locator('[data-target="acceleration"] .earned').count(),
-    3,
+    await page
+      .locator('[data-target="acceleration"] meter')
+      .evaluate((el) => el.value),
+    2,
   );
   await page.locator('[name="garage-car"][value="sprint"]').check();
   assert.equal(await balance.innerText(), '0 pt');
@@ -214,7 +216,7 @@ export async function checkHappyRally(page) {
   assert.equal(await engine('v8').count(), 0);
   assert.match(
     await page.locator('[data-part-progress="acceleration"]').innerText(),
-    /0\/3/,
+    /0\/100/,
   );
   await page.locator('#garage-drive').click();
   await page.clock.runFor(100);
@@ -232,7 +234,7 @@ export async function checkHappyRally(page) {
   };
   const profile = createRally(backing);
   const garage = createGarage(backing, profile);
-  for (let i = 0; i < 12; i++)
+  for (let i = 0; i < 24; i++)
     garage.clear(garage.state('roadster').build, 'earlier' + i, 2);
   await page.evaluate(
     (pairs) => {
@@ -243,12 +245,12 @@ export async function checkHappyRally(page) {
   await page.locator('#open-garage').click();
   await page.locator('[name="garage-car"][value="roadster"]').check();
   await page.locator('#engine-shop summary').click();
-  assert.equal(await balance.innerText(), '14 pt');
-  assert.match(await engine('turbo').innerText(), /Buy and fit\s+6 pt/);
+  assert.equal(await balance.innerText(), '26 pt');
+  assert.match(await engine('turbo').innerText(), /Buy and fit\s+18 pt/);
   await failNextSave('roadster.engines');
   await engine('turbo').click();
   await page.locator('#engine-error').waitFor();
-  assert.equal(await balance.innerText(), '14 pt');
+  assert.equal(await balance.innerText(), '26 pt');
   assert.match(await current.innerText(), /340 \/ 425/);
   await engine('turbo').click();
   await page.locator('[data-engine="turbo"].installed').waitFor();
@@ -260,7 +262,7 @@ export async function checkHappyRally(page) {
   await engine('turbo').click();
   await page
     .locator('#engine-current')
-    .filter({ hasText: '351 / 454' })
+    .filter({ hasText: '348.3 / 450.4' })
     .waitFor();
   await engine('stock').click();
   assert.match(
@@ -268,7 +270,7 @@ export async function checkHappyRally(page) {
     /2\.0 Turbo Lv 1.*lose all upgrades.*Lv 0 on this car only/,
   );
   await page.locator('#cancel-swap').click();
-  assert.match(await current.innerText(), /351 \/ 454/);
+  assert.match(await current.innerText(), /348\.3 \/ 450\.4/);
   await engine('stock').click();
   await page.locator('#confirm-swap').click();
   await page.locator('[data-engine="stock"].installed').waitFor();
@@ -297,31 +299,67 @@ export async function checkHappyRally(page) {
       .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
   );
   await page.locator('#engine-shop summary').click();
-  await page.locator('#rebuild-specialty').selectOption('launch');
+
   assert.match(
     await page.locator('#tuning-total').innerText(),
-    /Rebuild ready.*12 pt/,
+    /Rebuild ready.*27 pt/,
   );
   assert.ok(await page.locator('[data-target="brakes"]').isEnabled());
+  const dialog = page.locator('#rebuild-dialog');
+  const restart = page.locator('#garage-restart');
+  const confirm = page.locator('#garage-rebuild');
+  assert.ok(await dialog.isHidden());
+  await confirm.dispatchEvent('click');
+  assert.equal(await checkpoint(), original);
+  await restart.click();
+  await dialog.waitFor();
+  await page.locator('#cancel-rebuild').click();
+  assert.equal(await checkpoint(), original);
+  assert.ok(await page.locator('#garage-dialog').isVisible());
+  assert.equal(
+    await page.locator('[data-generation="roadster"]').innerText(),
+    'GEN 0',
+  );
+  await restart.click();
+  await page.locator('#rebuild-specialty').selectOption('launch');
   assert.match(await page.locator('#rebuild-effect').innerText(), /Brake/);
   const comparison = (key) =>
     page.locator('[data-compare="' + key + '"] td').allTextContents();
-  assert.deepEqual(await comparison('steering'), ['Lv 3', 'Lv 0']);
-  assert.deepEqual(await comparison('reach'), ['72%', '48%']);
+  assert.deepEqual(await comparison('steering'), ['Lv 9', 'Lv 0']);
+  assert.deepEqual(await comparison('reach'), ['73.5%', '48%']);
   assert.deepEqual(await comparison('repeatPoints'), ['+1', '+2']);
   assert.deepEqual(await comparison('stampPoints'), ['+2', '+3']);
   await failNextSave('roadster.rebuild.0');
   await page.locator('#garage-rebuild').click();
   await page.locator('#rebuild-error').waitFor();
   assert.equal(await page.locator('#rebuild-specialty').inputValue(), 'launch');
-  assert.equal(await page.locator('.tune-meter .earned').count(), 12);
-  await page.locator('#garage-rebuild').click();
+  assert.equal(await checkpoint(), original);
+  assert.equal(
+    await page
+      .locator('[data-target="steering"] meter')
+      .evaluate((el) => el.value),
+    9,
+  );
+  async function rebuildFromNakano(before) {
+    await confirm.click();
+    await dialog.waitFor({ state: 'hidden' });
+    assert.ok(await page.locator('#garage-dialog').isHidden());
+    await page.clock.runFor(100);
+    assert.equal(await page.locator('#city').innerText(), 'NAKANO');
+    const saved = await checkpoint();
+    assert.notEqual(saved, before);
+    assert.equal(JSON.parse(saved).checkpoint, 0);
+    await page.locator('#pause').click();
+    await page.locator('#open-garage').click();
+    return saved;
+  }
+  const restarted = await rebuildFromNakano(original);
   await page.waitForFunction(
     () => document.querySelector('#garage-specialty').value === 'launch',
   );
   assert.match(
     await page.locator('[data-part-progress="acceleration"]').innerText(),
-    /0\/3/,
+    /0\/100/,
   );
   assert.match(await page.locator('#garage-rate').innerText(), /\+2/);
   assert.ok(await page.locator('#rebuild-error').isHidden());
@@ -332,7 +370,13 @@ export async function checkHappyRally(page) {
     await page.locator('[data-generation="roadster"]').innerText(),
     'GEN 1',
   );
-  assert.equal(await page.locator('.tune-meter .earned').count(), 0);
+  assert.ok(
+    await page
+      .locator('.tune-meter')
+      .evaluateAll(
+        (items) => items.length === 6 && items.every((el) => el.value === 0),
+      ),
+  );
   await page.locator('#tank-shop summary').click();
   assert.ok(await buy.isDisabled());
   assert.match(await page.locator('#tank-capacity').innerText(), /18 \/ 100/);
@@ -367,7 +411,7 @@ export async function checkHappyRally(page) {
   assert.ok(
     await page.locator('[name="garage-car"][value="sprint"]').isEnabled(),
   );
-  assert.equal(await checkpoint(), original);
+  assert.equal(await checkpoint(), restarted);
   assert.match(await page.locator('#tank-capacity').textContent(), /27 \/ 100/);
   assert.equal(await page.locator('[data-crown]:visible').count(), 0);
   const rivalProgress = await page.locator('#rival-title').innerText();
@@ -415,12 +459,28 @@ export async function checkHappyRally(page) {
   assert.ok(Math.abs(box.width / box.height - 29 / 16) < 0.05);
   const gen = page.locator('[data-generation="roadster"]');
   assert.equal(await gen.innerText(), 'GEN 3');
-  assert.match(await page.locator('#chain-guide').textContent(), /1\.6 s/);
-  assert.deepEqual(await comparison('chainWindow'), ['Lv 3', 'Lv 0']);
+  assert.match(await page.locator('#chain-guide').textContent(), /1\.66 s/);
+  // Resuming bypasses the rebuild. Restarting also allows keeping all tuning.
+  await page.locator('#garage-drive').click();
+  await page.clock.runFor(100);
+  assert.ok(await dialog.isHidden());
+  await page.locator('#pause').click();
+  await page.locator('#restart').click();
+  await page.locator('#skip-rebuild').click();
+  await page.clock.runFor(100);
+  assert.equal(await page.locator('#city').innerText(), 'NAKANO');
+  const skipped = await checkpoint();
+  assert.notEqual(skipped, restarted);
+  await page.locator('#pause').click();
+  await page.locator('#open-garage').click();
+  assert.equal(await gen.innerText(), 'GEN 3');
+  await restart.click();
+  await dialog.waitFor();
+  assert.deepEqual(await comparison('chainWindow'), ['Lv 9', 'Lv 0']);
   assert.match(await page.locator('#prestige-guide').innerText(), /Gen 4/);
   assert.deepEqual(await comparison('repeatPoints'), ['+4', '+5']);
   assert.deepEqual(await comparison('stampPoints'), ['+5', '+6']);
-  assert.deepEqual(await comparison('partCost'), ['6', '6']);
+  assert.deepEqual(await comparison('partCost'), ['297', '297']);
   assert.deepEqual(await comparison('heartTune'), ['+0', '+1']);
   assert.deepEqual(await comparison('score'), ['+0', '+25']);
   assert.match(
@@ -449,14 +509,20 @@ export async function checkHappyRally(page) {
     await page.locator('#rebuild-effect').innerText(),
     /\+1 HP.*\+125/,
   );
-  await page.locator('#garage-rebuild').click();
+  const nextDrive = await rebuildFromNakano(skipped);
   await page.locator('#rebuild-bonuses').waitFor();
   assert.equal(await gen.innerText(), 'GEN 4');
   assert.match(await page.locator('#chain-guide').textContent(), /within 1 s/);
   assert.ok(await crown.isVisible());
-  assert.equal(await page.locator('.tune-meter .earned').count(), 0);
+  assert.ok(
+    await page
+      .locator('.tune-meter')
+      .evaluateAll(
+        (items) => items.length === 6 && items.every((el) => el.value === 0),
+      ),
+  );
   assert.ok(await page.locator('#rebuild-choices').isHidden());
-  assert.equal(await checkpoint(), original);
+  assert.equal(await checkpoint(), nextDrive);
   await page.reload();
   await page.locator('#start:enabled').waitFor();
   await page.locator('#open-garage').click();
@@ -489,5 +555,5 @@ export async function checkHappyRally(page) {
       ' / ' +
       DRIVE_CITIES.length,
   );
-  assert.equal(await checkpoint(), original);
+  assert.equal(await checkpoint(), nextDrive);
 }

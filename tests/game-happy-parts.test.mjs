@@ -18,11 +18,11 @@ import { shopCopy } from '../src/games/happy/workshop-copy.js';
 import { createRally, stock } from '../src/games/happy/rally.js';
 import { createRun, step } from '../src/games/happy/simulation.js';
 
-const initial = (car = 'roadster') => readShop(null, 100, car);
+const initial = (car = 'roadster', earned = 100) => readShop(null, earned, car);
 function fit(shop, slot, id) {
   const result = changePart(shop, slot, id, shop);
   assert.ok(result, slot + ' ' + id);
-  return readShop(JSON.stringify(result), 100, shop.car);
+  return readShop(JSON.stringify(result), shop.spent + shop.points, shop.car);
 }
 
 test('every car offers at least three distinct engines beyond its stock motor', () => {
@@ -37,7 +37,7 @@ test('every car offers at least three distinct engines beyond its stock motor', 
     });
     assert.equal(new Set(ratings).size, choices.length);
   }
-  const comet = initial('comet');
+  const comet = initial('comet', 120);
   const turbo = equipment(fit(comet, 'engine', 'i6')).engine;
   const v6 = equipment(fit(comet, 'engine', 'v6')).engine;
   assert.ok(turbo.cruise < v6.cruise && turbo.boost > v6.boost);
@@ -45,7 +45,7 @@ test('every car offers at least three distinct engines beyond its stock motor', 
 
 test('each chassis restricts every slot and denies incompatible purchases and saves', () => {
   for (const car of CARS) {
-    const base = initial(car);
+    const base = initial(car, 380);
     for (const slot of SLOTS) {
       const ids = Object.keys(CATALOG[slot]);
       const compatible = ids.filter((id) => fits(car, slot, id));
@@ -60,11 +60,14 @@ test('each chassis restricts every slot and denies incompatible purchases and sa
         assert.equal(changePart(base, slot, id, base, true), null);
         const invalid = {
           ...base,
-          spent: 60,
+          spent: base.points,
           owned: [slot + '.' + id],
           fitted: { ...base.fitted, [slot]: id },
         };
-        assert.deepEqual(readShop(JSON.stringify(invalid), 100, car), base);
+        assert.deepEqual(
+          readShop(JSON.stringify(invalid), base.points, car),
+          base,
+        );
       }
     }
     assert.equal(fits(car, 'engine', 'v8'), car === 'comet');
@@ -90,13 +93,62 @@ test('engine-only saves migrate to one tuned engine and release incompatible pur
   });
   const roadster = readShop(previous, 100, 'roadster');
   assert.deepEqual(roadster.owned, ['engine.gt', 'engine.turbo']);
-  assert.equal(roadster.level, 2);
+  assert.equal(roadster.level, 20);
   assert.equal(roadster.points, 88);
   const comet = readShop(previous, 100, 'comet');
   assert.deepEqual(comet.owned, ['engine.v6']);
   assert.equal(comet.fitted.engine, 'stock');
   assert.equal(comet.level, 0);
   assert.equal(fit(comet, 'engine', 'v6').level, 0);
+});
+
+test('existing Comet purchases keep their cost and tuned speed through upgrades, reloads and swaps', () => {
+  const old = {
+    fitted: {
+      ...initial('comet').fitted,
+      engine: 'superEight',
+      gearbox: 'topSpeed',
+    },
+    owned: ['engine.superEight', 'gearbox.topSpeed'],
+    revision: 11,
+    level: 9,
+    spent: 38 + 26 + 18,
+  };
+  const load = (saved, earned = 86) =>
+    readShop(JSON.stringify(saved), earned, 'comet');
+  const shop = load(old);
+  assert.equal(shop.level, 90);
+  assert.equal(shop.points, 4);
+  assert.equal(equipment(shop).engine.cruise, 827);
+  assert.equal(equipment(shop).engine.boost, 966);
+  const tuned = fit(shop, 'engine', 'superEight');
+  assert.equal(tuned.level, 91);
+  assert.equal(tuned.points, 0);
+  assert.equal(equipment(tuned).engine.cruise, 828.3);
+  assert.equal(equipment(tuned).engine.boost, 967.4);
+  assert.deepEqual(load(tuned), tuned);
+  assert.deepEqual(load({ ...tuned, spent: 85 }), initial('comet', 86));
+  const reset = load(changePart(tuned, 'engine', 'stock', tuned, true), 206);
+  assert.equal(reset.legacyLevel, 0);
+  assert.equal(reset.points, 120);
+  assert.equal(offer(reset, 'engine', 'superEight').cost, 0);
+  assert.equal(
+    changePart({ ...reset, points: 119 }, 'engine', 'v6', reset),
+    null,
+  );
+  const newEngine = fit(reset, 'engine', 'v6');
+  assert.equal(newEngine.points, 0);
+  assert.equal(newEngine.level, 0);
+  assert.equal(newEngine.spent, 206);
+  assert.deepEqual(
+    load({ ...newEngine, spent: 38 + 26 + 119 }, 206),
+    initial('comet', 206),
+  );
+  assert.deepEqual(
+    load({ ...newEngine, legacyLevel: 1, level: 10, spent: 207 }, 207),
+    initial('comet', 207),
+  );
+  assert.equal(fit(newEngine, 'engine', 'superEight').level, 0);
 });
 
 test('invalid ownership, balances and levels cannot equip parts', () => {
@@ -109,7 +161,10 @@ test('invalid ownership, balances and levels cannot equip parts', () => {
     { owned: [] },
     { level: 1 },
     { level: -1 },
-    { level: 11, spent: 100 },
+    { level: 101, spent: 100 },
+    { legacyCount: -1 },
+    { legacyCount: 2 },
+    { legacyLevel: 1 },
     { owned: ['front.sport', 'front.sport'], spent: 4 },
     { owned: ['front.sport.bad'] },
     { fitted: { ...good.fitted, rear: 'sport' } },
@@ -136,7 +191,7 @@ test('axle pairs, gearbox and suspension stack independently and keep engine tun
   rally.stamp('CHOFU');
   const garage = createGarage(db, rally);
   const state = () => garage.state('roadster');
-  for (let i = 0; i < 25; i++) garage.clear(state().build, 'tour', i);
+  for (let i = 0; i < 37; i++) garage.clear(state().build, 'tour', i);
   const install = (slot, id) =>
     assert.ok(garage.fitPart('roadster', slot, id, state().shop));
   install('engine', 'turbo');
@@ -150,8 +205,8 @@ test('axle pairs, gearbox and suspension stack independently and keep engine tun
   assert.deepEqual(build.engine, {
     id: 'turbo',
     level: 1,
-    cruise: 356,
-    boost: 459,
+    cruise: 353.3,
+    boost: 455.4,
   });
   assert.deepEqual(build.parts, {
     steering: 26,
@@ -299,7 +354,7 @@ test('every car has three higher ratios and two new engines with different stren
     ['comet', 'superEight', 'twinTurbo'],
   ]) {
     const full = (id) => ({
-      ...fit(initial(car), 'engine', id),
+      ...fit(initial(car, 380), 'engine', id),
       level: MAX_ENGINE_LEVEL,
     });
     const top = full(fast);

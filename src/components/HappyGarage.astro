@@ -4,7 +4,8 @@ import { REGION_NAMES } from '../games/happy/tour.js';
 import { RIVALS } from '../games/happy/rivals.js';
 import { CARS, PARTS } from '../games/happy/garage.js';
 import { SLOTS } from '../games/happy/parts.js';
-import { REWARDS, THRESHOLDS } from '../games/happy/rebuild.js';
+import { MAX_TUNING_LEVEL } from '../games/happy/tuning.js';
+import { REWARDS } from '../games/happy/rebuild.js';
 import { ALL_CITIES } from '../games/happy/itinerary.js';
 import { LANDMARKS } from '../games/happy/landmarks.js';
 import { JAPAN_STAMPS } from '../games/happy/japan-stamps.js';
@@ -15,6 +16,58 @@ const stamps = ALL_CITIES.map(({ name }) => {
 for (const [name, landmark] of Object.entries(JAPAN_STAMPS))
   stamps.push({ name, index: -1, landmark });
 ---
+
+<dialog
+  id="rebuild-dialog"
+  aria-labelledby="rebuild-title"
+  aria-describedby="rebuild-summary"
+>
+  <header class="share-header">
+    <h2 id="rebuild-title" data-copy="restart"></h2>
+    <button id="cancel-rebuild" type="button" data-copy="resetCancel"></button>
+  </header>
+  <p id="rebuild-summary"></p>
+  <button id="skip-rebuild" type="button" data-copy="skipBuild"></button>
+  <div id="rebuild-choices">
+    <label
+      ><span data-copy="unlockSpecialty">解放する特性</span>
+      <select id="rebuild-specialty"></select></label
+    >
+    <p id="rebuild-effect" aria-live="polite"></p>
+    <table id="rebuild-preview">
+      <thead>
+        <tr>
+          <th scope="col" data-copy="workshop"></th>
+          <th scope="col" data-copy="buildNow"></th>
+          <th scope="col" data-copy="buildAfter"></th>
+        </tr>
+      </thead>
+      <tbody>
+        {
+          [
+            ...Object.keys(REWARDS),
+            'score',
+            ...PARTS,
+            'reach',
+            'partCost',
+            'repeatPoints',
+            'stampPoints',
+          ].map((key) => (
+            <tr data-compare={key}>
+              <th scope="row" data-copy={key} />
+              <td />
+              <td />
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+    <p data-copy="rebuildKeeps"></p>
+    <p id="rebuild-error" role="alert" hidden></p>
+  </div>
+
+  <button type="button" id="garage-rebuild" data-copy="confirmBuild"></button>
+</dialog>
 
 <dialog id="garage-dialog" aria-labelledby="garage-title">
   <header class="share-header">
@@ -166,11 +219,13 @@ for (const [name, landmark] of Object.entries(JAPAN_STAMPS))
           <button type="button" data-target={part} aria-pressed="false">
             <>
               <strong data-copy={part} />
-              <span class="tune-meter" aria-hidden="true">
-                {Array.from({ length: THRESHOLDS.at(-1) }, () => (
-                  <i />
-                ))}
-              </span>
+              <meter
+                class="tune-meter"
+                aria-hidden="true"
+                min="0"
+                max={MAX_TUNING_LEVEL}
+                value="0"
+              />
               <span data-part-progress={part} />
               <span
                 class="part-value"
@@ -202,46 +257,12 @@ for (const [name, landmark] of Object.entries(JAPAN_STAMPS))
         </label>
         <p id="chain-effect"></p>
       </div>
-      <div id="rebuild-choices" hidden>
-        <label
-          ><span data-copy="unlockSpecialty">解放する特性</span>
-          <select id="rebuild-specialty"></select></label
-        >
-        <p id="rebuild-effect" aria-live="polite"></p>
-        <table id="rebuild-preview">
-          <thead>
-            <tr>
-              <th scope="col" data-copy="workshop"></th>
-              <th scope="col" data-copy="buildNow"></th>
-              <th scope="col" data-copy="buildAfter"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {
-              [
-                ...Object.keys(REWARDS),
-                'score',
-                ...PARTS,
-                'reach',
-                'partCost',
-                'repeatPoints',
-                'stampPoints',
-              ].map((key) => (
-                <tr data-compare={key}>
-                  <th scope="row" data-copy={key} />
-                  <td />
-                  <td />
-                </tr>
-              ))
-            }
-          </tbody>
-        </table>
-        <p data-copy="rebuildKeeps"></p>
-        <button type="button" id="garage-rebuild" data-copy="confirmBuild"
-          >この車を組み直す</button
-        >
-        <p id="rebuild-error" role="alert" hidden></p>
-      </div>
+      <button
+        id="garage-restart"
+        type="button"
+        aria-haspopup="dialog"
+        data-copy="restart"
+        hidden></button>
     </div>
   </section>
   <HappyClub />

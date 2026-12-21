@@ -55,19 +55,11 @@ function changeLane(run, duel, z) {
   if (target !== undefined) duel.skillLane = target;
 }
 
-// Skills spend time on the same clock as the duel. A signalled pass
-// always takes priority over a defensive move or a speed burst.
+// A pass signal describes a lane. Rivals keep racing through the attempt.
 export function driveRival(run, duel, road, z, recovering) {
   const { rival, age, phase } = duel;
   duel.usingSkill = false;
-  if (
-    duel.ended !== null ||
-    recovering ||
-    phase === 'passing' ||
-    phase === 'ready' ||
-    duel.teammate
-  )
-    return rival.pace;
+  if (duel.ended !== null || recovering || duel.teammate) return rival.pace;
   switch (rival.skill) {
     case 'launch':
       duel.usingSkill = age >= 1.55 && age < 2.75;
@@ -88,6 +80,7 @@ export function driveRival(run, duel, road, z, recovering) {
     case 'dodge':
     case 'escape':
     case 'sweep':
+      if (phase === 'passing' || phase === 'ready') break;
       changeLane(run, duel, z);
       duel.usingSkill =
         duel.skillLane !== undefined &&

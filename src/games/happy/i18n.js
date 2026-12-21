@@ -144,16 +144,16 @@ export const COPY = {
     chainWindowEffect: 'ハートと追い抜きをつなげる制限時間',
     tuningTotal: '組み直しまでの進み具合 · {total}/{goal} pt',
     tuningReady: '組み直しOK · 合計 {total} pt',
-    partRank: 'Lv {rank}/3',
+    partRank: 'Lv {rank}/100',
     nextPart: '{part} · 次のレベルまであと{left}ポイント',
-    fullTune: '全パーツ Lv 3',
+    fullTune: '全パーツ Lv 100',
     prestige: '車体の組み直し',
     prestigeLocked:
       'どのパーツに振ってもOK。組み直したら完走ごとに＋{rate}やで',
     prestigeReady:
-      'このまま強化してもええで。組み直すと全パーツがLv 0に戻って、特性を解放。完走ごとに＋{rate}やで',
+      '中野から再スタートするときに組み直せるで。チューニングはLv 0に戻り、特性と完走ごとに＋{rate}を獲得',
     prestigeDone: '両方の走行特性を解放済み',
-    rebuildReady: '組み直し解放！ ガレージへ',
+    rebuildReady: '中野から再スタートで組み直せるで',
     specialty: '装着中の走行特性',
     unlockSpecialty: '追加する特典',
     slalom: 'スラローム',
@@ -164,7 +164,7 @@ export const COPY = {
     crownWon: 'チューニングの王冠ゲット！',
     crownGoal: '目標ポイントで王冠ゲット！ 次はGEN 4に組み直せるで',
     repeatReady:
-      'GEN {gen}へ。全パーツはLv 0に戻るけど、王冠と特性はそのまま。選んだ特典は何度でも重ねられるで',
+      '中野から再スタートでGEN {gen}へ。6項目のチューニングはLv 0に戻るで。王冠と特性はそのまま、永久ボーナスは何度でも重ねられるで',
     repeatGoal: '目標ポイントでGEN {gen}へ。次の特典を選ぼ',
     permanentBonuses: 'この車の永久ボーナス',
     heartTune: 'ハートでブースト',
@@ -176,15 +176,19 @@ export const COPY = {
     passTuneEffect:
       '一般車を接触せずに隣から抜くたびブースト＋{rank}・スコア＋{score}',
     landingTuneEffect: 'ジャンプの着地成功で耐久力＋{rank}・スコア＋{score}',
-    partCost: 'パーツごとの必要ポイント',
+    partCost: 'Lv 100までのポイント',
     buildNow: '今',
     buildAfter: '変更後',
     reach: '片側のハート回収範囲（車線幅比）',
     repeatPoints: '再訪で完走',
     stampPoints: '初スタンプで完走',
-    rebuildKeeps: 'ほかの車、スタンプ、ベスト記録、解放した曲はそのままやで',
+    rebuildKeeps:
+      '組み直すと6項目のチューニングはLv 0に戻るで。エンジンの強化、購入パーツ、ほかの車、スタンプ、記録、曲はそのままやで',
     rebuildFailed: '保存できへんかったから、車は元のままやで　もう一回試してな',
-    confirmBuild: 'この車を組み直す',
+    confirmBuild: '組み直して中野から走る',
+    restartBuild:
+      '中野から再スタートすると、今の途中セーブは置き換わるで。{car}をGEN {gen}に組み直す？',
+    skipBuild: '今のまま中野から走る',
     carBest: 'この車のベスト',
     garage: 'ガレージ',
     hardReset: '全データリセット',
@@ -475,16 +479,16 @@ export const COPY = {
     chainWindowEffect: 'Time to link a heart and a pass.',
     tuningTotal: 'Rebuild progress · {total}/{goal} pt',
     tuningReady: 'Rebuild ready · {total} pt',
-    partRank: 'Lv {rank}/3',
+    partRank: 'Lv {rank}/100',
     nextPart: '{part} · Points to next level: {left}',
-    fullTune: 'All parts at level 3',
+    fullTune: 'All parts at level 100',
     prestige: 'Prestige rebuild',
     prestigeLocked:
       'Points in any part count. Earn +{rate} per city after rebuilding.',
     prestigeReady:
-      'Keep tuning or rebuild now. Rebuilding resets all parts to Lv 0, unlocks a permanent perk and earns +{rate} per city.',
+      'Restart in Nakano to rebuild, unlock a permanent perk and earn +{rate} per city.',
     prestigeDone: 'Both driving specialties unlocked',
-    rebuildReady: 'Rebuild ready in Garage',
+    rebuildReady: 'Rebuild available on restart in Nakano',
     specialty: 'Equipped specialty',
     unlockSpecialty: 'Reward to add',
     slalom: 'Slalom steering',
@@ -497,7 +501,7 @@ export const COPY = {
     crownGoal:
       'Reach the point goal for the tuning crown and your first Gen 4 rebuild.',
     repeatReady:
-      'Gen {gen} keeps your crown and perks. All parts reset to Lv 0. Pick a permanent bonus to stack on this car.',
+      'Restart in Nakano for Gen {gen}. The six tuning stats reset to Lv 0. Keep your crown and perks and stack another permanent bonus.',
     repeatGoal:
       'Reach the point goal to unlock Gen {gen} and choose another bonus.',
     permanentBonuses: 'Permanent bonuses on this car',
@@ -510,15 +514,19 @@ export const COPY = {
     passTuneEffect:
       'Per clean close pass in traffic · +{rank} boost · +{score} score',
     landingTuneEffect: 'Per successful landing · +{rank} HP · +{score} score',
-    partCost: 'Points per part',
+    partCost: 'Points to reach Lv 100',
     buildNow: 'Now',
     buildAfter: 'After',
     reach: 'Heart reach each side (% of lane)',
     repeatPoints: 'Repeat finish',
     stampPoints: 'First stamp finish',
-    rebuildKeeps: 'Keep your other cars, stamps, best times and music.',
+    rebuildKeeps:
+      'Rebuilding resets the six tuning stats to Lv 0. You keep engine upgrades, purchased parts, other cars, stamps, records and music.',
     rebuildFailed: 'Couldn’t save. Your car is unchanged. Try again.',
-    confirmBuild: 'Rebuild this car',
+    confirmBuild: 'Rebuild and start in Nakano',
+    restartBuild:
+      'Starting in Nakano replaces the current checkpoint. Rebuild {car} to Gen {gen}?',
+    skipBuild: 'Start with current tuning',
     carBest: 'Car best',
     garage: 'Garage',
     hardReset: 'Hard reset',
@@ -814,16 +822,16 @@ export const COPY = {
     chainWindowEffect: 'Tempo per collegare cuore e sorpasso.',
     tuningTotal: 'Ricostruzione · {total}/{goal} pt',
     tuningReady: 'Ricostruzione pronta · {total} pt',
-    partRank: 'Lv {rank}/3',
+    partRank: 'Lv {rank}/100',
     nextPart: '{part} · Punti al prossimo livello: {left}',
-    fullTune: 'Tutti i componenti al livello 3',
+    fullTune: 'Tutti i componenti al livello 100',
     prestige: 'Ricostruzione prestigio',
     prestigeLocked:
       'Contano i punti di ogni componente. Dopo la ricostruzione guadagni +{rate} per città.',
     prestigeReady:
-      'Continua a potenziare o ricostruisci ora. La ricostruzione riporta tutti i componenti al livello 0, sblocca un bonus permanente e dà +{rate} per città.',
+      'Riparti da Nakano per ricostruire, sbloccare un bonus permanente e guadagnare +{rate} per città.',
     prestigeDone: 'Entrambe le specialità sbloccate',
-    rebuildReady: 'Ricostruzione pronta in garage',
+    rebuildReady: 'Puoi ricostruire alla ripartenza da Nakano',
     specialty: 'Specialità attiva',
     unlockSpecialty: 'Premio da aggiungere',
     slalom: 'Sterzo da slalom',
@@ -836,7 +844,7 @@ export const COPY = {
     crownGoal:
       'Raggiungi i punti richiesti per ottenere la corona e passare alla Gen 4.',
     repeatReady:
-      'La Gen {gen} mantiene la corona e i vantaggi. Tutti i componenti tornano al livello 0. Scegli un bonus permanente e cumulabile.',
+      'Riparti da Nakano per la Gen {gen}. Le sei regolazioni tornano al livello 0. Conservi la corona e i vantaggi e accumuli un altro bonus permanente.',
     repeatGoal:
       'Raggiungi i punti richiesti per passare alla Gen {gen} e scegliere un altro bonus.',
     permanentBonuses: 'Bonus permanenti di questa auto',
@@ -852,15 +860,19 @@ export const COPY = {
       'Per ogni sorpasso ravvicinato senza urti · +{rank} boost · +{score} punti',
     landingTuneEffect:
       'Per ogni atterraggio riuscito · +{rank} integrità · +{score} punti',
-    partCost: 'Punti per componente',
+    partCost: 'Punti per il livello 100',
     buildNow: 'Ora',
     buildAfter: 'Dopo',
     reach: 'Raggio cuori per lato (% corsia)',
     repeatPoints: 'Città già visitata',
     stampPoints: 'Primo timbro',
-    rebuildKeeps: 'Conservi le altre auto, i timbri, i record e i brani.',
+    rebuildKeeps:
+      'Le sei regolazioni tornano al livello 0. Conservi i potenziamenti del motore, i ricambi, le altre auto, i timbri, i record e i brani.',
     rebuildFailed: 'Salvataggio non riuscito. L’auto non è cambiata. Riprova.',
-    confirmBuild: 'Ricostruisci questa auto',
+    confirmBuild: 'Ricostruisci e riparti da Nakano',
+    restartBuild:
+      'Ripartendo da Nakano sostituisci il salvataggio attuale. Vuoi ricostruire {car} alla Gen {gen}?',
+    skipBuild: 'Parti con la messa a punto attuale',
     carBest: 'Record auto',
     garage: 'Officina',
     hardReset: 'Ripristino totale',

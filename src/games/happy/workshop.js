@@ -1,13 +1,27 @@
-import { ENGINES, MAX_ENGINE_LEVEL, upgradePrice } from './engines.js';
+import {
+  ENGINES,
+  ENGINE_STEPS,
+  MAX_ENGINE_LEVEL,
+  enginePrice,
+  upgradePrice,
+} from './engines.js';
 import { CATALOG, SLOTS, fits } from './parts.js';
 
 const stock = () => Object.fromEntries(SLOTS.map((slot) => [slot, 'stock']));
 const validLevel = (n) =>
   Number.isInteger(n) && n >= 0 && n <= MAX_ENGINE_LEVEL;
-function tuningCost(level) {
+function tuningCost(level, legacyLevel) {
   let cost = 0;
-  for (let i = 0; i < level; i++) cost += upgradePrice(i);
+  // The player already paid once per original level. Charge one point
+  // tier per step only for the levels bought after migration.
+  for (let i = 0; i < legacyLevel; i++) cost += upgradePrice(i * ENGINE_STEPS);
+  for (let i = legacyLevel * ENGINE_STEPS; i < level; i++)
+    cost += upgradePrice(i);
   return cost;
+}
+
+function purchasePrice(car, slot, id) {
+  return slot === 'engine' ? enginePrice(car, id) : CATALOG[slot][id].price;
 }
 
 // Convert the engine-only shop. Retain purchases that fit this chassis,
@@ -23,10 +37,11 @@ function fromEngines({ fitted, levels }, car) {
   const owned = [];
   let spent = 0;
   for (const [id, level] of Object.entries(levels)) {
-    if (!Object.hasOwn(ENGINES, id) || !validLevel(level)) return null;
+    if (!Object.hasOwn(ENGINES, id) || !validLevel(level) || level > 10)
+      return null;
     if (!fits(car, 'engine', id)) continue;
     if (id !== 'stock') owned.push('engine.' + id);
-    spent += ENGINES[id].price + tuningCost(level);
+    spent += ENGINES[id].price + tuningCost(level * ENGINE_STEPS, level);
   }
   const engine = fits(car, 'engine', fitted) ? fitted : 'stock';
   return {
@@ -43,6 +58,8 @@ export function readShop(value, earned, car) {
     car,
     fitted: stock(),
     owned: [],
+    legacyCount: 0,
+    legacyLevel: 0,
     level: 0,
     spent: 0,
     revision: 0,
@@ -51,11 +68,24 @@ export function readShop(value, earned, car) {
   if (!value) return initial;
   try {
     const data = JSON.parse(value);
-    const { fitted, owned, level, spent, revision } = data.levels
-      ? fromEngines(data, car)
-      : data;
+    // Purchases are appended in order. Keep the original prices for the
+    // items already owned when an older garage first uses chassis pricing.
+    const record = data.levels ? fromEngines(data, car) : data;
+    const { fitted, owned, spent, revision } = record;
+    const old = !Object.hasOwn(record, 'legacyCount');
+    const legacyCount = old ? owned.length : record.legacyCount;
+    const legacyLevel = old ? record.level : record.legacyLevel;
+    const level = old ? legacyLevel * ENGINE_STEPS : record.level;
     if (
       !Array.isArray(owned) ||
+      !Number.isInteger(legacyCount) ||
+      legacyCount < 0 ||
+      legacyCount > owned.length ||
+      !validLevel(legacyLevel) ||
+      legacyLevel * ENGINE_STEPS > level ||
+      (legacyLevel > 0 &&
+        fitted.engine !== 'stock' &&
+        !owned.slice(0, legacyCount).includes('engine.' + fitted.engine)) ||
       new Set(owned).size !== owned.length ||
       !validLevel(level) ||
       !Number.isSafeInteger(revision) ||
@@ -64,11 +94,14 @@ export function readShop(value, earned, car) {
       spent > earned
     )
       return initial;
-    let minimum = tuningCost(level);
-    for (const item of owned) {
+    let minimum = tuningCost(level, legacyLevel);
+    for (const [index, item] of owned.entries()) {
       const [slot, id, ...rest] = item.split('.');
       if (rest.length || id === 'stock' || !fits(car, slot, id)) return initial;
-      minimum += CATALOG[slot][id].price;
+      minimum +=
+        index < legacyCount
+          ? CATALOG[slot][id].price
+          : purchasePrice(car, slot, id);
     }
     // Existing garages predate the brake kit slot.
     if (
@@ -90,6 +123,8 @@ export function readShop(value, earned, car) {
       car,
       fitted,
       owned,
+      legacyCount,
+      legacyLevel,
       level,
       spent,
       revision,
@@ -112,7 +147,7 @@ export function offer({ car, fitted, owned, level }, slot, id) {
   const cost =
     id === 'stock' || owned.includes(slot + '.' + id)
       ? 0
-      : CATALOG[slot][id].price;
+      : purchasePrice(car, slot, id);
   return {
     action: cost ? 'buyPart' : 'fitPart',
     cost,
@@ -137,6 +172,8 @@ export function changePart(current, slot, id, expected, confirmReset = false) {
   return {
     fitted: { ...fitted, [slot]: id },
     owned: deal.cost && !upgrade ? [...owned, slot + '.' + id] : owned,
+    legacyCount: current.legacyCount,
+    legacyLevel: slot === 'engine' && !upgrade ? 0 : current.legacyLevel,
     level: slot !== 'engine' ? level : upgrade ? level + 1 : 0,
     // Keep sunk tuning costs when a swap discards the old level.
     spent: spent + deal.cost,

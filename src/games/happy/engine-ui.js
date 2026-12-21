@@ -85,11 +85,8 @@ export function engineControls({ garage, t, locks, changed }) {
         if (rank < MAX_ENGINE_LEVEL) {
           const current = engineSpeeds(id, rank, gearing);
           const next = engineSpeeds(id, rank + 1, gearing);
-          const gains =
-            '+' +
-            (next.cruise - current.cruise) +
-            ' / +' +
-            (next.boost - current.boost);
+          const gain = (key) => Number((next[key] - current[key]).toFixed(1));
+          const gains = '+' + gain('cruise') + ' / +' + gain('boost');
           row.querySelector('.engine-gain').textContent = t(
             'engineGain',
           ).replace('{gains}', gains);

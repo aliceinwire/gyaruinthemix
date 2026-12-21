@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { createGarage, starterBuild } from '../src/games/happy/garage.js';
 import { createRally, stock } from '../src/games/happy/rally.js';
 import { CONTROL_WINDOWS, controlAt } from '../src/games/happy/controls.js';
-import { offer, readShop } from '../src/games/happy/workshop.js';
+import { equipment } from '../src/games/happy/parts.js';
+import { changePart, offer, readShop } from '../src/games/happy/workshop.js';
 import { slingshotSpeed } from '../src/games/happy/engines.js';
 import { SCENES } from '../src/games/happy/route.js';
 import { roadSnapshot } from '../src/games/happy/road-save.js';
@@ -11,12 +12,16 @@ import { createRun, snapshot, step } from '../src/games/happy/simulation.js';
 
 function workshop(car = 'roadster') {
   const data = new Map();
+  const keys = [];
   const db = {
     get length() {
       return data.size;
     },
-    key: (i) => [...data.keys()][i],
-    setItem: (k, v) => data.set(k, v),
+    key: (i) => keys[i],
+    setItem(k, v) {
+      if (!data.has(k)) keys.push(k);
+      data.set(k, v);
+    },
     getItem: (k) => data.get(k) ?? null,
   };
   const rally = createRally(db);
@@ -32,8 +37,8 @@ function workshop(car = 'roadster') {
     garage.fitPart(car, 'engine', id, state().shop, confirm);
   let index = 0;
   const finish = (count) => {
-    for (let i = 0; i < count; i++)
-      garage.clear(state().build, 'tour', index++, true);
+    const { build } = state();
+    for (let i = 0; i < count; i++) garage.clear(build, 'tour', index++, true);
   };
   return { db, garage, rally, state, fit, finish, tour };
 }
@@ -60,13 +65,13 @@ test('a city pays once per driven car across retries, rebuilds and older saves',
   rally.stamp('CHOFU');
   assert.equal(garage.trainParked('roadster', 'UJI'), 'sprint');
   assert.equal(garage.state('sprint').shop.points, 0);
-  finish(2);
+  finish(8);
   assert.equal(garage.clear(state().build, 'tour', 1), null);
-  assert.equal(state().shop.points, 3);
+  assert.equal(state().shop.points, 9);
   assert.ok(fit('gt'));
   assert.equal(state().shop.points, 0);
   assert.equal(fit('gt'), false);
-  assert.equal(state().total, 6);
+  assert.equal(state().total, 18);
   finish(3);
   assert.ok(fit('gt'));
   const before = state();
@@ -77,8 +82,8 @@ test('a city pays once per driven car across retries, rebuilds and older saves',
   assert.deepEqual(after.build.engine, {
     id: 'gt',
     level: 1,
-    cruise: 360,
-    boost: 436,
+    cruise: 355.5,
+    boost: 433.3,
   });
   assert.equal(garage.clear(before.build, 'stale', 42), null);
   assert.equal(state().shop.points, 2);
@@ -87,13 +92,13 @@ test('a city pays once per driven car across retries, rebuilds and older saves',
 
 test('a shared engine model has independent ownership and tuning on each car', () => {
   const { garage, db, rally, fit, finish } = workshop('sprint');
-  finish(7);
+  finish(19);
   assert.ok(fit('turbo'));
   assert.ok(fit('turbo'));
   garage.select('roadster');
   const roadster = () => garage.state('roadster');
-  assert.equal(offer(roadster().shop, 'engine', 'turbo').cost, 6);
-  for (let i = 0; i < 7; i++) garage.clear(roadster().build, 'second', i);
+  assert.equal(offer(roadster().shop, 'engine', 'turbo').cost, 18);
+  for (let i = 0; i < 19; i++) garage.clear(roadster().build, 'second', i);
   for (let i = 0; i < 2; i++)
     assert.ok(garage.fitPart('roadster', 'engine', 'turbo', roadster().shop));
   assert.ok(
@@ -109,7 +114,7 @@ test('a shared engine model has independent ownership and tuning on each car', (
 
 test('buying, fitting and upgrading are atomic and stale actions cannot spend twice', () => {
   const { db, rally, state, fit, finish } = workshop();
-  finish(14);
+  finish(32);
   const other = createGarage(db, rally);
   const original = state().shop;
   const save = db.setItem;
@@ -122,7 +127,7 @@ test('buying, fitting and upgrading are atomic and stale actions cannot spend tw
   assert.ok(fit('turbo'));
   assert.equal(other.fitPart('roadster', 'engine', 'turbo', original), false);
   const bought = state().shop;
-  assert.equal(bought.points, 8);
+  assert.equal(bought.points, 14);
   assert.ok(fit('turbo'));
   assert.equal(other.fitPart('roadster', 'engine', 'turbo', bought), false);
   const tuned = state().shop;
@@ -150,6 +155,23 @@ test('buying, fitting and upgrading are atomic and stale actions cannot spend tw
   assert.equal(state().build.engine.cruise, 355);
   assert.equal(state().shop.points, 1);
   assert.equal(other.fitPart('roadster', 'engine', 'gt', tuned, true), false);
+});
+
+test('pre-existing trial times follow equivalent speeds without colliding with intermediate levels', async () => {
+  const { rally, db } = workshop();
+  const tuned = (level) => ({
+    ...starterBuild,
+    engine: { id: 'turbo', level },
+  });
+  db.setItem(
+    'gyaruinthemix.happy.rally.v1.trial.CHOFU.stock.0.roadster.0.0.standard.engine.turbo.2',
+    '25',
+  );
+  assert.equal(rally.trialBest('CHOFU', stock, tuned(20)), 25);
+  assert.equal(rally.trialBest('CHOFU', stock, tuned(2)), 0);
+  await rally.finishTrial('CHOFU', stock, 26, null, tuned(2));
+  assert.equal(rally.trialBest('CHOFU', stock, tuned(2)), 26);
+  assert.equal(rally.trialBest('CHOFU', stock, tuned(20)), 25);
 });
 
 test('malformed or unaffordable engine data cannot grant speed or spend points', () => {
@@ -180,49 +202,63 @@ function drive(build, input, speed, extra = {}) {
 }
 
 test('each engine level changes actual road and boost speed with a distinct top end', () => {
-  for (const [id, price, cruise, boost, dc, db, car] of [
+  for (const [id, price, cruise, boost, dc, db, car = 'roadster'] of [
     ['stock', 0, 340, 425, 2, 2],
-    ['gt', 3, 355, 433, 5, 3],
-    ['turbo', 6, 348, 450, 3, 4],
-    ['i6', 7, 352, 466, 3, 6, 'comet'],
-    ['v6', 12, 360, 442, 4, 4, 'sprint'],
-    ['super', 12, 384, 468, 6, 6, 'roadster'],
-    ['rs', 15, 378, 486, 5, 7, 'sprint'],
-    ['v8', 20, 415, 495, 6, 7, 'comet'],
-    ['twinScroll', 21, 430, 560, 8, 12, 'roadster'],
-    ['turboFive', 24, 445, 565, 7, 13, 'sprint'],
-    ['twinTurbo', 27, 460, 590, 8, 12, 'comet'],
-    ['raceFour', 32, 480, 570, 11, 9, 'roadster'],
-    ['raceSix', 35, 495, 585, 10, 9, 'sprint'],
-    ['superEight', 38, 510, 600, 9, 10, 'comet'],
+    ['gt', 9, 355, 433, 5, 3],
+    ['turbo', 18, 348, 450, 3, 4],
+    ['turbo', 18, 348, 450, 3, 4, 'sprint'],
+    ['i6', 70, 352, 466, 3, 6, 'comet'],
+    ['v6', 36, 360, 442, 4, 4, 'sprint'],
+    ['v6', 120, 360, 442, 4, 4, 'comet'],
+    ['super', 36, 384, 468, 6, 6, 'roadster'],
+    ['rs', 45, 378, 486, 5, 7, 'sprint'],
+    ['v8', 200, 415, 495, 6, 7, 'comet'],
+    ['twinScroll', 63, 430, 560, 8, 12, 'roadster'],
+    ['turboFive', 72, 445, 565, 7, 13, 'sprint'],
+    ['twinTurbo', 270, 460, 590, 8, 12, 'comet'],
+    ['raceFour', 96, 480, 570, 11, 9, 'roadster'],
+    ['raceSix', 105, 495, 585, 10, 9, 'sprint'],
+    ['superEight', 380, 510, 600, 9, 10, 'comet'],
   ]) {
-    const { state, fit, finish } = workshop(car);
-    finish(60);
-    if (price) assert.ok(fit(id));
+    const budget = price + 220;
+    let shop = readShop(null, budget, car);
+    const buy = () => {
+      const paid = changePart(shop, 'engine', id, shop);
+      assert.ok(paid);
+      shop = readShop(JSON.stringify(paid), budget, car);
+    };
+    if (price) {
+      const short = readShop(null, price - 1, car);
+      assert.equal(offer(short, 'engine', id).cost, price);
+      assert.equal(changePart(short, 'engine', id, short), null);
+      buy();
+    }
+    assert.equal(shop.points, 220);
     let previous = 0;
-    for (let level = 0; level <= 10; level++) {
-      const { build, shop } = state();
-      const normal = cruise + level * dc;
-      const fast = boost + level * db;
+    for (let level = 0; level <= 100; level++) {
+      const build = { ...starterBuild, id: car, ...equipment(shop) };
+      assert.equal(shop.level, level);
+      const normal = (10 * cruise + level * dc) / 10;
+      const fast = (10 * boost + level * db) / 10;
       const run = drive(build, {}, normal);
       assert.equal(run.speed, normal);
       assert.ok(run.progress > previous);
       previous = run.progress;
       assert.equal(drive(build, { boost: true }, fast).speed, fast);
       assert.ok(fast > normal + 55 && fast + 40 < slingshotSpeed(fast));
-      if (level === 10) break;
-      assert.equal(offer(shop, 'engine', id).cost, 1 + Math.floor(level / 3));
-      assert.ok(fit(id));
+      if (level === 100) break;
+      assert.equal(offer(shop, 'engine', id).cost, 1 + Math.floor(level / 30));
+      buy();
     }
-    assert.equal(fit(id), false);
-    assert.equal(state().shop.points, 60 - price - 22);
+    assert.equal(changePart(shop, 'engine', id, shop), null);
+    assert.equal(shop.points, 0);
   }
 });
 
 test('a new engine accelerates smoothly from the existing speed and keeps the brake-release advantage', () => {
   const { state, fit, finish } = workshop();
-  finish(25);
-  for (let i = 0; i <= 10; i++) assert.ok(fit('gt'));
+  finish(229);
+  for (let i = 0; i <= 100; i++) assert.ok(fit('gt'));
   const build = { ...starterBuild, engine: state().build.engine };
   const base = drive(starterBuild, {}, 340);
   const faster = drive(build, {}, 340);
@@ -236,8 +272,8 @@ test('a new engine accelerates smoothly from the existing speed and keeps the br
 
 test('the V8 with overdrive keeps chain and slingshot gains, braking and ferry handling intact', () => {
   const { state, fit, finish, garage } = workshop('comet');
-  finish(60);
-  for (let i = 0; i <= 10; i++) assert.ok(fit('v8'));
+  finish(438);
+  for (let i = 0; i <= 100; i++) assert.ok(fit('v8'));
   for (const [slot, id] of [
     ['gearbox', 'overdriveGear'],
     ['front', 'slick'],
@@ -267,12 +303,12 @@ test('the V8 with overdrive keeps chain and slingshot gains, braking and ferry h
 
 test('engine and level split records stay separate and a high-speed road save resumes', async () => {
   const { db, state, fit, finish, rally, tour } = workshop('comet');
-  finish(42);
+  finish(420);
   assert.ok(fit('v8'));
   const first = state().build;
   await rally.finishTrial('CHOFU', stock, 33, null, starterBuild);
   await rally.finishTrial('CHOFU', stock, 29, null, first);
-  for (let i = 0; i < 10; i++) assert.ok(fit('v8'));
+  for (let i = 0; i < 100; i++) assert.ok(fit('v8'));
   const { build } = state();
   assert.equal(rally.trialBest('CHOFU', stock, build), 0);
   await rally.finishTrial('CHOFU', stock, 25, null, build);
@@ -307,8 +343,8 @@ test('engine and level split records stay separate and a high-speed road save re
 
 test('the 40% gearbox scales tuned cruise and boost once, without changing the ferry', () => {
   const { garage, state, finish, fit, rally, db, tour } = workshop('comet');
-  finish(106);
-  for (let i = 0; i <= 10; i++) assert.ok(fit('superEight'));
+  finish(646);
+  for (let i = 0; i <= 100; i++) assert.ok(fit('superEight'));
   const bare = state().build;
   assert.equal(bare.engine.cruise, 600);
   assert.equal(bare.engine.boost, 700);
@@ -337,8 +373,8 @@ test('the 40% gearbox scales tuned cruise and boost once, without changing the f
 
 test('a four-digit rival burst can take a right exit and resume on the connector', () => {
   const { garage, state, finish, fit } = workshop('comet');
-  finish(75);
-  for (let i = 0; i <= 10; i++) assert.ok(fit('twinTurbo'));
+  finish(516);
+  for (let i = 0; i <= 100; i++) assert.ok(fit('twinTurbo'));
   assert.ok(garage.fitPart('comet', 'gearbox', 'topSpeed', state().shop));
   const { build } = state();
   const run = createRun(null, stock, build);

@@ -1,4 +1,5 @@
-// Cruise and boost ratings and their gains per tuning level are in km/h.
+// Cruise, boost and the gains per ten tuning levels are in km/h.
+// Base prices are also the amounts paid in garages saved before chassis pricing.
 export const ENGINES = {
   stock: { name: '1.6 I4', price: 0, cruise: 340, boost: 425, gains: [2, 2] },
   gt: {
@@ -106,18 +107,32 @@ export const ENGINES = {
     gains: [9, 10],
   },
 };
-export const MAX_ENGINE_LEVEL = 10;
-export const upgradePrice = (level) => 1 + Math.floor(level / 3);
+export function enginePrice(car, id) {
+  return ENGINES[id].price * (car === 'comet' ? 10 : 3);
+}
+
+export const ENGINE_STEPS = 10;
+export const MAX_ENGINE_LEVEL = 10 * ENGINE_STEPS;
+export const upgradePrice = (level) =>
+  1 + Math.floor(level / (3 * ENGINE_STEPS));
 
 export function engineSpeeds(id, level, { speed = 0, speedPercent = 0 } = {}) {
   const { cruise, boost, gains } = ENGINES[id];
   // Scale the tuned rating once. Legacy boxes still add a fixed km/h offset.
   const geared = (rating) =>
     Math.round((rating * (100 + speedPercent)) / 100) + speed;
-  return {
-    cruise: geared(cruise + gains[0] * level),
-    boost: geared(boost + gains[1] * level),
-  };
+  // Interpolate between the original geared ratings. Each step is faster,
+  // and every old level (including the maximum) keeps its exact speed.
+  const stage = Math.floor(level / ENGINE_STEPS);
+  const remainder = level % ENGINE_STEPS;
+  function tuned(base, gain) {
+    const current = geared(base + gain * stage);
+    const next = geared(base + gain * (stage + 1));
+    return (
+      (current * ENGINE_STEPS + (next - current) * remainder) / ENGINE_STEPS
+    );
+  }
+  return { cruise: tuned(cruise, gains[0]), boost: tuned(boost, gains[1]) };
 }
 
 export const slingshotSpeed = (boost) => Math.max(535, boost + 60);

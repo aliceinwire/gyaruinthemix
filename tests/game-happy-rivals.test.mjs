@@ -25,6 +25,7 @@ import {
   step,
   snapshot,
 } from '../src/games/happy/simulation.js';
+import { engineSpeeds } from '../src/games/happy/engines.js';
 import { starterBuild } from '../src/games/happy/garage.js';
 import { cityNamed } from '../src/games/happy/itinerary.js';
 import { CONTROL_WINDOWS } from '../src/games/happy/controls.js';
@@ -453,8 +454,10 @@ test('a traffic impact does not send the rival into the recommended passing lane
 });
 
 for (const rival of RIVALS) {
-  function encounter() {
-    const run = enter('SHINJUKU');
+  const fast = ['miu', 'rei', 'mei', 'kira', 'runa'].includes(rival.id);
+  function encounter(build = starterBuild) {
+    const run = enter('SHINJUKU', build);
+    if (build.engine) run.speed = build.engine.cruise;
     run.rivals = tourRivals(RIVALS.length - 1, rival.id);
     run.progress = 18.1;
     run.routeChoices = { 'shinjuku-cities': 1 };
@@ -464,9 +467,22 @@ for (const rival of RIVALS) {
   }
 
   test(
-    rival.name + ' can be passed with one swipe in the indicated direction',
+    rival.name +
+      ' can be passed with a timed swipe ' +
+      (fast ? 'in a tuned Race I4' : 'in the starter car'),
     () => {
-      const run = encounter();
+      const run = encounter(
+        fast
+          ? {
+              ...starterBuild,
+              engine: {
+                id: 'raceFour',
+                level: 50,
+                ...engineSpeeds('raceFour', 50),
+              },
+            }
+          : starterBuild,
+      );
       run.lane = rival.lane;
       const gestures = createGestureInput();
       const input = () =>
@@ -482,6 +498,33 @@ for (const rival of RIVALS) {
     },
   );
 
+  if (fast)
+    test(
+      rival.name +
+        ' can escape a stock car attempting the first available pass',
+      () => {
+        const run = encounter();
+        run.lane = rival.lane;
+        const gestures = createGestureInput();
+        let swiped = false;
+        until(
+          run,
+          () => run.duel?.phase === 'missed',
+          () => {
+            if (!swiped && run.duel?.phase === 'ready') {
+              swipe(gestures, run, run.duel.passDirection === 'left' ? -1 : 1);
+              swiped = true;
+            }
+            return gestures.sample(run.elapsed * 1000, run.lane, run.velocity);
+          },
+          900,
+        );
+        // Mei can break away before the tow charges. The other four
+        // can beat the starter even when it gets a pass signal.
+        if (rival.id !== 'mei') assert.ok(swiped);
+        assert.equal(run.rivalVictory, undefined);
+      },
+    );
   test(
     rival.name + ' approaches from down the road before reaching draft range',
     () => {
@@ -496,7 +539,9 @@ for (const rival of RIVALS) {
         previous = sprite;
       }
       assert.equal(previous.opacity, 1);
-      assert.ok(previous.z < 80 && previous.z > PLAYER_Z + CONTACT_DEPTH);
+      assert.ok(previous.z > PLAYER_Z + CONTACT_DEPTH);
+      if (fast) assert.ok(previous.z > 90 && previous.z < 125);
+      else assert.ok(previous.z < 80);
     },
   );
 
@@ -628,34 +673,35 @@ test('launch, pulse and finish boosts change measured road speed only during the
   assert.equal(rivalSpeed(skillRace('yui', 3)), 343);
   for (const start of [2, 6]) {
     const miu = skillRace('miu', start);
-    assert.equal(rivalSpeed(miu), 415);
+    assert.equal(rivalSpeed(miu), 560);
     assert.match(cue(miu), /Pulse boost/);
-    assert.equal(rivalSpeed(skillRace('miu', start + 1)), 349);
+    assert.equal(rivalSpeed(skillRace('miu', start + 1)), 450);
   }
   const runa = skillRace('runa');
-  assert.equal(rivalSpeed(runa), 359);
+  assert.equal(rivalSpeed(runa), 540);
   runa.progress = cityNamed('SHINJUKU').end - 3;
   runa.duel.position = runa.progress + 0.8;
-  assert.equal(rivalSpeed(runa), 465);
+  runa.duel.phase = 'ready';
+  assert.equal(rivalSpeed(runa), 690);
 });
 
 test('Mei loses speed on traffic contact before rebounding, Kira responds only to a player boost', () => {
   const mei = skillRace('mei');
   mei.duel.trafficHit = { at: mei.elapsed, lane: 0, side: 0 };
-  assert.equal(rivalSpeed(mei), 284);
+  assert.equal(rivalSpeed(mei), 408);
   mei.elapsed += 0.6;
-  assert.equal(rivalSpeed(mei), 444);
+  assert.equal(rivalSpeed(mei), 640);
   mei.elapsed += 1;
-  assert.equal(rivalSpeed(mei), 355);
+  assert.equal(rivalSpeed(mei), 510);
   const kira = skillRace('kira');
-  assert.equal(rivalSpeed(kira), 353);
+  assert.equal(rivalSpeed(kira), 490);
   kira.boosting = true;
-  assert.equal(rivalSpeed(kira), 410);
+  assert.equal(rivalSpeed(kira), 610);
   kira.chain.active = true;
-  assert.equal(rivalSpeed(kira), 353);
+  assert.equal(rivalSpeed(kira), 490);
   kira.chain.active = false;
   Object.assign(kira.duel, { phase: 'passing', burst: 1, draftLane: -1 });
-  assert.equal(rivalSpeed(kira), 353);
+  assert.equal(rivalSpeed(kira), 610);
 });
 
 test('Nao steers into the open gap around traffic and keeps that choice across a road save', () => {
@@ -705,7 +751,7 @@ test('Sora sweeps one clear lane at a time and Rei moves only after a sustained 
   const rei = skillRace('rei');
   rei.lane = -1;
   Object.assign(rei.duel, { phase: 'drafting', charge: 0.1 });
-  assert.equal(rivalSpeed(rei), 351);
+  assert.equal(rivalSpeed(rei), 470);
   assert.equal(rei.duel.lane, -1);
   rei.duel.charge = 0.45;
   rivalSpeed(rei);
