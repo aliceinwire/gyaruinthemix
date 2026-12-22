@@ -335,6 +335,52 @@ async function inspect(page, pathname, width) {
     label + ' release version beside footer credits',
   );
   if (['/', '/en/'].includes(pathname)) {
+    if (width === 375) {
+      const cover = page.locator('[data-cover-photo]');
+      await cover.click();
+      const full = page.locator('#photo-full');
+      await full.evaluate((img) => img.decode());
+      check(
+        (await full.getAttribute('alt')) ===
+          (await cover.locator('img').getAttribute('alt')),
+        label + ' cover opens matching photo',
+      );
+      const swipe = async (x, y) =>
+        full.evaluate(
+          (img, { x, y }) => {
+            const point = (clientX, clientY) =>
+              new Touch({ identifier: 1, target: img, clientX, clientY });
+            img.dispatchEvent(
+              new TouchEvent('touchstart', { touches: [point(170, 140)] }),
+            );
+            img.dispatchEvent(
+              new TouchEvent('touchend', { changedTouches: [point(x, y)] }),
+            );
+          },
+          { x, y },
+        );
+      const initial = await full.getAttribute('src');
+      await swipe(155, 40);
+      check(
+        (await full.getAttribute('src')) === initial,
+        label + ' vertical scroll keeps photo',
+      );
+      await swipe(60, 148);
+      check(
+        (await full.getAttribute('src')) !== initial,
+        label + ' swipe left advances',
+      );
+      await swipe(260, 148);
+      check(
+        (await full.getAttribute('src')) === initial,
+        label + ' swipe right returns',
+      );
+      await page.keyboard.press('Escape');
+      check(
+        await cover.evaluate((e) => e === document.activeElement),
+        label + ' focus returns to cover',
+      );
+    }
     const names = await page.locator('.unit-hero .duo-names').boundingBox();
     const heart = await page.locator('.chrome-heart').boundingBox();
     check(
@@ -569,7 +615,28 @@ async function artistInteractions(page, prefix, width) {
   await page.setViewportSize({ width, height: 900 });
   await page.goto(origin + prefix + '/fanclub/', { waitUntil: 'networkidle' });
   const photos = page.locator('[data-photo]');
-  check((await photos.count()) > 0, label + ' gallery exists');
+  const winter = page.locator('#photos [data-photo]');
+  const archive = page.locator('#archive [data-photo]');
+  check(
+    (await winter.count()) === 10 && (await archive.count()) === 7,
+    label + ' winter photos and archive',
+  );
+  const verifyPhoto = async (group, index) => {
+    const target = group.nth(index);
+    const full = page.locator('#photo-full');
+    await full.evaluate((img) => img.decode());
+    check(
+      (await full.evaluate((img) => img.src)) ===
+        (await target.evaluate((link) => link.href)) &&
+        (await full.getAttribute('alt')) ===
+          (await target.locator('img').getAttribute('alt')) &&
+        (await page.locator('#photo-caption').textContent()) ===
+          (await target.getAttribute('data-caption')) &&
+        (await page.locator('#photo-position').textContent()) ===
+          `${index + 1} / ${await group.count()}`,
+      label + ' selected photo and caption ' + index,
+    );
+  };
   for (let i = 0; i < 3; i++) {
     const photo = photos.nth(i % (await photos.count()));
     await photo.click();
@@ -588,6 +655,14 @@ async function artistInteractions(page, prefix, width) {
       label + ' full image loads ' + i,
     );
     await overflow(page, label + ' photo dialog');
+    if (i === 0) {
+      await page.keyboard.press('ArrowLeft');
+      await verifyPhoto(winter, 9);
+      await page.locator('[data-photo-next]').click();
+      await verifyPhoto(winter, 0);
+      await page.keyboard.press('ArrowRight');
+      await verifyPhoto(winter, 1);
+    }
     if (i === 1) {
       await page.keyboard.press('Tab');
       check(
@@ -611,6 +686,10 @@ async function artistInteractions(page, prefix, width) {
       label + ' photo focus restored ' + i,
     );
   }
+  await archive.first().click();
+  await page.locator('[data-photo-prev]').click();
+  await verifyPhoto(archive, 6);
+  await page.keyboard.press('Escape');
   const faq = page.locator('.club-faq details').first();
   await faq.locator('summary').click();
   check((await faq.getAttribute('open')) !== null, label + ' FAQ expands');

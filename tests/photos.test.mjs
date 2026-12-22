@@ -4,16 +4,29 @@ import { readFile } from 'node:fs/promises';
 import sharp from 'sharp';
 
 const site = JSON.parse(await readFile('config/site.json', 'utf8'));
+const winterNames = [
+  'pose',
+  'glance',
+  'peace',
+  'tree',
+  'wide',
+  'laugh',
+  'lean',
+  'stretch',
+  'wink',
+  'selfie',
+].map((name) => 'duo-winter-' + name);
 const names = [
+  ...winterNames,
   'duo-camera',
   'duo-clapperboard',
   'duo-outing-wide',
   'duo-outing-pose',
 ];
 
-test('all four supplied photos lead the gallery with accurate dimensions and descriptions', async () => {
+test('winter photos and earlier snapshots retain their dimensions and descriptions', async () => {
   assert.deepEqual(
-    site.photos.slice(0, 4).map((p) => p.image),
+    site.photos.slice(0, names.length).map((p) => p.image),
     names.map((name) => `/assets/${name}.webp`),
   );
   for (const [index, name] of names.entries()) {
@@ -25,26 +38,48 @@ test('all four supplied photos lead the gallery with accurate dimensions and des
     for (const field of ['exif', 'xmp', 'iptc'])
       assert.equal(metadata[field], undefined);
   }
-  assert.equal(site.photos.length, 7);
+  assert.equal(
+    site.photos.filter((photo) => photo.album === 'winter').length,
+    10,
+  );
+  assert.equal(site.photos.filter((photo) => !photo.album).length, 7);
+  assert.equal(
+    new Set(site.photos.map((photo) => photo.image)).size,
+    site.photos.length,
+  );
+  assert.equal(
+    new Set(site.photos.map((photo) => photo.alt)).size,
+    site.photos.length,
+  );
+  assert.ok(site.news.some((item) => item.url === '/fanclub/#photos'));
+  assert.deepEqual(
+    site.photos.filter((photo) => photo.cover).map((photo) => photo.image),
+    ['/assets/duo-winter-tree.webp'],
+  );
+  assert.ok(site.photos.every((photo) => photo.width > 0 && photo.height > 0));
+  const build = await readFile('scripts/images.mjs', 'utf8');
+  for (const name of winterNames) {
+    assert.ok(build.includes(`['${name}.jpeg', '${name}', 1536]`));
+  }
 });
 
 test('gallery uses responsive modern formats and preserves natural photo proportions', async () => {
   const component = await readFile('src/components/PhotoGrid.astro', 'utf8');
-  assert.match(component, /type="image\/avif"/);
-  assert.match(component, /srcset=/);
-  assert.match(component, /loading="lazy"/);
-  assert.match(component, /decoding="async"/);
-  assert.match(component, /full\.width = preview\.width/);
-  assert.match(
-    component,
-    /dialog\.addEventListener\('close', \(\) => opener\?\.focus\(\)\)/,
-  );
+  const picture = await readFile('src/components/ArtistPhoto.astro', 'utf8');
+  assert.match(picture, /type="image\/avif"/);
+  assert.match(picture, /srcset=/);
+  assert.match(picture, /loading=\{priority \? 'eager' : 'lazy'\}/);
+  assert.match(picture, /decoding="async"/);
+  assert.match(component, /href=\{photo.image\}/);
   const css = await readFile('src/styles/artist.css', 'utf8');
   const imageRule = css.match(/\.photo-open img \{([^}]+)\}/)[1];
   assert.match(imageRule, /height: auto/);
   assert.doesNotMatch(imageRule, /object-fit: cover|aspect-ratio/);
   const homepage = await readFile('src/pages/index.astro', 'utf8');
-  assert.match(homepage, /<PhotoGrid photos=\{site\.photos\.slice\(0, 4\)\}/);
+  assert.match(homepage, /<PhotoGrid \/>/);
+  assert.match(homepage, /<ArtistPhoto[^>]*priority/);
+  assert.match(picture, /fetchpriority=\{priority \? 'high'/);
+  assert.match(homepage, /href="#photos"/);
 });
 
 test('appearance name is AXIS SQUARE and the October cancellation is retained', () => {

@@ -1,0 +1,21 @@
+---
+const { photo, sizes, priority = false } = Astro.props;
+const base = photo.image.replace(/\.webp$/, '');
+const sources = (format: string) =>
+  `${base}-small.${format} 540w, ${base}.${format} ${photo.width}w`;
+---
+
+<picture>
+  <source type="image/avif" srcset={sources('avif')} sizes={sizes} />
+  <img
+    src={photo.image}
+    srcset={sources('webp')}
+    sizes={sizes}
+    width={photo.width}
+    height={photo.height}
+    alt={photo.alt}
+    fetchpriority={priority ? 'high' : undefined}
+    loading={priority ? 'eager' : 'lazy'}
+    decoding="async"
+  />
+</picture>

@@ -196,6 +196,13 @@
   ],
   "news": [
     {
+      "category": "フォト",
+      "title": "冬のおでかけフォト、10枚追加したで！",
+      "text": "ツリーの前の自撮りも、ダブルピースも、ふたりそろって目ぇつぶってる一枚も、まとめて見てな！",
+      "url": "/fanclub/#photos",
+      "date": "2026-12-22"
+    },
+    {
       "category": "音楽",
       "title": "「おーりとーりギャル」配信スタート！",
       "text": "Spotify、Apple Music、YouTube Music、Beatportで配信中！ InstagramのリールやTikTokの動画にも、うちらの曲を使ってな。",
@@ -233,6 +240,97 @@
   ],
   "photos": [
     {
+      "image": "/assets/duo-winter-pose.webp",
+      "album": "winter",
+      "width": 1536,
+      "height": 1152,
+      "alt": "黄色いソファで手のひらを向かい合わせ、笑顔でポーズをとるちゃなとありねぇ",
+      "caption": "本日の主役は、こちらっ！",
+      "tag": "冬のおでかけ"
+    },
+    {
+      "image": "/assets/duo-winter-glance.webp",
+      "album": "winter",
+      "width": 1536,
+      "height": 1152,
+      "alt": "両手でピースするちゃなの方を向いて笑うありねぇ",
+      "caption": "カメラこっちやで！",
+      "tag": "冬のおでかけ"
+    },
+    {
+      "image": "/assets/duo-winter-peace.webp",
+      "album": "winter",
+      "width": 1536,
+      "height": 1152,
+      "alt": "ちゃなとありねぇが身を寄せながら、ふたりでダブルピース",
+      "caption": "ピース、合計よっつ！",
+      "tag": "冬のおでかけ"
+    },
+    {
+      "image": "/assets/duo-winter-tree.webp",
+      "cover": true,
+      "album": "winter",
+      "width": 1536,
+      "height": 1152,
+      "alt": "クリスマスツリーの前で笑うありねぇと、黒いニット帽でピースするちゃな",
+      "caption": "うちらから、メリクリ！",
+      "tag": "冬のおでかけ"
+    },
+    {
+      "image": "/assets/duo-winter-wide.webp",
+      "album": "winter",
+      "width": 1536,
+      "height": 1152,
+      "alt": "小さな人形がずらりと並ぶ席で、カメラに向かってピースするふたり",
+      "caption": "後ろのみんなも一緒に写ろ！",
+      "tag": "冬のおでかけ"
+    },
+    {
+      "image": "/assets/duo-winter-laugh.webp",
+      "album": "winter",
+      "width": 1536,
+      "height": 1152,
+      "alt": "黄色いソファに並び、ピースしたまま目を閉じて笑うふたり",
+      "caption": "ふたりして目つぶってるやん",
+      "tag": "冬のおでかけ"
+    },
+    {
+      "image": "/assets/duo-winter-lean.webp",
+      "album": "winter",
+      "width": 1536,
+      "height": 1152,
+      "alt": "銀色のロングネイルでピースするちゃなと、隣に身を乗り出して笑うありねぇ",
+      "caption": "ネイルまで入ってる？",
+      "tag": "冬のおでかけ"
+    },
+    {
+      "image": "/assets/duo-winter-stretch.webp",
+      "album": "winter",
+      "width": 1536,
+      "height": 1152,
+      "alt": "ヒョウ柄の上着で片腕を大きく伸ばすありねぇと、横を向くちゃな",
+      "caption": "ありねぇ、手ぇはみ出てるで",
+      "tag": "冬のおでかけ"
+    },
+    {
+      "image": "/assets/duo-winter-wink.webp",
+      "album": "winter",
+      "width": 1536,
+      "height": 1152,
+      "alt": "目を閉じて笑うちゃなと、片手を頬の近くに添えてポーズをとるありねぇ",
+      "caption": "笑いすぎて目ぇ開かへん",
+      "tag": "冬のおでかけ"
+    },
+    {
+      "image": "/assets/duo-winter-selfie.webp",
+      "album": "winter",
+      "width": 1536,
+      "height": 1152,
+      "alt": "星を飾ったツリーの前で目を丸くするありねぇと、顔の横でピースするちゃな",
+      "caption": "ほな、もう一枚！",
+      "tag": "冬のおでかけ"
+    },
+    {
       "image": "/assets/duo-camera.webp",
       "width": 1536,
       "height": 1024,
@@ -266,18 +364,24 @@
     },
     {
       "image": "/assets/artists.webp",
+      "width": 900,
+      "height": 1200,
       "alt": "手書きの名前を添えた、DJありねぇとDJちゃなのツーショット",
       "caption": "うちら、ギャルインザミックス。",
       "tag": "ふたりのこと"
     },
     {
       "image": "/assets/live.webp",
+      "width": 900,
+      "height": 1200,
       "alt": "ピンクの照明に包まれたDJブースのふたり",
       "caption": "やっぱり、フロアが好き。",
       "tag": "フロアから"
     },
     {
       "image": "/assets/portrait.webp",
+      "width": 1108,
+      "height": 1477,
       "alt": "ピンクの衣装で寄り添うDJありねぇとDJちゃな",
       "caption": "ピンクも、盛り髪も、全力。",
       "tag": "うちらのスタイル"

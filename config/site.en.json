@@ -83,6 +83,11 @@
   ],
   "news": [
     {
+      "category": "Photos",
+      "title": "Ten new photos from our winter day out",
+      "text": "A Christmas tree selfie, four peace signs and a shot where we both blinked. Come flip through our winter album!"
+    },
+    {
       "category": "Music",
       "title": "おーりとーりギャル is out now",
       "text": "Listen to our single on Spotify, Apple Music or YouTube Music, or pick it up on Beatport. You can also use it in Instagram Reels and TikTok videos."
@@ -109,6 +114,56 @@
     }
   ],
   "photos": [
+    {
+      "alt": "Chana and Arinee smiling on a yellow sofa, each holding a palm out toward the other",
+      "caption": "And the star of the show is…",
+      "tag": "Winter day out"
+    },
+    {
+      "alt": "Arinee laughing as she looks over at Chana, who flashes two peace signs at the camera",
+      "caption": "Which way’s the camera?",
+      "tag": "Winter day out"
+    },
+    {
+      "alt": "Chana and Arinee leaning in with four peace signs between them",
+      "caption": "Two each makes four!",
+      "tag": "Winter day out"
+    },
+    {
+      "alt": "Arinee smiling beside a Christmas tree and Chana in a black beanie holding up a peace sign",
+      "caption": "Merry Christmas from us!",
+      "tag": "Winter day out"
+    },
+    {
+      "alt": "The duo posing at a table with a whole row of tiny figures behind them",
+      "caption": "Everyone in the back, squeeze in!",
+      "tag": "Winter day out"
+    },
+    {
+      "alt": "Both of us laughing with our eyes closed, still holding our peace signs up",
+      "caption": "We both blinked. Of course.",
+      "tag": "Winter day out"
+    },
+    {
+      "alt": "Chana showing off long silver nails as Arinee leans into the frame with a grin",
+      "caption": "Did we get the nails in?",
+      "tag": "Winter day out"
+    },
+    {
+      "alt": "Arinee stretching one arm out of the frame in leopard print as Chana looks over",
+      "caption": "Arinee, your hand’s out of frame!",
+      "tag": "Winter day out"
+    },
+    {
+      "alt": "Chana smiling with her eyes shut and Arinee posing with one hand by her cheek",
+      "caption": "Laughing too hard to keep my eyes open",
+      "tag": "Winter day out"
+    },
+    {
+      "alt": "A wide-eyed Arinee and Chana making a peace sign beside her face under the star on the tree",
+      "caption": "Okay, one more!",
+      "tag": "Winter day out"
+    },
     {
       "alt": "The duo holding a pink decorated camera, with heart and star stickers on their faces",
       "caption": "All decked out. Say cheese.",
