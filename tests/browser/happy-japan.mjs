@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { chapters } from '../../src/games/happy/japan.js';
 import { JAPAN_SCENES, SCENES } from '../../src/games/happy/itinerary.js';
 import { SAVE_KEY } from '../../src/games/happy/simulation.js';
@@ -48,7 +49,7 @@ export async function checkHappyJapan(page) {
   assert.match(await q('jp-progress').innerText(), /0\/47/);
   assert.match(await q('jp-regions').innerText(), /0\/9/);
   await q('jp-cities').click();
-  assert.equal(await q('jp-city-count').innerText(), '0 / 792');
+  assert.equal(await q('jp-city-count').innerText(), '0 / 815');
   assert.equal(await q('jp-prefecture').locator('option').count(), 47);
   await q('jp-search-city').fill('府中市');
   assert.equal(await q('jp-prefecture').innerText(), 'All Japan');
@@ -61,6 +62,12 @@ export async function checkHappyJapan(page) {
   assert.match(
     await q('jp-directions').textContent(),
     /SHINJUKU.*CHOFU.*INAGI/,
+  );
+  await q('jp-search-city').fill('13111');
+  assert.equal(await cities.count(), 1);
+  assert.match(
+    await q('jp-directions').textContent(),
+    /大田区.*SHIBUYA.*MEGURO/,
   );
   await q('jp-search-city').fill('');
   assert.equal(await q('jp-prefecture').inputValue(), 'Tokyo');
@@ -190,6 +197,11 @@ export async function checkHappyJapan(page) {
   await q('resume').click();
   assert.equal(await q('city').innerText(), 'TOKYO');
   assert.equal(await q('next-city').textContent(), 'CHIBA');
+  // Start the overtake as Miki draws level in Tokyo.
+  await page.clock.runFor(2000);
+  await page.keyboard.down('ArrowUp');
+  await page.clock.runFor(8000);
+  await page.keyboard.up('ArrowUp');
   await advanceUntil(
     async () => (await q('city-place').textContent()).includes('CHIBA '),
     30000,
@@ -248,6 +260,33 @@ export async function checkHappyJapan(page) {
   await q('jp-open').click();
   assert.match(await q('jp-regions').innerText(), /1\/9/);
   await q('jp-album').click();
+  assert.ok(await q('jp-postcard').isVisible());
+  assert.equal(await q('jp-postcard').evaluate((el) => el.width), 1280);
+  await q('jp-replay').click();
+  await page.clock.runFor(250);
+  assert.ok(await q('jp-arrival').isVisible());
+  assert.ok(await q('jp-postcard').isHidden());
+  const driveIn = await q('jp-arrival').evaluate((el) => el.toDataURL());
+  await page.clock.fastForward(11000);
+  assert.ok(await q('jp-arrival').isVisible());
+  assert.notEqual(
+    await q('jp-arrival').evaluate((el) => el.toDataURL()),
+    driveIn,
+  );
+  // Saving during the arrival downloads the original poster.
+  const [poster] = await Promise.all([
+    page.waitForEvent('download'),
+    q('jp-save-cover').click(),
+  ]);
+  const png = await readFile(await poster.path());
+  assert.equal(png.subarray(1, 4).toString(), 'PNG');
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1280, 1280]);
+  assert.match(
+    poster.suggestedFilename(),
+    /^bounce-reactor-[a-z]+-[123]\.png$/,
+  );
+  await page.clock.fastForward(3000);
+  assert.ok(await q('jp-arrival').isHidden());
   assert.ok(await q('jp-postcard').isVisible());
   assert.match(await q('jp-radio').innerText(), /ちゃな/);
   await page.locator('#jp-radio button').click();
@@ -346,6 +385,9 @@ export async function checkHappyJapan(page) {
   await reload();
   await q('resume').click();
   assert.equal(await q('city').innerText(), 'YOKOHAMA');
+  await page.keyboard.down('ArrowRight');
+  await page.clock.runFor(350);
+  await page.keyboard.up('ArrowRight');
   await advanceUntil(() => q('checkpoint-card').isVisible(), 30000);
   assert.equal(await q('city').innerText(), 'FUJISAWA');
   assert.ok(
@@ -473,6 +515,55 @@ export async function checkHappyJapan(page) {
   }
   assert.equal(await q('city').innerText(), 'ISHIGAKI');
   assert.equal(await journey(), null);
+  const road = q('happy-road');
+  const size = () => road.evaluate((canvas) => canvas.width);
+  assert.equal(await size(), 320);
+  const score = await q('score').innerText();
+  const approach = await road.evaluate((canvas) => canvas.toDataURL());
+  await page.clock.runFor(3500);
+  assert.equal(await size(), 320);
+  assert.notEqual(
+    await road.evaluate((canvas) => canvas.toDataURL()),
+    approach,
+  );
+  await page.clock.runFor(7000);
+  assert.equal(await size(), 320, 'Hold the seated pose after both step out');
+  const seats = () =>
+    road.evaluate((canvas) =>
+      Array.from(
+        canvas.getContext('2d').getImageData(130, 200, 80, 50).data,
+      ).join(','),
+    );
+  const parked = await seats();
+  await page.clock.runFor(2500);
+  assert.equal(await size(), 320);
+  assert.equal(await seats(), parked);
+  await advanceUntil(async () => (await size()) === 1280, 2000);
+  assert.equal(await q('score').innerText(), score);
+  // A scaled-up road sprite has very few colours, even on a large canvas.
+  const portraits = await road.evaluate((canvas) => {
+    const g = canvas.getContext('2d');
+    return [
+      [761, 387],
+      [1096, 431],
+    ].map(([x, y]) => {
+      const patch = g.getImageData(x, y, 56, 80);
+      return new Set(new Uint32Array(patch.data.buffer)).size;
+    });
+  });
+  assert.ok(
+    portraits.every((count) => count > 1000),
+    String(portraits),
+  );
+  assert.equal(await page.locator('body').getAttribute('data-ending'), 'scene');
+  await q('ending-results').click();
+  await q('replay-results').click();
+  await page.clock.runFor(200);
+  assert.equal(await size(), 320);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.clock.runFor(250);
+  assert.equal(await size(), 1280);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await reload();
   assert.ok(await q('resume').isHidden());
   await q('jp-open').click();
@@ -480,7 +571,16 @@ export async function checkHappyJapan(page) {
   assert.match(await q('jp-records').innerText(), /7\/9/);
   await q('jp-album').click();
   assert.equal(await q('jp-ending').inputValue(), 'tokyo-0');
+  await q('jp-replay').click();
+  await page.clock.runFor(200);
+  assert.ok(await q('jp-arrival').isVisible());
   await q('jp-ending').selectOption('okinawa-2');
+  assert.ok(await q('jp-arrival').isHidden());
+  assert.ok(await q('jp-postcard').isVisible());
+  await q('jp-replay').click();
+  await page.clock.runFor(200);
+  await q('jp-replay').click();
+  assert.ok(await q('jp-postcard').isVisible());
   await page.locator('#jp-radio button').click();
   assert.match(await q('jp-radio').innerText(), /おーりとーりギャル/);
   assert.ok(await page.locator('#jp-radio button').isDisabled());

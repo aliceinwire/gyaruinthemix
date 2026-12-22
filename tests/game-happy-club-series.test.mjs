@@ -1,3 +1,4 @@
+import { ENGINES } from '../src/games/happy/engines.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSeries, seriesCopy } from '../src/games/happy/club-series.js';
@@ -158,6 +159,7 @@ test('a live city carries counted traffic passes and the actual rival across a c
   const series = createSeries();
   const run = start(series, 'SHINJUKU');
   let target = 0;
+  run.build = { ...run.build, engine: ENGINES.twinScroll };
   const index = run.checkpoint;
   for (let n = 0; n < 1400 && run.checkpoint === index; n++) {
     if (run.duel?.phase === 'chase') target = 1;

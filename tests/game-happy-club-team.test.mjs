@@ -32,7 +32,7 @@ function setup(wins = {}) {
   run.club = {};
   run.rivals = tourRivals(2, 'miki');
   run.rivalNotes = wins;
-  run.speed = 340;
+  run.speed = 425;
   run.health = run.boost = 60;
   return { storage, ctx, run, team: createTeam(storage) };
 }
@@ -46,7 +46,7 @@ function ride(team, run, ctx, follow) {
   let wake = false;
   for (let i = 0; i < 600; i++) {
     run.elapsed += frame.dt;
-    run.progress += frame.dt * (run.duel?.burst > 0 ? 1.55 : 1);
+    run.progress += (frame.dt * (run.duel?.burst > 0 ? 535 : run.speed)) / 340;
     if (follow && run.duel?.phase === 'ready') {
       assert.equal(teammateCue(run, t), '');
       run.lane += run.duel.passDirection === 'left' ? -1 : 1;

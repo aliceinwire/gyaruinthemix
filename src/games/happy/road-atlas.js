@@ -35,5 +35,21 @@ export const localRoad = (name) =>
   atlas.local[name] && roadLine(atlas.local[name]);
 export const roadKey = (scene) => (scene.region ? 'j.' : '') + scene.name;
 export const roads = { ...atlas.links, ...municipalities.links };
-export const prefectures = municipalities.prefectures;
+// Keep each branch on its own stage clock so adding a road never renumbers
+// checkpoints from an earlier drive through the same prefecture.
+export const localRoutes = municipalities.prefectures.flatMap((pref) => [
+  pref,
+  ...(pref.detours ?? []).map((route) => ({
+    ...route,
+    name: pref.name,
+    district: pref.district,
+  })),
+]);
+export const prefectures = municipalities.prefectures.map((pref) => ({
+  ...pref,
+  cities: [
+    ...pref.cities,
+    ...(pref.detours ?? []).flatMap((road) => road.cities),
+  ],
+}));
 export const crossings = municipalities.crossings;

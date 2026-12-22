@@ -227,11 +227,25 @@
   width: 100%;
   margin: 10px 0;
 }
-#jp-postcard {
+#jp-postcard,
+#jp-arrival {
   display: block;
-  width: min(100%, 320px);
-  margin: auto;
-  image-rendering: pixelated;
+  width: 100%;
+  height: auto;
+}
+#jp-postcard {
+  image-rendering: auto;
+}
+#jp-replay {
+  width: 100%;
+  margin-top: 8px;
+}
+#jp-save-cover {
+  display: block;
+  color: #ffb9dc;
+  padding-block: 12px;
+  text-align: center;
+  font-weight: bold;
 }
 #jp-crossing {
   width: min(164px, 36vw);

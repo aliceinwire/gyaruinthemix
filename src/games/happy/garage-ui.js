@@ -198,10 +198,10 @@ export function garageControls({
       const rival = lineup.invited.find((r) => r.id === id);
       badge.hidden = !rival;
       if (!rival) continue;
-      const speed = Math.round(rival.pace * 340);
+      const speed = Math.round(rival.cruise);
       badge.querySelector('.rival-speed').textContent = t('rivalSpeed').replace(
         '{speed}',
-        rival.sprint ? speed + ' → ' + rival.sprint : speed,
+        speed + ' → ' + Math.round(rival.sprint),
       );
       badge.querySelector('[data-wins]').textContent =
         img.alt + ' ' + record.wins[id] + '/' + LIVERY_WINS;

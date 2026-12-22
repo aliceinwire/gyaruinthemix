@@ -44,13 +44,22 @@ export async function checkHappyMiki(page) {
       const entries = new Map([
         [SAVE_KEY, JSON.stringify(citySave(cityNamed('SHINJUKU').index))],
       ]);
+      const storage = {
+        get length() {
+          return entries.size;
+        },
+        key: (i) => [...entries.keys()][i],
+        getItem: (key) => entries.get(key),
+        setItem: (key, value) => entries.set(key, value),
+      };
+      const tour = createTour(storage);
+      const garage = createGarage(storage);
+      const { build } = garage.state();
+      for (let i = 0; i < 63; i++) garage.clear(build, 'tour', i);
+      assert.ok(
+        garage.fitPart('roadster', 'engine', 'twinScroll', garage.state().shop),
+      );
       if (wins) {
-        const storage = {
-          getItem: (key) => entries.get(key),
-          setItem: (key, value) => entries.set(key, value),
-        };
-        const tour = createTour(storage);
-        const garage = createGarage(storage);
         for (const city of ['SHIBUYA', 'KAWASAKI'].slice(0, wins)) {
           tour.win(city, 'miki');
           garage.winRival('roadster', city, 'miki');
@@ -147,14 +156,19 @@ export async function checkHappyMiki(page) {
       await page.locator('.rival-badge:visible').count(),
       RIVALS.length,
     );
-    for (const { id, cruise } of CHALLENGERS) {
+    for (const { id, cruise, sprint } of CHALLENGERS) {
       const card = page
         .locator('.rival-badge')
         .filter({ has: page.locator('[data-challenger="' + id + '"]') });
       assert.ok((await card.locator('.rival-skill').innerText()).length);
       assert.ok(
         (await card.locator('.rival-speed').innerText()).includes(
-          String(cruise),
+          String(Math.round(cruise)),
+        ),
+      );
+      assert.ok(
+        (await card.locator('.rival-speed').innerText()).includes(
+          String(Math.round(sprint)),
         ),
       );
       await page.locator('#garage-paint').selectOption(id);

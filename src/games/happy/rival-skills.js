@@ -61,6 +61,14 @@ export function driveRival(run, duel, road, z, recovering) {
   duel.usingSkill = false;
   if (duel.ended !== null || recovering || duel.teammate) return rival.pace;
   switch (rival.skill) {
+    case 'right':
+    case 'center':
+      duel.usingSkill =
+        age >= 4 && age < 4.8 && Math.abs(duel.lane - rival.lane) < 0.05;
+      break;
+    case 'merge':
+      duel.usingSkill = run.progress - duel.start > 5 && duel.lane < -0.05;
+      break;
     case 'launch':
       duel.usingSkill = age >= 1.55 && age < 2.75;
       break;
@@ -87,5 +95,5 @@ export function driveRival(run, duel, road, z, recovering) {
         Math.abs(duel.lane - duel.skillLane) > 0.05;
       break;
   }
-  return duel.usingSkill && rival.sprint ? rival.sprint / 340 : rival.pace;
+  return duel.usingSkill ? rival.sprint / 340 : rival.pace;
 }

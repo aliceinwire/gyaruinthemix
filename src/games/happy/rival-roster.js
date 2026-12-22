@@ -1,5 +1,12 @@
 // Lateral speed is in lanes per second. Cruise and skill speeds use the
 // same 340 km/h stage clock as the Roadster.
+// A line or lane-change skill gets a short 20% burst. Drivers with a
+// dedicated boost keep their own gearing and trigger windows.
+function driver(spec) {
+  const { cruise, sprint = cruise * 1.2 } = spec;
+  return { ...spec, pace: cruise / 340, sprint };
+}
+
 export const ORIGINAL_RIVALS = [
   {
     id: 'miki',
@@ -7,7 +14,7 @@ export const ORIGINAL_RIVALS = [
     width: 60,
     color: '#ff81b6',
     lane: 1,
-    pace: 1.005,
+    cruise: 410.04,
     steer: 1,
     skill: 'right',
     assist: { boost: 20 },
@@ -18,7 +25,7 @@ export const ORIGINAL_RIVALS = [
     width: 54,
     color: '#65f6df',
     lane: -1,
-    pace: 1.02,
+    cruise: 416.16,
     steer: 1,
     skill: 'merge',
     assist: { health: 10 },
@@ -29,12 +36,12 @@ export const ORIGINAL_RIVALS = [
     width: 62,
     color: '#ffdb69',
     lane: 0,
-    pace: 1.035,
+    cruise: 422.28,
     steer: 1,
     skill: 'center',
     assist: { score: 250 },
   },
-];
+].map(driver);
 
 export const CHALLENGERS = [
   {
@@ -43,10 +50,10 @@ export const CHALLENGERS = [
     width: 58,
     color: '#ff3446',
     lane: -1,
-    cruise: 343,
+    cruise: 411.6,
     steer: 1.1,
     skill: 'launch',
-    sprint: 428,
+    sprint: 513.6,
     assist: { boost: 14, score: 80 },
   },
   {
@@ -55,7 +62,7 @@ export const CHALLENGERS = [
     width: 60,
     color: '#377bff',
     lane: 1,
-    cruise: 348,
+    cruise: 417.6,
     steer: 1.28,
     skill: 'sweep',
     assist: { boost: 10, health: 5 },
@@ -66,7 +73,7 @@ export const CHALLENGERS = [
     width: 52,
     color: '#abeb19',
     lane: 0,
-    cruise: 345,
+    cruise: 414,
     steer: 1.75,
     skill: 'dodge',
     assist: { boost: 8, score: 160 },
@@ -77,10 +84,10 @@ export const CHALLENGERS = [
     width: 56,
     color: '#bd68ff',
     lane: 1,
-    cruise: 450,
+    cruise: 540,
     steer: 1.22,
     skill: 'pulse',
-    sprint: 560,
+    sprint: 672,
     assist: { health: 6, score: 100 },
   },
   {
@@ -89,7 +96,7 @@ export const CHALLENGERS = [
     width: 64,
     color: '#dedbf8',
     lane: -1,
-    cruise: 470,
+    cruise: 564,
     steer: 1.48,
     skill: 'escape',
     assist: { health: 8, boost: 4 },
@@ -100,10 +107,10 @@ export const CHALLENGERS = [
     width: 54,
     color: '#ff861b',
     lane: 0,
-    cruise: 510,
+    cruise: 612,
     steer: 1.6,
     skill: 'rebound',
-    sprint: 640,
+    sprint: 768,
     assist: { health: 4, score: 175 },
   },
   {
@@ -112,10 +119,10 @@ export const CHALLENGERS = [
     width: 62,
     color: '#ff38ad',
     lane: -1,
-    cruise: 490,
+    cruise: 588,
     steer: 1.36,
     skill: 'counter',
-    sprint: 610,
+    sprint: 732,
     assist: { boost: 16, health: 2 },
   },
   {
@@ -124,12 +131,12 @@ export const CHALLENGERS = [
     width: 66,
     color: '#138c9e',
     lane: 1,
-    cruise: 540,
+    cruise: 648,
     steer: 1.18,
     skill: 'finish',
-    sprint: 690,
+    sprint: 828,
     assist: { boost: 6, health: 4, score: 75 },
   },
-].map((r) => ({ ...r, pace: r.cruise / 340 }));
+].map(driver);
 
 export const RIVALS = [...ORIGINAL_RIVALS, ...CHALLENGERS];

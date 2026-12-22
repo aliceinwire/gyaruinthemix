@@ -121,8 +121,8 @@ export function formatDuration(seconds) {
 export const ENDING_DELAY = 3,
   ENDING_GAP = 2,
   SCROLL_SPEED = 12,
-  RESULTS_TOP = 48,
-  RESULTS_BOTTOM = 239,
+  RESULTS_TOP = 5,
+  RESULTS_BOTTOM = 76,
   RESULT_ROW = 16;
 export function endingPresentation(age, rowCount) {
   const duration =

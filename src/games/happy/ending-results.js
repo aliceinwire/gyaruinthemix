@@ -20,8 +20,15 @@ export function drawEndingResults(ctx, game, text) {
   const centre = (value, y, color, scale = 1) =>
     label(value, (320 - value.length * 6 * scale) / 2, y, color, scale);
   ctx.save();
+  const height = RESULTS_BOTTOM - RESULTS_TOP;
+  // Replace the masthead while results scroll. Both faces stay in the clear.
+  ctx.fillStyle = '#160c29';
+  ctx.fillRect(0, 0, 320, RESULTS_BOTTOM + 4);
+  ctx.fillStyle = '#ff75bb';
+  ctx.fillRect(0, 0, 320, 1);
+  ctx.fillRect(0, RESULTS_BOTTOM + 3, 320, 1);
   ctx.beginPath();
-  ctx.rect(10, RESULTS_TOP, 300, RESULTS_BOTTOM - RESULTS_TOP);
+  ctx.rect(10, RESULTS_TOP, 300, height);
   ctx.clip();
   if (presentation.phase === 'cities') {
     const y = Math.floor(presentation.y);
@@ -47,22 +54,26 @@ export function drawEndingResults(ctx, game, text) {
         ? 'JAPAN TOUR / ' +
             sceneForStage(game.checkpoint, game.routeChoices).name
         : title || 'SUNSET RUN COMPLETE',
-      66,
+      12,
       20,
     );
-    centre('TOTAL TIME', 101, 10);
-    centre(formatDuration(game.elapsed), 118, 29, 2);
-    centre('TOTAL SCORE', 160, 10);
-    const value = String(Math.floor(game.score)),
-      scale = value.length <= 11 ? 2 : 1;
-    centre(value, 177, 29, scale);
+    const value = String(Math.floor(game.score));
+    const time = formatDuration(game.elapsed);
+    for (const [caption, number, x] of [
+      ['TOTAL TIME', time, 87],
+      ['TOTAL SCORE', value, 233],
+    ]) {
+      const scale = number.length <= 11 ? 2 : 1;
+      label(caption, x - caption.length * 3, 32, 10);
+      label(number, x - number.length * 3 * scale, 49, 29, scale);
+    }
   }
   ctx.restore();
 }
 
 export function drawScoreCard(canvas, scene, result, text) {
-  const width = result.region ? 320 : 288,
-    panorama = result.region ? 320 : 73,
+  const width = 320,
+    panorama = 320,
     divider = 29 + panorama,
     totals = divider + (result.region ? 21 : 0),
     tableTop = totals + 67,
@@ -86,14 +97,11 @@ export function drawScoreCard(canvas, scene, result, text) {
   text(ctx, 'HAPPY RETRO BOUNCE REACTOR', 11, 17, 9);
   right(result.city, edge, 6, 10);
   right(result.region ? 'JAPAN TOUR' : 'FINISH', edge, 17, 21);
-  // Regional postcards use the full frame, including the crew and prizes.
+  ctx.drawImage(scene, 0, 29, width, panorama);
   if (result.region) {
-    ctx.drawImage(scene, 0, 29);
     ctx.fillStyle = '#ffafd5';
     ctx.font = 'bold 12px system-ui, sans-serif';
     ctx.fillText(result.ending, 11, divider + 17, width - 22);
-  } else {
-    ctx.drawImage(scene, 16, 192, width, panorama, 0, 29, width, panorama);
   }
   ctx.fillStyle = '#dd3388';
   ctx.fillRect(0, 27, width, 2);

@@ -199,10 +199,9 @@ test('the full PNG draws the totals and a distinct, unclipped time and score on 
         assert.equal(x, y);
       },
       fillRect() {},
-      drawImage(source, sx, sy, sw, sh, x, y, w, h) {
+      drawImage(source, x, y, w, h) {
         assert.equal(source, scene);
-        assert.equal(sw / sh, w / h);
-        assert.ok(sy + sh <= 282);
+        assert.deepEqual([x, y, w, h], [0, 29, 320, 320]);
       },
     };
     const canvas = { getContext: () => ctx };

@@ -3,13 +3,17 @@ import { japanRadioCopy } from './japan-radio.js';
 
 const phrases = {
   jpCityRoads: [
-    '市の道路データ · ODbL',
+    '市区の道路データ · ODbL',
     'City roads · ODbL',
     'Strade urbane · ODbL',
   ],
   jpCorrectMap: ['地図の修正', 'Fix the map', 'Correggi la mappa'],
-  jpCities: ['全国の市', 'Cities', 'Città'],
-  jpSearchCity: ['市名で検索', 'Find a city', 'Cerca una città'],
+  jpCities: ['全国の市区', 'Cities & wards', 'Città e quartieri'],
+  jpSearchCity: [
+    '市区名で検索',
+    'Find a city or ward',
+    'Cerca una città o un quartiere',
+  ],
   jpPrefecture: ['都道府県', 'Prefecture', 'Prefettura'],
   jpNational: ['全国', 'All Japan', 'Tutto il Giappone'],
   jpCityGuide: [
@@ -22,11 +26,15 @@ const phrases = {
     'Straight from Nakano',
     'Sempre dritto da Nakano',
   ],
-  jpNoCity: ['市が見つからへん', 'No matching city', 'Nessuna città trovata'],
-  jpCityProgress: ['走破した市', 'Cities completed', 'Città completate'],
+  jpNoCity: [
+    '市区が見つからへん',
+    'No matching city or ward',
+    'Nessun risultato',
+  ],
+  jpCityProgress: ['走破した市区', 'Stops completed', 'Tappe completate'],
   jpCityGuideOpen: [
-    '全国の市とスタンプを見る',
-    'Find city routes and stamps',
+    '全国の市区とスタンプを見る',
+    'Find routes and stamps',
     'Percorsi e timbri delle città',
   ],
   jpFerry: ['船で移動', 'Boat crossing', 'Traversata'],
@@ -113,7 +121,14 @@ const phrases = {
     'Salvataggio automatico anche tra le città.',
   ],
   jpHome: ['ただいま、東京', 'Back in Tokyo', 'Di nuovo a Tokyo'],
+  jpSaveCover: [
+    'ポスターを保存（PNG）',
+    'Save poster (PNG)',
+    'Salva poster (PNG)',
+  ],
   jpMovie: ['エンディング', 'Ending', 'Finale'],
+  jpReplayArrival: ['到着シーンを再生', 'Replay arrival', 'Rivedi l’arrivo'],
+  jpShowPoster: ['ポスターを見る', 'View poster', 'Vedi poster'],
   jpEmpty: [
     '1エリア走ると、旅の写真とラジオのおまけがここに残るで',
     'Finish a region to keep its photo and bonus radio event.',

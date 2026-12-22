@@ -57,6 +57,7 @@ export function drawJapanEnding(
   reduced = false,
   sideCar = assets.sideCar,
   crownedCar,
+  drawArrival,
 ) {
   const t = reduced ? 3 : elapsed;
   const moment = region === 'tokyo' ? 'home' : moments[region][goal - 1];
@@ -575,19 +576,22 @@ export function drawJapanEnding(
     box(ink, x, 202, 66, 4);
     sprite(assets.rivalCars[id], x, 152, 66, 53);
   });
-  box(ink, 15, 259, 229, 13);
-  box('#f069a75e', 29, 268, 185, 3);
-  sprite(sideCar, 12, 196, 228, 72);
-  for (const [index, x] of [
-    [0, 215],
-    [3, 257],
-  ]) {
-    const actor = assets.deckWalkFront[index];
-    box(ink, x - 2, 284, 49, 7);
-    sprite(actor, x, 288 - actor.height * 3, 45, actor.height * 3);
+  if (drawArrival) drawArrival();
+  else {
+    box(ink, 15, 259, 229, 13);
+    box('#f069a75e', 29, 268, 185, 3);
+    sprite(sideCar, 12, 196, 228, 72);
+    for (const [index, x] of [
+      [0, 215],
+      [3, 257],
+    ]) {
+      const actor = assets.deckWalkFront[index];
+      box(ink, x - 2, 284, 49, 7);
+      sprite(actor, x, 288 - actor.height * 3, 45, actor.height * 3);
+    }
   }
   if (moment === 'cover' || moment === 'invitation') keepsake();
-  if (moment === 'custom') {
+  if (moment === 'custom' && !drawArrival) {
     for (let i = 0; i < 8; i++)
       sparkle(
         26 + i * 25,

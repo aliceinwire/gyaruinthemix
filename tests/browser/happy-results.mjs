@@ -141,12 +141,16 @@ export async function checkHappyResults(context, page, { output }) {
   assert.equal(await phase(), 'scene');
   assert.equal(await page.locator('#ending-actions').isVisible(), true);
   assert.equal(await page.locator('#drive-controls').isVisible(), false);
+  assert.equal(
+    await page.locator('#happy-road').evaluate((el) => el.width),
+    1280,
+  );
   const posePixels = () =>
     page
       .locator('#happy-road')
       .evaluate((canvas) =>
         Array.from(
-          canvas.getContext('2d').getImageData(0, 240, 320, 42).data,
+          canvas.getContext('2d').getImageData(660, 480, 580, 95).data,
         ).join(','),
       );
   const pose = await posePixels();
@@ -177,7 +181,7 @@ export async function checkHappyResults(context, page, { output }) {
   );
   const png = await readFile(await download.path());
   assert.equal(png.subarray(1, 4).toString(), 'PNG');
-  assert.ok(png.readUInt32BE(16) >= 960);
+  assert.equal(png.readUInt32BE(16), 1280);
   assert.ok(png.readUInt32BE(20) > png.readUInt32BE(16));
   const card = share.locator('#score-card');
   assert.deepEqual(await card.evaluate((el) => [el.width, el.height]), [
@@ -280,14 +284,22 @@ export async function checkHappyResults(context, page, { output }) {
   await page.locator('#replay-results').click();
   await page.clock.runFor(200);
   assert.equal(await phase(), 'scene');
+  const roadWidth = () =>
+    page.locator('#happy-road').evaluate((el) => el.width);
+  assert.equal(await roadWidth(), 320, 'Replay includes the original drive-in');
   await page.locator('#ending-sunset').click();
   await page.clock.runFor(10000);
   assert.equal(await phase(), 'sunset');
+  assert.equal(await roadWidth(), 1280);
   assert.equal(await page.locator('#overlay').isVisible(), false);
   await page.locator('#ending-restart').click();
   await page.clock.runFor(200);
   assert.equal(await page.locator('#city').innerText(), 'NAKANO');
   assert.ok((await progress()) < 1);
+  assert.equal(
+    await page.locator('#happy-road').evaluate((el) => el.width),
+    320,
+  );
   assert.equal(await page.locator('#ending-actions').isVisible(), false);
   assert.equal(await page.locator('#drive-controls').isVisible(), true);
   console.log(

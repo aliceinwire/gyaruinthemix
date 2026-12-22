@@ -1972,7 +1972,12 @@
       "district": "kanto",
       "entry": ["main", "CHOFU"],
       "exit": ["main", "KAWASAKI"],
-      "existing": [{ "code": 13208, "name": "CHOFU", "ja": "調布市" }],
+      "existing": [
+        { "code": 13114, "name": "NAKANO", "ja": "中野区" },
+        { "code": 13104, "name": "SHINJUKU", "ja": "新宿区" },
+        { "code": 13113, "name": "SHIBUYA", "ja": "渋谷区" },
+        { "code": 13208, "name": "CHOFU", "ja": "調布市" }
+      ],
       "cities": [
         {
           "code": 13225,
@@ -2173,6 +2178,195 @@
           "road": "11",
           "type": "city",
           "line": "ial~bAsgreiGxe@o\\hYw\\vzB{sE~iBimC|dDqxCsDab@sGy@M_E"
+        }
+      ],
+      "detours": [
+        {
+          "id": "Tokyo-wards",
+          "entry": ["main", "SHIBUYA"],
+          "exit": ["main", "KAWASAKI"],
+          "cities": [
+            {
+              "code": 13110,
+              "name": "MEGURO",
+              "ja": "目黒区",
+              "road": "P416",
+              "street": "駒沢通り",
+              "type": "city",
+              "line": "aan~bAmftmiGhC|CfUnEx^jPjm@`|@dq@|c@{EdSrLtXyUzScb@vTyJ{Wma@|Ww}@guAeb@oaAmnAzvA"
+            },
+            {
+              "code": 13112,
+              "name": "SETAGAYA",
+              "ja": "世田谷区",
+              "road": "LOCAL",
+              "street": "世田谷区役所通り",
+              "type": "city",
+              "line": "_zl~bAg~zjiGwI`jCgl@aG{cA}AwcAqTexAqGkeBs\\ym@kBcj@}Rw`AwH"
+            },
+            {
+              "code": 13115,
+              "name": "SUGINAMI",
+              "ja": "杉並区",
+              "road": "P4",
+              "street": "青梅街道",
+              "type": "city",
+              "line": "_gyacAyn_jiGyHblA{Q~_Aqj@paCy\\jjAoC[vw@wwC``@elB~D_]tG{lB"
+            },
+            {
+              "code": 13120,
+              "name": "NERIMA",
+              "ja": "練馬区",
+              "road": "P8",
+              "street": "目白通り",
+              "type": "city",
+              "line": "mv|ccAcxyjiGayDuUwBt{@kFlg@us@l`CoEdAzv@egC~Dka@vDccB"
+            },
+            {
+              "code": 13119,
+              "name": "ITABASHI",
+              "ja": "板橋区",
+              "road": "R17",
+              "street": "中山道",
+              "type": "city",
+              "line": "wekecAguaniGtk@mPxy@aP``Baf@pS}Hvb@wXnSuVfHhF`x@tDuBvaAlcAjBnCnB|qDbD"
+            },
+            {
+              "code": 13116,
+              "name": "TOSHIMA",
+              "ja": "豊島区",
+              "road": "P435",
+              "street": "音羽池袋線",
+              "type": "city",
+              "line": "ubsccAebtniG~MkEbh@o}@|AzAgMxVzCvDs@trApErExg@fGzKzDbM}bAwhAhDSzh@gMXgCzDc_@w\\{OsIm}AhH{_A`A"
+            },
+            {
+              "code": 13117,
+              "name": "KITA",
+              "ja": "北区",
+              "road": "P455",
+              "street": "本郷赤羽線",
+              "type": "city",
+              "line": "wc_ecAgtxoiGiy@axAml@|g@u\\pRqAjGsq@lnA`]bsAiAtk@gErg@oh@eJ`B{aA}Myb@rz@_dB"
+            },
+            {
+              "code": 13118,
+              "name": "ARAKAWA",
+              "ja": "荒川区",
+              "road": "LOCAL",
+              "street": "荒川中央通り",
+              "type": "city",
+              "line": "glddcAa|mriGdgA{oF{NcC}MvJyF|@aLeMsJ{b@aDgDyXzPjA~HyJtx@tA~u@}jAhLseAfA"
+            },
+            {
+              "code": 13121,
+              "name": "ADACHI",
+              "ja": "足立区",
+              "road": "R4",
+              "street": "日光街道",
+              "type": "city",
+              "line": "abgfcA}q|siGwjH~KkEwXKmQbDeBxC|AmBfe@xjHqK"
+            },
+            {
+              "code": 13122,
+              "name": "KATSUSHIKA",
+              "ja": "葛飾区",
+              "road": "R6",
+              "street": "水戸街道",
+              "type": "city",
+              "line": "}irdcA}kiviGwx@ut@tz@_wBiVyNeMipBpjBmk@|SjoD`fBoR"
+            },
+            {
+              "code": 13123,
+              "name": "EDOGAWA",
+              "ja": "江戸川区",
+              "road": "R14",
+              "street": "千葉街道",
+              "type": "city",
+              "line": "{vnbcA{wxwiGd`@yVhLgQrCuSvDosBn{AvF{EtxBpmEyIpxBpC"
+            },
+            {
+              "code": 13108,
+              "name": "KOTO",
+              "ja": "江東区",
+              "road": "P465",
+              "street": "四ツ目通り",
+              "type": "city",
+              "line": "}dr`cAgbutiGjkAfAxmEyS_Amg@~@lg@p_@y@LtEqkFfT"
+            },
+            {
+              "code": 13107,
+              "name": "SUMIDA",
+              "ja": "墨田区",
+              "road": "P461",
+              "street": "墨堤通り",
+              "type": "city",
+              "line": "yqkbcAar~siG}sAbFrErbCwuBbGa@fKuD`AkJYQcKlhCoHt[rrC"
+            },
+            {
+              "code": 13106,
+              "name": "TAITO",
+              "ja": "台東区",
+              "road": "P463",
+              "street": "浅草通り",
+              "type": "city",
+              "line": "}jsbcA}~triG{l@vxFeGvLqs@s]rLytAn~@bIsYn~CpBzGlj@jy@"
+            },
+            {
+              "code": 13105,
+              "name": "BUNKYO",
+              "ja": "文京区",
+              "road": "P453",
+              "street": "春日通り",
+              "type": "city",
+              "line": "uxkbcAuobqiGp@pv@{Fxb@mt@~eBeE`RsC|^s@faB~TS~@{Hn\\Er@tHzh@[Tdq@gCrvArErzA"
+            },
+            {
+              "code": 13101,
+              "name": "CHIYODA",
+              "ja": "千代田区",
+              "road": "P401",
+              "street": "内堀通り",
+              "type": "city",
+              "line": "cpxacAusupiGr]gLpfBu`@|m@iT~i@ydAkX_WxAeDzMtHuBvGjJvIvNw]lp@ozBbi@oZbCgQvb@nBpe@qK"
+            },
+            {
+              "code": 13102,
+              "name": "CHUO (TOKYO)",
+              "ja": "中央区",
+              "road": "LOCAL",
+              "street": "佃大橋通り",
+              "type": "city",
+              "line": "ga~_cAupzqiGbDiE_wBaqCwmAiy@wR~n@mAvLqBnBwNZ_Rbm@ww@vuAjpBneB"
+            },
+            {
+              "code": 13103,
+              "name": "MINATO",
+              "ja": "港区",
+              "road": "R15",
+              "street": "第一京浜",
+              "type": "city",
+              "line": "u_q_cAii_qiGbYxTnKvCqV`yCxwAnSaAxLhzAjS_Ft_A~g@`EcB~\\~~DlX"
+            },
+            {
+              "code": 13109,
+              "name": "SHINAGAWA",
+              "ja": "品川区",
+              "road": "P420",
+              "street": "区役所通り",
+              "type": "city",
+              "line": "c|h|bA}{toiGo^feGya@lFC`NwOFHxE_RVuC_]fg@bFxa@mFzb@qmH"
+            },
+            {
+              "code": 13111,
+              "name": "OTA (TOKYO)",
+              "ja": "大田区",
+              "road": "P311",
+              "street": "環八通り",
+              "type": "city",
+              "line": "esqybAehwniG|CvoAgB|UlAdGfQnGlJkExGC~iBpLiEzq@us@mXn@i^j|BbJtErBtc@kmD"
+            }
+          ]
         }
       ]
     },
@@ -12296,6 +12490,201 @@
       "meters": 3048,
       "line": "mo|`q@_gorrFj@xd@yn@`CsjB`eE{Fn`A`fArmDpt@v~@eBjh@mbBneKg_A~aAig@xqGzvA~{Bx}C~tC",
       "signs": [[0, "R58"]]
+    },
+    "SHIBUYA>j.MEGURO": {
+      "meters": 2170,
+      "line": "kqn_cAokwmiGbpAyd@lP_LldC{hDbb@we@xu@da@l}DdbCxe@jl@vs@nj@~~@h^d[nGfr@|@zGxCpHiJ`g@mY`ExBvMn^dQ~MbfB~Ih{Abc@",
+      "signs": [
+        [0, "305"],
+        [661, "872"],
+        [1604, "317"]
+      ]
+    },
+    "j.MEGURO>j.SETAGAYA": {
+      "meters": 4566,
+      "line": "}xq~bA}oomiGcj@rs@uUp`@m|Dv}HyUlj@eeAhlAk\\|WeMtQueA|bAnWfdAx_@tcAp|HtuQj_Cf`Fna@nnAY|M`ClFvB``AlXt}B~Ab`@fApxAaNpnAMhlBzNrfAt^tpAdYptAbJtx@Ndi@sSvnBgBzq@",
+      "signs": [
+        [0, "317"],
+        [1245, "246"],
+        [3032, "3"]
+      ]
+    },
+    "j.SETAGAYA>j.SUGINAMI": {
+      "meters": 6940,
+      "line": "{v}~bA_{yjiGcv@sDmg@b@{Ja^mmBul@bO_}@j@o[aByG?}WvEqg@sHmEay@ciAcAyGk`AnC{{EgDacCoL_gOatAg\\dCqO~Eo`OlcG}QrCmoIf`@ckGtbBskGjn@ksCAseC{R~A`|FnH~vDnCtcH{DpoB",
+      "signs": [
+        [855, "318"],
+        [5722, "4"]
+      ]
+    },
+    "j.SUGINAMI>j.NERIMA": {
+      "meters": 4957,
+      "line": "aiyacAmeajiGlAkl@_C}oHiHcvD{Ak}FyhCuBq_@qCkkEkCirQt`Ao|Ed@usKoBwbDcDs~Jok@",
+      "signs": [
+        [0, "4"],
+        [1444, "318"],
+        [4338, "442"]
+      ]
+    },
+    "j.NERIMA>j.ITABASHI": {
+      "meters": 6251,
+      "line": "esbdcAwt{jiGxYquLg|EszF_pCaiB{NwOuwZkle@s~B}eEsl@emAwG{XecDecSsJ}^u[ipB|jIu`C",
+      "signs": [
+        [0, "8"],
+        [885, "318"],
+        [5611, "17"]
+      ]
+    },
+    "j.ITABASHI>j.TOSHIMA": {
+      "meters": 2577,
+      "line": "{uxdcAm~bniG|uDpEtr@rH~j@tTv}@jt@j_Aq{A~`BwsDzlAc|C|ScXloBufAptAwhAzVaJpeAqEd~BwB~sDsO",
+      "signs": [
+        [0, "317"],
+        [638, "254"],
+        [1858, "435"]
+      ]
+    },
+    "j.TOSHIMA>j.KITA": {
+      "meters": 2890,
+      "line": "muxccAgisniG}sAtEaqBf@qxOqqQu_BmfAiP_RagF_qHkzA_}Biw@}tA",
+      "signs": [
+        [0, "435"],
+        [341, "305"]
+      ]
+    },
+    "j.KITA>j.ARAKAWA": {
+      "meters": 4879,
+      "line": "sbdecAmfxoiGzU_a@pAkGoXyA}NkKyMuh@ke@w_A{c@c\\aY_]ySod@w_@unAg_@k_@jbJseMpvLigXh{Hs|ObJ_`@`~@}pJzm@m`D",
+      "signs": [
+        [0, "455"],
+        [77, "122"],
+        [750, "306"]
+      ]
+    },
+    "j.ARAKAWA>j.ADACHI": {
+      "meters": 4870,
+      "line": "q{idcAq~qriG}k@wByk@bAmTsBq]lCwKsBqLx@aZdx@_Gt^_pMytHcuCczBu`Bum@}}Be}ByFc@}e@hH_GkqAof@gpF_Jm}BiAqz@v@guAjM{iDwmIuhBmk@S_|L`T",
+      "signs": [
+        [446, "313"],
+        [2268, "449"],
+        [3389, "4"]
+      ],
+      "bridges": [
+        [1728, 1880, "river"],
+        [3387, 4159, "river"]
+      ]
+    },
+    "j.ADACHI>j.KATSUSHIKA": {
+      "meters": 5964,
+      "line": "gbgfcAuw|siGbeG_Kx[}DdtCoEre@{DxT~@rn@vKrYiqBta@ojBz\\_lAli@{qAvz@}aBtx@mvAfv@sdAdeCcvCdWwe@zEef@}CqvEdiCkD_EwxAz@gTjFsXr`DgbGbR}TnoDi_Dl|MobMmoDibEet@yv@_hAgcA",
+      "signs": [
+        [0, "4"],
+        [979, "308"],
+        [5535, "6"]
+      ],
+      "bridges": [
+        [1811, 2999, "river"],
+        [3084, 3497, "river"]
+      ]
+    },
+    "j.KATSUSHIKA>j.EDOGAWA": {
+      "meters": 4287,
+      "line": "}eldcAijoviGzdDad@dJtKjq@cLtGfmAvuAuOxsFoR~MG~CvCpbD{nCpzRmxRfdJscK~}EugD",
+      "signs": [
+        [418, "60"],
+        [1163, "308"]
+      ],
+      "bridges": [[1509, 1681, "river"]]
+    },
+    "j.EDOGAWA>j.KOTO": {
+      "meters": 6832,
+      "line": "g``bcA}ozwiGpnClDiK|pDn@`xAfw@~kRhIpcA|Pdw@fOl_@b]ln@bgCf_E`Mz]rGhd@fRtyNfz@fpc@fCpPzL`bF~@pBl_Pgp@xpKhK",
+      "signs": [
+        [0, "308"],
+        [705, "S7"],
+        [5146, "465"]
+      ],
+      "bridges": [[475, 4917, "flyover"]]
+    },
+    "j.KOTO>j.SUMIDA": {
+      "meters": 4344,
+      "line": "iuo`cAuzttiGoaN{LwpNri@gf@lHyjDhNjE`s@~_@~|Ow{In_@y~Kp_@",
+      "signs": [
+        [0, "465"],
+        [2122, "14"],
+        [2984, "319"]
+      ],
+      "bridges": [[878, 950, "river"]]
+    },
+    "j.SUMIDA>j.TAITO": {
+      "meters": 1581,
+      "line": "mcmbcAususiGrQvqAwbArgCyXvsDsdAvoI}u@zrH",
+      "signs": [
+        [0, "453"],
+        [124, "463"]
+      ],
+      "bridges": [[154, 339, "river"]]
+    },
+    "j.TAITO>j.BUNKYO": {
+      "meters": 2180,
+      "line": "atsbcA__iriG`NdLbObCneE|Qq^fpHqFjfBMzwA|E~Xdf@pqApKbs@}Id|BkApmDl@f_@tBfIjDho@jDhqC",
+      "signs": [
+        [0, "4"],
+        [416, "453"]
+      ]
+    },
+    "j.BUNKYO>j.CHIYODA": {
+      "meters": 1484,
+      "line": "y|jbcAotppiGtEnfArFx_@poA~gCtoCkk@hm@wPhc@{n@|t@wzAjrDylDd`@}W",
+      "signs": [
+        [0, "434"],
+        [398, "8"]
+      ]
+    },
+    "j.CHIYODA>j.CHUO (TOKYO)": {
+      "meters": 3496,
+      "line": "gvkacAyn`qiGvGcDaByKvQy{BxP}nAtDyJle@ep@tOkLlwBkh@h`B`WtW{vBpxB|a@~uJp{BfxBxi@|[bSdv@gkA`vAwfCxbAc_BbpBcoCppCyhD",
+      "signs": [
+        [0, "401"],
+        [894, "403"],
+        [1059, "1"],
+        [2268, "304"]
+      ]
+    },
+    "j.CHUO (TOKYO)>j.MINATO": {
+      "meters": 1667,
+      "line": "wfd`cA{uwqiGvoAxhAl{AloB`o@f_ApV|j@hKp\\`C|_@hAphAaCjYcFfTviJlmH",
+      "signs": [
+        [0, "316"],
+        [888, "15"]
+      ]
+    },
+    "j.MINATO>j.SHINAGAWA": {
+      "meters": 6297,
+      "line": "u_d_cAy_tpiGtzK|aAppAxgDreA`sBnj@vq@hr@rj@jmBxaA|kB|p@~uCvsAd~EroA`sBb\\l{BlJltB[dcB}JfmB_[zrAnJhZyHvxEamCbd@uOrqAgNlsBsJfk@~@z_@gBb{HeoA|`AruApsAljArK`PpMl\\ah@rcI",
+      "signs": [
+        [0, "409"],
+        [724, "15"],
+        [5382, "421"],
+        [5823, "420"]
+      ]
+    },
+    "j.SHINAGAWA>j.OTA (TOKYO)": {
+      "meters": 6716,
+      "line": "wwh|bAgdvoiG~d@yfHrAal@YqbEzR|AbUrKplD|oCp{@rf@pqLdhExh@jNr}@jJbhAo@lzDdSthCvDdt@mCpyEmg@v|@Ov_Nd`Dr}@nWrUjLvuAx`Atj@j[dvFt|D|tGdkEuGnp@_I`nIwAhHv@jc@",
+      "signs": [
+        [0, "420"],
+        [773, "15"],
+        [6089, "11"]
+      ]
+    },
+    "j.OTA (TOKYO)>KAWASAKI": {
+      "meters": 2267,
+      "line": "iniybAgnxniGhe@_wDjrA`~@nx@rn@hChFbsAx_AzwAr~@`jNxqJuOhl@aDvDdbBtqA",
+      "signs": [
+        [0, "311"],
+        [275, "15"]
+      ]
     }
   }
 }
