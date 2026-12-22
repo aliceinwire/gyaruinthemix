@@ -125,13 +125,14 @@ test('the artwork loader waits for every city atlas, caches success and retries 
     assert.equal(await assets(), loaded);
     assert.equal(
       requested.length,
-      2 * (5 + RIVALS.length + LANDMARK_SHEETS.length + CITY_ART_SHEETS.length),
+      2 * (6 + RIVALS.length + LANDMARK_SHEETS.length + CITY_ART_SHEETS.length),
     );
     assert.deepEqual(
       loaded.citySheets.map((sheet) => sheet.path),
       CITY_ART_SHEETS.map((sheet) => sheet.src),
     );
     assert.equal(loaded.crashSheet.path, CRASH_ART.src);
+    assert.equal(loaded.arrivalCrew.path, '/game/art/arrival-crew.jpg');
     assert.equal(loaded.souvenirs.path, '/game/art/japan-souvenirs.png');
     assert.equal(loaded.crossings.path, '/game/art/japan-crossings.png');
     assert.deepEqual(

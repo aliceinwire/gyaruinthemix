@@ -74,8 +74,12 @@ function gold(x, y) {
 
 const motifs = { miki: hibiscus, aya: checkers, rin: gold };
 
+export function doorMotif(livery) {
+  return motifs[livery] ?? ((x, y) => signature(finishes[livery], x, y));
+}
+
 export function paintDoor(sideCar, livery) {
-  const motif = motifs[livery] ?? ((x, y) => signature(finishes[livery], x, y));
+  const motif = doorMotif(livery);
   const scale = 3;
   const closeup = createCanvas(sideCar.width * scale, sideCar.height * scale);
   const g = closeup.getContext('2d');

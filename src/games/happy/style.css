@@ -167,6 +167,9 @@ canvas {
   image-rendering: crisp-edges;
   outline-offset: -3px;
 }
+#happy-road[width='1280'] {
+  image-rendering: auto;
+}
 .overlay {
   position: absolute;
   inset: 0;

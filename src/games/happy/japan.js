@@ -128,6 +128,7 @@ export function createJapan(storage) {
         stage: Math.min(2, project.stage),
       },
     };
+    if (trip.ending) trip.photoCar = car;
     // A side objective can be earned on an earlier checkpoint of another trip.
     const prior = new Set(trip.album.map(photoKey));
     const finish = trip.ending && photoKey(trip.ending);

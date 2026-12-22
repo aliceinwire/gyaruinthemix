@@ -36,6 +36,7 @@ import { createCarArt } from './car-evolution.js';
 import { assets } from './assets.js';
 import { drawTransfer } from './japan-transfer.js';
 import { journeyProgress } from './drive-network.js';
+import { prepareArrival, PHOTO_SIZE } from './arrival-art.js';
 import { drawJapanEnding, drawSouvenir } from './japan-art.js';
 import {
   connectedRoad,
@@ -2328,48 +2329,87 @@ async function makeRenderer(canvas) {
     ctx.putImageData(imageData, 0, 0);
     return pixels;
   }
-  let endingBackground = null,
-    endingRun = null,
-    endingMotion = false;
+  let arrival;
+  function resize(size) {
+    if (canvas.width === size && canvas.height === size) return;
+    canvas.width = canvas.height = size;
+    ctx.imageSmoothingEnabled = false;
+  }
+  function photo(target, game) {
+    const { region, goal } = game.japan?.ending ?? {
+      region: 'okinawa',
+      goal: 0,
+    };
+    drawJapanCard(
+      target,
+      region,
+      goal,
+      game.endingElapsed,
+      game.reducedMotion || game.showEndingResults,
+      game.japan?.photoCar ?? game.build,
+    );
+  }
+  function drawJapanCard(
+    target,
+    region,
+    goal,
+    elapsed = 0,
+    reduced = true,
+    car,
+  ) {
+    const g = target.getContext('2d');
+    g.save();
+    g.imageSmoothingEnabled = false;
+    g.scale(target.width / SIZE, target.height / SIZE);
+    const body = projectBody(carArt(car), car?.project);
+    if (a.arrivalCrew) arrival ??= prepareArrival(a.arrivalCrew);
+    drawJapanEnding(
+      g,
+      a,
+      region,
+      goal,
+      elapsed,
+      reduced,
+      body.sideCar,
+      car?.crown && car.id,
+      arrival?.(body, car),
+    );
+    g.restore();
+  }
   return {
     draw(game) {
+      if (game.status === 'finished' && game.arrivalTime === undefined) {
+        resize(PHOTO_SIZE);
+        photo(canvas, game);
+        ctx.save();
+        ctx.scale(PHOTO_SIZE / SIZE, PHOTO_SIZE / SIZE);
+        drawEndingResults(ctx, game, text);
+        ctx.restore();
+        return;
+      }
+      resize(SIZE);
       activeGame = game;
+      if (game.arrivalTime !== undefined) {
+        const progress = game.arrivalTime;
+        const follow =
+          1 - smooth(PORTS.BEACH.turn, PORTS.BEACH.turn + 1, progress);
+        activeGame = {
+          ...game,
+          progress,
+          routeChoices: {},
+          japan: null,
+          drive: null,
+          voyage: null,
+          lane: game.lane * follow,
+          cameraLane: game.cameraLane * follow,
+          velocity: 0,
+        };
+      }
       // Rounding up on the last frame would show the next atlas entry
       // before we know which road the player is actually entering.
-      const frameNumber = vehicleTime(game) * FPS;
+      const frameNumber = vehicleTime(activeGame) * FPS;
       const n = Math.min(SECONDS * FPS - 1, Math.floor(frameNumber));
-      if (game.status !== 'finished') {
-        endingBackground = null;
-        endingRun = null;
-        return frame(n, { noSmoke: game.reducedMotion });
-      }
-      if (game.japan?.ending) {
-        const { region, goal } = game.japan.ending;
-        drawJapanEnding(
-          ctx,
-          a,
-          region,
-          goal,
-          game.endingElapsed,
-          game.reducedMotion,
-          currentBody().sideCar,
-          game.build.crown && game.build.id,
-        );
-        endingBackground = ctx.getImageData(0, 0, SIZE, SIZE);
-        drawEndingResults(ctx, game, text);
-        return game.showEndingResults
-          ? ctx.getImageData(0, 0, SIZE, SIZE).data
-          : endingBackground.data;
-      }
-      if (endingRun !== game || endingMotion !== game.reducedMotion) {
-        frame(n, { noSmoke: game.reducedMotion });
-        endingBackground = ctx.getImageData(0, 0, SIZE, SIZE);
-        endingRun = game;
-        endingMotion = game.reducedMotion;
-      }
-      ctx.putImageData(endingBackground, 0, 0);
-      drawEndingResults(ctx, game, text);
-      return ctx.getImageData(0, 0, SIZE, SIZE).data;
+      return frame(n, { noSmoke: game.reducedMotion });
     },
     drawCrossing(target, type, age, game) {
       const { sideCar } = carArt(game.build);
@@ -2390,24 +2430,7 @@ async function makeRenderer(canvas) {
         target.width,
       );
     },
-    drawJapanCard(target, region, goal, elapsed = 0, reduced = true, car) {
-      const g = target.getContext('2d');
-      g.save();
-      g.imageSmoothingEnabled = false;
-      g.scale(target.width / SIZE, target.height / SIZE);
-      const { sideCar } = projectBody(carArt(car), car?.project);
-      drawJapanEnding(
-        g,
-        a,
-        region,
-        goal,
-        elapsed,
-        reduced,
-        sideCar,
-        car?.crown && car.id,
-      );
-      g.restore();
-    },
+    drawJapanCard,
     drawPaintPreview(target, { id, generation }, livery) {
       const { sideCar, cars, closeup } = carArt({ id, generation, livery });
       const g = target.getContext('2d');
@@ -2481,9 +2504,8 @@ async function makeRenderer(canvas) {
     },
     scoreCard(target, game, result) {
       if (game.status !== 'finished') return;
-      this.draw(game);
-      const scene = createCanvas(SIZE, SIZE);
-      scene.getContext('2d').putImageData(endingBackground, 0, 0);
+      const scene = createCanvas(PHOTO_SIZE, PHOTO_SIZE);
+      photo(scene, { ...game, showEndingResults: true });
       drawScoreCard(target, scene, result, text);
     },
   };

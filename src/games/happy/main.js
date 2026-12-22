@@ -42,6 +42,7 @@ import { clubControls } from './club-ui.js';
 import { garageControls, tuningGoal } from './garage-ui.js';
 import { createRally, makeTank } from './rally.js';
 import { COPY } from './i18n.js';
+import { BEACH } from './ports.js';
 import { controlAt, vehicleTime } from './controls.js';
 import {
   formatDuration,
@@ -1008,7 +1009,14 @@ $('pause').addEventListener('click', () => {
   if (run.status === 'finished') showOverlay('finished');
   else pause();
 });
+// The mapped island ends at the beach approach. Play the original turn,
+// parking manoeuvre and walk without adding time to the recorded drive.
+function startArrival() {
+  if (run.japan?.ending?.region === 'okinawa' && !run.reducedMotion)
+    run.arrivalTime = BEACH.turn;
+}
 const sunset = () => {
+  run.arrivalTime = undefined;
   run.showEndingResults = false;
   showOverlay(null);
   updateUI();
@@ -1025,6 +1033,7 @@ for (const button of [$('result-share'), $('ending-share')])
 $('replay-results').addEventListener('click', () => {
   run.showEndingResults = true;
   run.endingElapsed = 0;
+  startArrival();
   lastEndingFrame = '';
   lastEndingPhase = '';
   showOverlay(null);
@@ -1273,6 +1282,7 @@ function loop(now) {
         } catch {}
         saved = null;
         run.endingTitle = tour.state().ending;
+        startArrival();
         hideStamp();
         run.duel = null;
       }
@@ -1283,34 +1293,34 @@ function loop(now) {
     }
   }
   if (
-    run.japan &&
     run.status === 'finished' &&
-    !run.showEndingResults &&
-    !run.reducedMotion &&
     !$('jp-dialog').open &&
     !shareDialog.open &&
     !overlay &&
     !document.hidden
   ) {
-    run.endingElapsed += dt;
-    needsDraw = true;
-  }
-  if (
-    run.status === 'finished' &&
-    run.showEndingResults &&
-    !overlay &&
-    !document.hidden
-  ) {
-    const state = endingPresentation(
-      run.endingElapsed,
-      resultsRows(run).length,
-    );
-    if (state.phase !== 'total') run.endingElapsed += dt;
-    const at = endingPresentation(run.endingElapsed, resultsRows(run).length),
-      frame = `${at.phase}:${at.phase === 'cities' ? Math.floor(at.y) : 0}`;
-    if (frame !== lastEndingFrame) {
+    if (run.arrivalTime !== undefined) {
+      run.arrivalTime += dt;
+      if (run.reducedMotion || run.arrivalTime >= BEACH.settled)
+        run.arrivalTime = undefined;
       needsDraw = true;
-      lastEndingFrame = frame;
+    } else if (!run.showEndingResults) {
+      if (run.japan && !run.reducedMotion) {
+        run.endingElapsed += dt;
+        needsDraw = true;
+      }
+    } else {
+      const state = endingPresentation(
+        run.endingElapsed,
+        resultsRows(run).length,
+      );
+      if (state.phase !== 'total') run.endingElapsed += dt;
+      const at = endingPresentation(run.endingElapsed, resultsRows(run).length),
+        frame = `${at.phase}:${at.phase === 'cities' ? Math.floor(at.y) : 0}`;
+      if (frame !== lastEndingFrame) {
+        needsDraw = true;
+        lastEndingFrame = frame;
+      }
     }
   }
   if (

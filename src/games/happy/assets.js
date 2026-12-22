@@ -17,6 +17,7 @@ export function assets() {
   pending ??= Promise.all([
     load('/game/art/sprites.png'),
     load(CRASH_ART.src),
+    load('/game/art/arrival-crew.jpg').catch(() => null),
     Promise.all(
       RIVALS.map(({ id }) => load('/game/art/' + id + '-roadster.png')),
     ),
@@ -27,7 +28,7 @@ export function assets() {
     ...CITY_ART_SHEETS.map((sheet) => load(sheet.src)),
     load('/game/art/vegetation.png'),
   ])
-    .then(([image, crashSheet, cars, souvenirs, crossings, ...sheets]) => {
+    .then(([image, crashSheet, duo, cars, souvenirs, crossings, ...sheets]) => {
       function sprite(entry) {
         const canvas = createCanvas(entry.width, entry.height);
         canvas
@@ -59,6 +60,7 @@ export function assets() {
           ]),
         ),
         crashSheet,
+        arrivalCrew: duo,
         souvenirs,
         crossings,
         rivalCars: Object.fromEntries(RIVALS.map(({ id }, i) => [id, cars[i]])),

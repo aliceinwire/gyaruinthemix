@@ -20,6 +20,7 @@ export async function checkHappyScenery(browser, { root, csp }) {
     '.json': 'application/json',
     '.css': 'text/css',
     '.png': 'image/png',
+    '.jpg': 'image/jpeg',
     '.svg': 'image/svg+xml',
   };
   await context.route('**/*', async (route) => {

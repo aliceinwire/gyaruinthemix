@@ -231,7 +231,7 @@
   display: block;
   width: min(100%, 320px);
   margin: auto;
-  image-rendering: pixelated;
+  image-rendering: auto;
 }
 #jp-crossing {
   width: min(164px, 36vw);

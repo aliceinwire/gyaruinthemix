@@ -77,7 +77,7 @@ test('a departure at the last hub has a one-stage share and its own complete pos
   assert.match(scorePost(game, 'it').caption, /1 tappa · /);
   assert.match(scorePost(game, 'ja').caption, /全1区間/);
   assert.doesNotMatch(caption, /→|1 stages/);
-  const scene = { width: 320, height: 320 };
+  const scene = { width: 1280, height: 1280 };
   const images = [],
     words = [];
   const ctx = {
@@ -98,7 +98,7 @@ test('a departure at the last hub has a one-stage share and its own complete pos
   const text = (_, value) => words.push(value);
   const canvas = { getContext: () => ctx };
   drawScoreCard(canvas, scene, result, text);
-  assert.deepEqual(images, [[scene, 0, 29]]);
+  assert.deepEqual(images, [[scene, 0, 29, 320, 320]]);
   assert.ok(canvas.height > canvas.width && canvas.width === 1280);
   for (const word of [
     result.city,

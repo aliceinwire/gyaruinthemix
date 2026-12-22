@@ -260,6 +260,7 @@ export async function checkHappyJapan(page) {
   assert.match(await q('jp-regions').innerText(), /1\/9/);
   await q('jp-album').click();
   assert.ok(await q('jp-postcard').isVisible());
+  assert.equal(await q('jp-postcard').evaluate((el) => el.width), 1280);
   assert.match(await q('jp-radio').innerText(), /ちゃな/);
   await page.locator('#jp-radio button').click();
   assert.match(await q('jp-radio').innerText(), /ありねぇ/);
@@ -487,6 +488,40 @@ export async function checkHappyJapan(page) {
   }
   assert.equal(await q('city').innerText(), 'ISHIGAKI');
   assert.equal(await journey(), null);
+  const road = q('happy-road');
+  const size = () => road.evaluate((canvas) => canvas.width);
+  assert.equal(await size(), 320);
+  const score = await q('score').innerText();
+  const approach = await road.evaluate((canvas) => canvas.toDataURL());
+  await page.clock.runFor(3500);
+  assert.equal(await size(), 320);
+  assert.notEqual(
+    await road.evaluate((canvas) => canvas.toDataURL()),
+    approach,
+  );
+  await advanceUntil(async () => (await size()) === 1280, 7500);
+  assert.equal(await q('score').innerText(), score);
+  // A scaled-up road sprite has very few colours, even on a large canvas.
+  const portraits = await road.evaluate((canvas) => {
+    const g = canvas.getContext('2d');
+    return [205, 277].map((x) => {
+      const patch = g.getImageData((x - 7) * 4, 125 * 4, 14 * 4, 20 * 4);
+      return new Set(new Uint32Array(patch.data.buffer)).size;
+    });
+  });
+  assert.ok(
+    portraits.every((count) => count > 1000),
+    String(portraits),
+  );
+  assert.equal(await page.locator('body').getAttribute('data-ending'), 'scene');
+  await q('ending-results').click();
+  await q('replay-results').click();
+  await page.clock.runFor(200);
+  assert.equal(await size(), 320);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.clock.runFor(250);
+  assert.equal(await size(), 1280);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await reload();
   assert.ok(await q('resume').isHidden());
   await q('jp-open').click();
