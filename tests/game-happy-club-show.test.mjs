@@ -149,7 +149,7 @@ test('a high-speed approach keeps its speed over the jump', () => {
 });
 
 test('braking skips the ramp, linked jumps and reduced motion still use real touchdown timing', () => {
-  const road = SCENES.find((s) => s.name === 'SHIBUYA');
+  const road = SCENES.find((s) => s.name === 'YOKOHAMA');
   const { run, mode, state, db, advance } = session(
     {
       style: 'truck',

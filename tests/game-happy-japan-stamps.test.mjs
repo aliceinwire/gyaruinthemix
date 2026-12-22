@@ -14,8 +14,8 @@ test('each city has exactly one album slot, keeping all original stamp designs',
     ...MUNICIPAL_STAMPS.keys(),
   ];
   assert.deepEqual(slots.sort(), DRIVE_CITIES.map((city) => city.name).sort());
-  assert.equal(slots.length, 797);
-  assert.equal(MUNICIPAL_STAMPS.size, 711);
+  assert.equal(slots.length, 817);
+  assert.equal(MUNICIPAL_STAMPS.size, 731);
   assert.equal(Object.keys(JAPAN_STAMPS).length, 45);
 });
 

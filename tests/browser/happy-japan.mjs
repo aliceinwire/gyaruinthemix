@@ -48,7 +48,7 @@ export async function checkHappyJapan(page) {
   assert.match(await q('jp-progress').innerText(), /0\/47/);
   assert.match(await q('jp-regions').innerText(), /0\/9/);
   await q('jp-cities').click();
-  assert.equal(await q('jp-city-count').innerText(), '0 / 792');
+  assert.equal(await q('jp-city-count').innerText(), '0 / 815');
   assert.equal(await q('jp-prefecture').locator('option').count(), 47);
   await q('jp-search-city').fill('府中市');
   assert.equal(await q('jp-prefecture').innerText(), 'All Japan');
@@ -61,6 +61,12 @@ export async function checkHappyJapan(page) {
   assert.match(
     await q('jp-directions').textContent(),
     /SHINJUKU.*CHOFU.*INAGI/,
+  );
+  await q('jp-search-city').fill('13111');
+  assert.equal(await cities.count(), 1);
+  assert.match(
+    await q('jp-directions').textContent(),
+    /大田区.*SHIBUYA.*MEGURO/,
   );
   await q('jp-search-city').fill('');
   assert.equal(await q('jp-prefecture').inputValue(), 'Tokyo');

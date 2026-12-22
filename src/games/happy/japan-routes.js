@@ -1,5 +1,5 @@
 import routes from './japan-routes.json' with { type: 'json' };
-import { prefectures } from './road-atlas.js';
+import { localRoutes } from './road-atlas.js';
 
 const terrain = {
   city: [190, 0.95, 'hills'],
@@ -48,19 +48,20 @@ for (const { id, properties, geometry } of routes.features) {
 // Keep the nine regional endings independent of the local roads. Each
 // section reuses at most twenty land stages of the arcade clock.
 export const cityRoutes = new Map();
-for (const prefecture of prefectures) {
+for (const prefecture of localRoutes) {
   const { cities, name, district, entry, exit } = prefecture;
+  const route = 'local-' + (prefecture.id ?? name) + '-';
   const sections = Math.ceil(cities.length / 20);
   const size = Math.ceil(cities.length / sections);
   for (let i = 0; i < sections; i++) {
-    const path = 'local-' + name + '-' + i;
+    const path = route + i;
     const stops = cities.slice(i * size, (i + 1) * size);
     cityRoutes.set(path, {
       entry: i === 0 ? entry : null,
       exit:
         i === sections - 1
           ? exit
-          : ['local-' + name + '-' + (i + 1), cities[(i + 1) * size].name],
+          : [route + (i + 1), cities[(i + 1) * size].name],
       district,
       prefecture: name,
       stops: stops.map((city) => {
@@ -73,7 +74,7 @@ for (const prefecture of prefectures) {
           code,
           type,
           road,
-          place: city.ja + ' · ' + road,
+          place: city.ja + ' · ' + (city.street ?? road),
           grade,
           urban,
           landscape,

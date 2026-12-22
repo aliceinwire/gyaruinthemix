@@ -16,7 +16,11 @@ import {
   regionGuide,
 } from '../src/games/happy/drive-network.js';
 import { LEGS } from '../src/games/happy/boat.js';
-import { prefectures, crossings } from '../src/games/happy/road-atlas.js';
+import {
+  prefectures,
+  localRoutes,
+  crossings,
+} from '../src/games/happy/road-atlas.js';
 import { CONTROL_WINDOWS } from '../src/games/happy/controls.js';
 import {
   roadLink,
@@ -170,9 +174,12 @@ test('the city guide leads from Nakano through every municipal road and back ont
     [...pref.existing, ...pref.cities].map((c) => c.name),
   );
   assert.equal(prefectures.length, 47);
-  assert.equal(new Set(cityNames).size, 792);
+  assert.equal(new Set(cityNames).size, 815);
+  const wards = prefectures.find((p) => p.name === 'Tokyo');
+  const codes = [...wards.existing, ...wards.cities].map((c) => c.code);
+  for (let i = 13101; i <= 13123; i++) assert.ok(codes.includes(i), String(i));
   for (const name of cityNames) assert.ok(routes.has(name), name);
-  for (const pref of prefectures) {
+  for (const pref of localRoutes) {
     const { run, drive, stops, crossings: sea, rally } = roadTrip();
     const turns = [...routes.get(pref.cities[0].name)];
     while (turns.length && stops.length < 100) {
@@ -204,7 +211,7 @@ test('the city guide leads from Nakano through every municipal road and back ont
     for (const { name } of pref.cities) assert.ok(rally.stamped(name), name);
     for (const type of sea) if (crossings[type]) boats.add(type);
   }
-  assert.equal(completed.size, 711);
+  assert.equal(completed.size, 731);
   assert.deepEqual(boats, new Set(Object.keys(crossings)));
 });
 
