@@ -6,21 +6,26 @@ import { citySave } from './happy-save.mjs';
 
 export async function checkHappyWorkshop(page) {
   const entries = new Map();
+  const keys = [];
   const storage = {
     get length() {
       return entries.size;
     },
-    key: (i) => Array.from(entries.keys())[i],
+    key: (i) => keys[i],
     getItem: (k) => entries.get(k) ?? null,
-    setItem: (k, v) => entries.set(k, v),
+    setItem(k, v) {
+      if (!entries.has(k)) keys.push(k);
+      entries.set(k, v);
+    },
   };
   const tour = createTour(storage);
   for (const city of ['SHIBUYA', 'HAKONE', 'NAGOYA', 'HIMEJI'])
     tour.burst(city);
   const garage = createGarage(storage, createRally(storage), tour);
   garage.select('comet');
-  for (let i = 0; i < 108; i++) garage.clear(garage.state().build, 'tour', i);
-  for (let i = 0; i < 10; i++)
+  const { build } = garage.state();
+  for (let i = 0; i < 648; i++) garage.clear(build, 'tour', i);
+  for (let i = 0; i < 100; i++)
     assert.ok(
       garage.fitPart('comet', 'engine', 'superEight', garage.state().shop),
     );
@@ -59,16 +64,31 @@ export async function checkHappyWorkshop(page) {
   await locator('#open-garage').click();
   await locator('#engine-shop summary').click();
   assert.equal(await locator('[data-engine]').count(), 6);
-  assert.match(await current.innerText(), /591 \/ 690/);
+  assert.match(await current.innerText(), /599\.1 \/ 699/);
+  assert.match(await item('superEight').innerText(), /99\/100/);
+  for (const [engine, price] of [
+    ['i6', 70],
+    ['v6', 120],
+    ['v8', 200],
+    ['twinTurbo', 270],
+  ]) {
+    assert.ok((await item(engine).innerText()).includes(price + ' pt'));
+    assert.ok(await item(engine).locator('button').isDisabled());
+  }
   await slot('gearbox').click();
-  assert.match(await item('topSpeed').innerText(), /827 \/ 966 km\/h/);
+  assert.match(await item('topSpeed').innerText(), /838\.7 \/ 978\.6 km\/h/);
   assert.match(await item('topSpeed').innerText(), /\+40%/);
   await item('topSpeed').locator('button').click();
-  await current.filter({ hasText: '827 / 966' }).waitFor();
+  await current.filter({ hasText: '838.7 / 978.6' }).waitFor();
   await slot('engine').click();
-  assert.match(await item('superEight').innerText(), /\+13 \/ \+14 next level/);
+  assert.match(
+    await item('superEight').innerText(),
+    /\+1\.3 \/ \+1\.4 next level/,
+  );
   await item('superEight').locator('button').click();
   await current.filter({ hasText: '840 / 980' }).waitFor();
+  assert.match(await item('superEight').innerText(), /100\/100/);
+  assert.ok(await item('superEight').locator('button').isDisabled());
   await slot('brakeKit').click();
   await item('ceramic').locator('button').click();
   await slot('brakeKit').filter({ hasText: 'Carbon ceramic' }).waitFor();

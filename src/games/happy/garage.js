@@ -7,6 +7,8 @@ import {
   REWARDS,
   baseRanks,
   generationFor,
+  partCap,
+  rebuildGoal,
   readRanks,
   tuningThresholds,
 } from './rebuild.js';
@@ -22,7 +24,9 @@ export const CHAIN_PERKS = {
 };
 export const finishPoints = (generation, newStamp = false) =>
   1 + generation + Number(newStamp);
-export const heartReach = (level) => (48 + 8 * level) / 100;
+// Keep the pickup radius below one full lane, even at maximum steering.
+export const heartReach = (level) =>
+  (48 + 8 * Math.min(3, level) + Math.max(0, level - 3) / 4) / 100;
 export const starterBuild = Object.freeze({
   id: 'roadster',
   ...baseLevels,
@@ -56,7 +60,7 @@ export function createGarage(storage, rally, tour) {
       if (!value?.startsWith(car + '.')) continue;
       const [, round, ...entries] = value.split('.');
       if (!/^\d+$/.test(round) || Number(round) > generation) continue;
-      const max = tuningThresholds(Number(round)).at(-1);
+      const max = partCap(Number(round));
       let earned = entries.length === 1 && entries[0] === 'engine';
       // Old receipts repeat a part once per point. Newer ones store counts.
       for (const entry of entries) {
@@ -115,7 +119,7 @@ export function createGarage(storage, rally, tour) {
     // Any mix of parts can reach the original two-part rebuild cost.
     // A driver may keep tuning the same generation beyond that point.
     const total = PARTS.reduce((n, part) => n + progress[part], 0);
-    const rebuildCost = 2 * thresholds.at(-1);
+    const rebuildCost = rebuildGoal(generation);
     const ready = total >= rebuildCost;
     if (generation > 3 || (generation === 3 && ready)) build.crown = true;
     const preference = db.read(car + '.target');

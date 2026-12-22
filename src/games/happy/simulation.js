@@ -17,7 +17,13 @@ import { tourRivals, stepRival } from './rivals.js';
 import { heartReach, starterBuild } from './garage.js';
 import { ENGINES, slingshotSpeed } from './engines.js';
 import { MAX_ROAD_SPEED } from './parts.js';
-import { PARTS, brakeBonus, boostDrain, boostRecovery } from './tuning.js';
+import {
+  PARTS,
+  brakeBonus,
+  boostDrain,
+  boostRecovery,
+  tuningPower,
+} from './tuning.js';
 import { applyRebuildBonus } from './rebuild.js';
 import { clamp, SCENES, NAV } from './route.js';
 import {
@@ -750,7 +756,7 @@ function tick(run, input, dt) {
   else if (launching) targetSpeed = motor.cruise + 55;
   const exitResponse =
     run.exitTime > 0
-      ? 0.36 * run.build.acceleration + (launching ? 0.85 : 0)
+      ? 0.36 * tuningPower(run.build.acceleration) + (launching ? 0.85 : 0)
       : 0;
   // A taller ratio already raises the target in the acceleration curve.
   // Normalize its launch force so a speed gain doesn't also add torque.
@@ -783,7 +789,7 @@ function tick(run, input, dt) {
   const steeringResponse = driving
     ? (9 +
         (run.build.id === 'sprint' ? 4 : 0) +
-        2.5 * run.build.steering +
+        2.5 * tuningPower(run.build.steering) +
         (reversing && run.build.specialty === 'slalom' ? 15 : 0)) *
       (1 + (parts?.steering ?? 0) / 100)
     : sailing

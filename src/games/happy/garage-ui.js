@@ -3,12 +3,13 @@ import { engineControls } from './engine-ui.js';
 import { LIVERY_WINS, REGION_GOAL } from './tour.js';
 import { RIVALS, TITLE_WINS } from './rivals.js';
 import { ORIGINAL_RIVALS } from './rival-roster.js';
-import { REWARDS, tuningThresholds } from './rebuild.js';
+import { REWARDS, partCap } from './rebuild.js';
 import {
   brakeBonus,
   boostDrain,
   boostRecovery,
   linkSeconds,
+  tuningPower,
 } from './tuning.js';
 import {
   CARS,
@@ -19,14 +20,14 @@ import {
 } from './garage.js';
 
 const $ = (id) => document.getElementById(id);
-const reach = (level) => Math.round(100 * heartReach(level)) + '%';
+const reach = (level) => Number((100 * heartReach(level)).toFixed(2)) + '%';
 const partValue = {
   steering: reach,
   acceleration: (level) => boostDrain(level) + '/s',
   brakes: (level) => '+' + brakeBonus(level) + '%',
-  armor: (level) => level + ' HP',
+  armor: (level) => tuningPower(level) + ' HP',
   recharge: (level) => '+' + boostRecovery(level) + '/s',
-  chainWindow: (level) => linkSeconds(level).toFixed(1) + ' s',
+  chainWindow: (level) => linkSeconds(level) + ' s',
 };
 
 function compareBuild(build, perk) {
@@ -35,7 +36,7 @@ function compareBuild(build, perk) {
       PARTS.map((part) => [part, ['Lv ' + build[part], 'Lv 0']]),
     ),
     reach: [reach(build.steering), reach(0)],
-    partCost: [0, 1].map((n) => tuningThresholds(build.generation + n).at(-1)),
+    partCost: [0, 1].map((n) => partCap(build.generation + n)),
     repeatPoints: [0, 1].map((n) => '+' + finishPoints(build.generation + n)),
     stampPoints: [0, 1].map(
       (n) => '+' + finishPoints(build.generation + n, true),
@@ -61,7 +62,15 @@ export function tuningGoal({ target, build, progress, thresholds }, t) {
   return t('nextPart').replace('{part}', t(target)).replace('{left}', left);
 }
 
-export function garageControls({ garage, tour, rally, t, changed, locks }) {
+export function garageControls({
+  garage,
+  tour,
+  rally,
+  t,
+  changed,
+  locks,
+  depart,
+}) {
   const refreshEngines = engineControls({ garage, t, changed, locks });
   let shown,
     locked = false;
@@ -76,10 +85,12 @@ export function garageControls({ garage, tour, rally, t, changed, locks }) {
       .replace('{rank}', rank)
       .replace('{score}', rank * REWARDS[perk]);
   }
+  const dialog = $('rebuild-dialog');
+  let candidate;
   function showRebuild() {
     const perk = $('rebuild-specialty').value;
     $('rebuild-error').hidden = true;
-    if (perk) compareBuild(shown, perk);
+    if (perk && candidate) compareBuild(candidate, perk);
     $('rebuild-effect').textContent = Object.hasOwn(REWARDS, perk)
       ? bonusText(perk, 1)
       : perk
@@ -151,12 +162,7 @@ export function garageControls({ garage, tour, rally, t, changed, locks }) {
       button.querySelector('.part-value').textContent = done
         ? value(level)
         : value(level) + ' → ' + value(level + 1);
-      const max = state.thresholds.at(-1);
-      const ticks = button.querySelectorAll('i');
-      const filled = Math.floor((state.progress[part] * ticks.length) / max);
-      ticks.forEach((tick, i) => {
-        tick.classList.toggle('earned', i < filled);
-      });
+      button.querySelector('.tune-meter').value = level;
       button.setAttribute('aria-pressed', String(state.target === part));
       document.querySelector(
         '[data-part-progress="' + part + '"]',
@@ -300,10 +306,7 @@ export function garageControls({ garage, tour, rally, t, changed, locks }) {
     $('chain-effect').textContent = state.chainPerk
       ? t(state.chainPerk + 'Burst')
       : '';
-    $('rebuild-choices').hidden = locked || !remaining.length;
-    const rebuild = $('rebuild-specialty');
-    options(rebuild, remaining, rebuild.value);
-    showRebuild();
+    $('garage-restart').hidden = locked || !remaining.length;
   }
   $('garage-auto').addEventListener('change', () => {
     if (!locked) {
@@ -359,13 +362,38 @@ export function garageControls({ garage, tour, rally, t, changed, locks }) {
   $('rebuild-specialty').addEventListener('change', showRebuild);
   const confirm = $('garage-rebuild');
   const choice = $('rebuild-specialty');
+  const skip = $('skip-rebuild');
+  const cancel = $('cancel-rebuild');
+  function restart() {
+    const { build, choices } = garage.state();
+    if (!choices.length) return depart();
+    candidate = build;
+    options(choice, choices);
+    $('rebuild-summary').textContent = t('restartBuild')
+      .replace('{car}', t(build.id))
+      .replace('{gen}', build.generation + 1);
+    showRebuild();
+    dialog.showModal();
+    dialog.scrollTop = 0;
+  }
+  function leave() {
+    dialog.close();
+    depart();
+  }
+  cancel.addEventListener('click', () => dialog.close());
+  skip.addEventListener('click', leave);
+  dialog.addEventListener('cancel', (event) => {
+    if (confirm.disabled) event.preventDefault();
+  });
   confirm.addEventListener('click', async () => {
-    if (locked || confirm.disabled || !choice.value) return;
-    const { id, generation } = shown;
+    if (!dialog.open || confirm.disabled || !choice.value) return;
+    const { id, generation } = candidate;
     const perk = choice.value;
     const rebuild = () =>
-      !locked && shown.id === id && garage.rebuild(id, generation, perk);
-    confirm.disabled = choice.disabled = true;
+      dialog.open &&
+      garage.active() === id &&
+      garage.rebuild(id, generation, perk);
+    confirm.disabled = choice.disabled = skip.disabled = cancel.disabled = true;
     let saved = false;
     try {
       saved = locks
@@ -374,18 +402,23 @@ export function garageControls({ garage, tour, rally, t, changed, locks }) {
     } catch {
       // Never retry outside a failed cross-tab lock.
     } finally {
-      confirm.disabled = choice.disabled = false;
+      confirm.disabled =
+        choice.disabled =
+        skip.disabled =
+        cancel.disabled =
+          false;
     }
+    if (saved) return leave();
     if (
-      saved ||
-      shown.id !== id ||
+      garage.active() !== id ||
       garage.state(id).build.generation !== generation
     ) {
+      dialog.close();
       changed();
       return;
     }
     $('rebuild-error').textContent = t('rebuildFailed');
     $('rebuild-error').hidden = false;
   });
-  return refresh;
+  return { refresh, restart };
 }

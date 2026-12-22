@@ -127,12 +127,16 @@ installReset(storage, () => {
   run.status = 'ready';
   window.location.reload();
 });
-const refreshCars = garageControls({
+const { refresh: refreshCars, restart: restartInNakano } = garageControls({
   garage,
   tour,
   rally,
   t,
   locks: navigator.locks,
+  depart() {
+    if (garageDialog.open) garageDialog.close();
+    start();
+  },
   changed() {
     applyEquipment(garage.active());
     updateGarage();
@@ -806,7 +810,13 @@ const keymap = {
 const physicallyHeld = new Set();
 const blockedKeys = new Set();
 document.addEventListener('keydown', (event) => {
-  if ($('jp-dialog').open || shareDialog.open || garageDialog.open) return;
+  if (
+    $('jp-dialog').open ||
+    shareDialog.open ||
+    garageDialog.open ||
+    $('rebuild-dialog').open
+  )
+    return;
   if (
     event.target.closest('select,input,a,button,[role=slider],.happy-radio') &&
     event.code !== 'Escape'
@@ -878,6 +888,8 @@ function updateGarage() {
           : 'start';
   $('garage-drive').textContent = t(driveKey);
   $('garage-drive').disabled = !ready;
+  $('garage-restart').disabled = !ready;
+  if (driveKey === 'start') $('garage-restart').hidden = true;
   const stamps = garageDialog.querySelectorAll('[data-stamp]');
   $('stamp-count').textContent = cities.size + ' / ' + DRIVE_CITIES.length;
   for (const item of stamps) {
@@ -967,7 +979,8 @@ $('garage-drive').addEventListener('click', () => {
   garageDialog.close();
   if (overlay === 'paused') resume();
   else if (overlay === 'crashed') $('retry-checkpoint').click();
-  else start(overlay === 'menu' && Boolean(saved));
+  else if (overlay === 'menu' && saved) start(true);
+  else restartInNakano();
 });
 $('open-garage').addEventListener('click', () => {
   updateGarage();
@@ -983,9 +996,9 @@ window.addEventListener('storage', (event) => {
   }
   if (garageDialog.open) updateGarage();
 });
-$('start').addEventListener('click', () => start());
+for (const id of ['start', 'restart', 'ending-restart', 'garage-restart'])
+  $(id).addEventListener('click', restartInNakano);
 $('resume').addEventListener('click', () => start(true));
-$('restart').addEventListener('click', () => start());
 $('continue').addEventListener('click', resume);
 $('retry-checkpoint').addEventListener('click', () => {
   saved = checkpointSave;
@@ -1002,7 +1015,6 @@ const sunset = () => {
 };
 $('view-sunset').addEventListener('click', sunset);
 $('ending-sunset').addEventListener('click', sunset);
-$('ending-restart').addEventListener('click', () => start());
 $('ending-results').addEventListener('click', () => showOverlay('finished'));
 for (const button of [$('result-share'), $('ending-share')])
   button.addEventListener('click', () => {

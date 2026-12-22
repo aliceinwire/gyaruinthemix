@@ -1,3 +1,5 @@
+import { MAX_TUNING_LEVEL } from './tuning.js';
+
 export const REWARDS = {
   heartTune: 25,
   burstTune: 125,
@@ -40,11 +42,20 @@ export function readRanks(value) {
 export const generationFor = (ranks) =>
   Object.values(ranks).reduce((generation, rank) => generation + rank, 3);
 
-// A finish pays one more point each generation. Grow the part cost half as
-// fast so later rebuilds take two city finishes, even with a new stamp.
-export const THRESHOLDS = [0, 1, 3, 6];
+// Preserve the old level 1–3 thresholds and rebuild eligibility. Players
+// can keep tuning the same generation for as long as they stay on Tour.
+const milestone = (generation) =>
+  6 + Math.max(0, Math.floor((generation - 3) / 2));
+export const rebuildGoal = (generation) => 2 * milestone(generation);
+export const partCap = (generation) =>
+  Math.ceil(((MAX_TUNING_LEVEL - 1) * milestone(generation)) / 2);
 export function tuningThresholds(generation) {
-  if (generation < 5) return THRESHOLDS;
-  const max = THRESHOLDS.at(-1) + Math.floor((generation - 3) / 2);
-  return [0, Math.ceil(max / 6), Math.ceil(max / 2), max];
+  const cost = milestone(generation);
+  return [
+    0,
+    Math.ceil(cost / 6),
+    ...Array.from({ length: MAX_TUNING_LEVEL - 1 }, (_, i) =>
+      Math.ceil(((i + 1) * cost) / 2),
+    ),
+  ];
 }

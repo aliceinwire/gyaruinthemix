@@ -1,4 +1,5 @@
 import { profileStorage } from './profile-storage.js';
+import { ENGINE_STEPS } from './engines.js';
 import { EXTRA_PARTS } from './tuning.js';
 import { DRIVE_CITIES, cityNamed, sceneForStage } from './itinerary.js';
 
@@ -38,7 +39,13 @@ export function createRally(storage) {
           build.specialty,
           ...(extra ? levels : []),
           ...(build.engine
-            ? ['engine', build.engine.id, build.engine.level]
+            ? [
+                'engine',
+                build.engine.id,
+                build.engine.level % ENGINE_STEPS === 0
+                  ? build.engine.level / ENGINE_STEPS
+                  : 'lv' + build.engine.level,
+              ]
             : []),
           ...(build.parts ? ['parts', build.parts.key] : []),
         ].join('.');

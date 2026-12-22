@@ -91,8 +91,14 @@ export async function checkHappyChain(page) {
   await page.locator('[name="garage-car"][value="sprint"]').check();
   assert.notEqual(await finish(), original);
   assert.equal(
-    await page.locator('[data-target="steering"] .earned').count(),
+    await page
+      .locator('[data-target="steering"] meter')
+      .evaluate((el) => el.value),
     1,
+  );
+  assert.equal(
+    await page.locator('[data-part-progress="steering"]').innerText(),
+    'Lv 1/100 · 1 pt',
   );
 
   const comet = page.locator('[name="garage-car"][value="comet"]');
