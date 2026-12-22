@@ -284,9 +284,13 @@ export async function checkHappyResults(context, page, { output }) {
   await page.locator('#replay-results').click();
   await page.clock.runFor(200);
   assert.equal(await phase(), 'scene');
+  const roadWidth = () =>
+    page.locator('#happy-road').evaluate((el) => el.width);
+  assert.equal(await roadWidth(), 320, 'Replay includes the original drive-in');
   await page.locator('#ending-sunset').click();
   await page.clock.runFor(10000);
   assert.equal(await phase(), 'sunset');
+  assert.equal(await roadWidth(), 1280);
   assert.equal(await page.locator('#overlay').isVisible(), false);
   await page.locator('#ending-restart').click();
   await page.clock.runFor(200);

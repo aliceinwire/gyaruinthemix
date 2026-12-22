@@ -127,6 +127,8 @@ const phrases = {
     'Salva poster (PNG)',
   ],
   jpMovie: ['エンディング', 'Ending', 'Finale'],
+  jpReplayArrival: ['到着シーンを再生', 'Replay arrival', 'Rivedi l’arrivo'],
+  jpShowPoster: ['ポスターを見る', 'View poster', 'Vedi poster'],
   jpEmpty: [
     '1エリア走ると、旅の写真とラジオのおまけがここに残るで',
     'Finish a region to keep its photo and bonus radio event.',

@@ -178,6 +178,8 @@ const BEACH = {
   carZ: 128,
   sideLength: 31.3,
 };
+// The photo follows the seated pose. This clock never advances the race.
+const ARRIVAL_END = BEACH.settled + 4;
 const beachPath = pathBuilder();
 line(beachPath, { x: B.LEGS[1].endX, z: 193 }, { x: -1115, z: 193 });
 const beachTurn = beachPath.length;
@@ -307,9 +309,11 @@ function beachAt(t) {
   const distance = beachDistance(t),
     car = poseAt(beachPath, distance),
     u = smooth(BEACH.orbitStart, BEACH.orbitEnd, t),
-    radius = mix(CHASE_Z, (F * BEACH.sideLength) / 76, u),
+    // Follow the two of them out of the cockpit as the orbit finishes.
+    close = smooth(BEACH.stop + 1.5, BEACH.pose, t),
+    radius = mix(CHASE_Z, (F * BEACH.sideLength) / (76 * (1 + close)), u),
     yaw = car.yaw - (u * Math.PI) / 2,
-    lateral = (84 * u * radius) / F;
+    lateral = (mix(84, 12, close) * u * radius) / F;
   const cam = {
     x: car.x - Math.sin(yaw) * radius - Math.cos(yaw) * lateral,
     z: car.z - Math.cos(yaw) * radius + Math.sin(yaw) * lateral,
@@ -716,6 +720,7 @@ export {
   roadNetwork,
   portSigns,
   BEACH,
+  ARRIVAL_END,
   beachPath,
   beachShore,
   beachShoreAt,

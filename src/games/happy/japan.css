@@ -227,11 +227,18 @@
   width: 100%;
   margin: 10px 0;
 }
-#jp-postcard {
+#jp-postcard,
+#jp-arrival {
   display: block;
   width: 100%;
   height: auto;
+}
+#jp-postcard {
   image-rendering: auto;
+}
+#jp-replay {
+  width: 100%;
+  margin-top: 8px;
 }
 #jp-save-cover {
   display: block;

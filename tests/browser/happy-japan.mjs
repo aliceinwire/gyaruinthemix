@@ -262,6 +262,18 @@ export async function checkHappyJapan(page) {
   await q('jp-album').click();
   assert.ok(await q('jp-postcard').isVisible());
   assert.equal(await q('jp-postcard').evaluate((el) => el.width), 1280);
+  await q('jp-replay').click();
+  await page.clock.runFor(250);
+  assert.ok(await q('jp-arrival').isVisible());
+  assert.ok(await q('jp-postcard').isHidden());
+  const driveIn = await q('jp-arrival').evaluate((el) => el.toDataURL());
+  await page.clock.fastForward(11000);
+  assert.ok(await q('jp-arrival').isVisible());
+  assert.notEqual(
+    await q('jp-arrival').evaluate((el) => el.toDataURL()),
+    driveIn,
+  );
+  // Saving during the arrival downloads the original poster.
   const [poster] = await Promise.all([
     page.waitForEvent('download'),
     q('jp-save-cover').click(),
@@ -273,6 +285,9 @@ export async function checkHappyJapan(page) {
     poster.suggestedFilename(),
     /^bounce-reactor-[a-z]+-[123]\.png$/,
   );
+  await page.clock.fastForward(3000);
+  assert.ok(await q('jp-arrival').isHidden());
+  assert.ok(await q('jp-postcard').isVisible());
   assert.match(await q('jp-radio').innerText(), /ちゃな/);
   await page.locator('#jp-radio button').click();
   assert.match(await q('jp-radio').innerText(), /ありねぇ/);
@@ -511,7 +526,19 @@ export async function checkHappyJapan(page) {
     await road.evaluate((canvas) => canvas.toDataURL()),
     approach,
   );
-  await advanceUntil(async () => (await size()) === 1280, 7500);
+  await page.clock.runFor(7000);
+  assert.equal(await size(), 320, 'Hold the seated pose after both step out');
+  const seats = () =>
+    road.evaluate((canvas) =>
+      Array.from(
+        canvas.getContext('2d').getImageData(130, 200, 80, 50).data,
+      ).join(','),
+    );
+  const parked = await seats();
+  await page.clock.runFor(2500);
+  assert.equal(await size(), 320);
+  assert.equal(await seats(), parked);
+  await advanceUntil(async () => (await size()) === 1280, 2000);
   assert.equal(await q('score').innerText(), score);
   // A scaled-up road sprite has very few colours, even on a large canvas.
   const portraits = await road.evaluate((canvas) => {
@@ -544,7 +571,16 @@ export async function checkHappyJapan(page) {
   assert.match(await q('jp-records').innerText(), /7\/9/);
   await q('jp-album').click();
   assert.equal(await q('jp-ending').inputValue(), 'tokyo-0');
+  await q('jp-replay').click();
+  await page.clock.runFor(200);
+  assert.ok(await q('jp-arrival').isVisible());
   await q('jp-ending').selectOption('okinawa-2');
+  assert.ok(await q('jp-arrival').isHidden());
+  assert.ok(await q('jp-postcard').isVisible());
+  await q('jp-replay').click();
+  await page.clock.runFor(200);
+  await q('jp-replay').click();
+  assert.ok(await q('jp-postcard').isVisible());
   await page.locator('#jp-radio button').click();
   assert.match(await q('jp-radio').innerText(), /おーりとーりギャル/);
   assert.ok(await page.locator('#jp-radio button').isDisabled());

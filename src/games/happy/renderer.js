@@ -39,6 +39,7 @@ import { journeyProgress } from './drive-network.js';
 import { coverLibrary, coverPainter } from './ending-covers.js';
 import { arrivalModel, PHOTO_SIZE } from './arrival-art.js';
 import { drawJapanEnding, drawSouvenir } from './japan-art.js';
+import { createFinale, overlookAt } from './finale.js';
 import {
   connectedRoad,
   japanRoad,
@@ -2051,6 +2052,8 @@ async function makeRenderer(canvas) {
       Object.assign(m, music(activeGame.musicTime ?? activeGame.elapsed));
       if (m.port) {
         m.port = PORTS.viewAt(t, activeGame);
+        // Keep the surf moving after the last frame of the driving route.
+        m.t = activeGame.arrivalTime ?? t;
         m.boat = m.port.b;
         const control = controlAt(t);
         if (control.kind === 'boat' || control.phase === 'docking')
@@ -2352,6 +2355,38 @@ async function makeRenderer(canvas) {
   }
   const cover = coverLibrary();
   const requests = new WeakMap();
+  const arrivals = new WeakMap();
+  function drawArrival(target, { region, goal }, car, t) {
+    const g = target.getContext('2d');
+    const body = projectBody(carArt(car), car?.project);
+    let shot = arrivals.get(target);
+    if (shot?.body !== body) {
+      shot = { body, draw: createFinale(g, PALETTE, { ...a, ...body }) };
+      arrivals.set(target, shot);
+    }
+    const view = overlookAt(t);
+    drawJapanEnding(
+      g,
+      a,
+      region,
+      goal,
+      t - PORTS.BEACH.turn,
+      false,
+      body.sideCar,
+      car?.crown && car.id,
+      () => {
+        const p = PORTS.project(view.car, view);
+        const width = Math.round(PORTS.BEACH.sideLength * p.scale);
+        const x = Math.round(p.x - width / 2);
+        const y = Math.round(p.y);
+        g.fillStyle = '#1c1029';
+        g.fillRect(x + 3, y - 9, width - 6, 13);
+        g.fillStyle = '#f069a75e';
+        g.fillRect(x + 17, y, width - 43, 3);
+        shot.draw({ t, beat: music(t).beat }, view);
+      },
+    );
+  }
   const model = arrivalModel();
   let paintCover;
   function prepareEnding(region = 'okinawa', goal = 0) {
@@ -2448,11 +2483,20 @@ async function makeRenderer(canvas) {
       activeGame = game;
       if (game.arrivalTime !== undefined) {
         const progress = game.arrivalTime;
+        const ending = game.japan?.ending;
+        if (ending && ending.region !== 'okinawa')
+          return drawArrival(
+            canvas,
+            ending,
+            game.japan.photoCar ?? game.build,
+            progress,
+          );
         const follow =
           1 - smooth(PORTS.BEACH.turn, PORTS.BEACH.turn + 1, progress);
         activeGame = {
           ...game,
           progress,
+          musicTime: progress,
           routeChoices: {},
           japan: null,
           drive: null,
@@ -2488,6 +2532,7 @@ async function makeRenderer(canvas) {
       );
     },
     drawJapanCard,
+    drawArrival,
     prepareEnding,
     drawPaintPreview(target, { id, generation }, livery) {
       const { sideCar, cars, closeup } = carArt({ id, generation, livery });

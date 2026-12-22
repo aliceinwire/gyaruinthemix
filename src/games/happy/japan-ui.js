@@ -5,6 +5,7 @@ import { collection, mixLabel, recordShelf } from './japan-records.js';
 import { regionGuide } from './drive-network.js';
 import { cityDirectory } from './city-directory.js';
 import { prefectures } from './road-atlas.js';
+import { ARRIVAL_END, BEACH } from './ports.js';
 
 const $ = (name) => document.getElementById('jp-' + name);
 
@@ -16,6 +17,15 @@ export function japanPlanner({ japan, t, sound, rally, renderer, reduced }) {
   let region = chapters[0];
   let photo;
   let photoCar;
+  const arrival = $('arrival');
+  const replay = $('replay');
+  let started;
+  function setReplay(playing) {
+    started = playing ? performance.now() : undefined;
+    $('postcard').hidden = playing;
+    arrival.hidden = !playing;
+    replay.textContent = t(playing ? 'jpShowPoster' : 'jpReplayArrival');
+  }
   const save = $('save-cover');
   let revision = 0;
   let tab = 'log';
@@ -41,6 +51,7 @@ export function japanPlanner({ japan, t, sound, rally, renderer, reduced }) {
   }
   function clearPoster() {
     revision++;
+    setReplay(false);
     if (save.href) URL.revokeObjectURL(save.href);
     save.removeAttribute('href');
     save.hidden = true;
@@ -59,6 +70,7 @@ export function japanPlanner({ japan, t, sound, rally, renderer, reduced }) {
     radio(photo, song.won ? null : { mix: song.mix, label: mixLabel(song) });
     const option = japan.options(photo.region, t)[photo.goal];
     card.setAttribute('aria-label', option.title);
+    arrival.setAttribute('aria-label', option.title);
     $('story').textContent = option.scene;
     photoCar = japan.photoCar(photo);
     const { region, goal } = photo;
@@ -226,10 +238,20 @@ export function japanPlanner({ japan, t, sound, rally, renderer, reduced }) {
     photo = japan.gallery()[$('ending').selectedIndex];
     picture();
   };
-  // Only redraw the opened postcard. A static thumbnail never plays audio.
+  // Keep the full-size postcard intact while playing its arrival.
   let frame;
   function animate(ms) {
-    if (!dialog.open || tab !== 'album' || !photo || reduced()) return;
+    if (!dialog.open || tab !== 'album' || !photo) return;
+    if (started !== undefined) {
+      const t = BEACH.turn + Math.max(0, ms - started) / 1000;
+      if (t < ARRIVAL_END) {
+        renderer().drawArrival(arrival, photo, photoCar, t);
+        frame = requestAnimationFrame(animate);
+        return;
+      }
+      setReplay(false);
+    }
+    if (reduced()) return;
     renderer().drawJapanCard(
       $('postcard'),
       photo.region,
@@ -242,8 +264,13 @@ export function japanPlanner({ japan, t, sound, rally, renderer, reduced }) {
   }
   function play() {
     cancelAnimationFrame(frame);
-    if (tab === 'album' && !reduced()) frame = requestAnimationFrame(animate);
+    if (tab === 'album' && (started !== undefined || !reduced()))
+      frame = requestAnimationFrame(animate);
   }
+  replay.onclick = () => {
+    setReplay(arrival.hidden);
+    play();
+  };
   dialog.addEventListener('close', () => {
     clearPoster();
     cancelAnimationFrame(frame);

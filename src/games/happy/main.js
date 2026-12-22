@@ -42,7 +42,7 @@ import { clubControls } from './club-ui.js';
 import { garageControls, tuningGoal } from './garage-ui.js';
 import { createRally, makeTank } from './rally.js';
 import { COPY } from './i18n.js';
-import { BEACH } from './ports.js';
+import { ARRIVAL_END, BEACH } from './ports.js';
 import { controlAt, vehicleTime } from './controls.js';
 import {
   formatDuration,
@@ -280,7 +280,13 @@ function refreshObjective() {
   j.label = [item.title, item.progress].filter(Boolean).join(' · ');
 }
 function updateArrival() {
-  const label = t(run.japan ? 'jpMovie' : 'sunset');
+  const label = t(
+    run.arrivalTime !== undefined
+      ? 'jpShowPoster'
+      : run.japan
+        ? 'jpMovie'
+        : 'sunset',
+  );
   $('ending-sunset').textContent = label;
   $('view-sunset').textContent = label;
 }
@@ -1019,9 +1025,7 @@ $('pause').addEventListener('click', () => {
   if (run.status === 'finished') showOverlay('finished');
   else pause();
 });
-// The mapped island ends at the beach approach. Play the original turn,
-// parking manoeuvre and walk without adding time to the recorded drive.
-function startArrival() {
+function startArrival(replay = false) {
   const ending = run.japan?.ending;
   const pending = renderer.prepareEnding(ending?.region, ending?.goal);
   loadingEnding = pending;
@@ -1030,8 +1034,9 @@ function startArrival() {
     loadingEnding = null;
     needsDraw = true;
   });
-  if (ending?.region === 'okinawa' && !run.reducedMotion)
-    run.arrivalTime = BEACH.turn;
+  // The classic route already plays the beach sequence during the drive.
+  // Regional roads finish at the approach, and replays start there too.
+  if ((ending || replay) && !run.reducedMotion) run.arrivalTime = BEACH.turn;
 }
 const sunset = () => {
   run.arrivalTime = undefined;
@@ -1051,7 +1056,7 @@ for (const button of [$('result-share'), $('ending-share')])
 $('replay-results').addEventListener('click', () => {
   run.showEndingResults = true;
   run.endingElapsed = 0;
-  startArrival();
+  startArrival(true);
   lastEndingFrame = '';
   lastEndingPhase = '';
   showOverlay(null);
@@ -1322,8 +1327,10 @@ function loop(now) {
   ) {
     if (run.arrivalTime !== undefined) {
       run.arrivalTime += dt;
-      if (run.reducedMotion || run.arrivalTime >= BEACH.settled)
+      if (run.reducedMotion || run.arrivalTime >= ARRIVAL_END) {
         run.arrivalTime = undefined;
+        updateArrival();
+      }
       needsDraw = true;
     } else if (!run.showEndingResults) {
       if (run.japan && !run.reducedMotion) {

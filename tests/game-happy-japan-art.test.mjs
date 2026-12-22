@@ -4,6 +4,45 @@ import test from 'node:test';
 import sharp from 'sharp';
 import { drawJapanEnding, drawSouvenir } from '../src/games/happy/japan-art.js';
 import { chapters } from '../src/games/happy/japan.js';
+import { overlookAt } from '../src/games/happy/finale.js';
+import {
+  ARRIVAL_END,
+  BEACH,
+  project,
+  viewAt,
+} from '../src/games/happy/ports.js';
+
+test('regional arrivals pull in before the doors open and both sit down', () => {
+  const x = (t) => {
+    const view = overlookAt(t);
+    return project(view.car, view).x;
+  };
+  assert.ok(x(BEACH.turn) < 0);
+  assert.ok(x(BEACH.turn + 2) > 0);
+  assert.ok(x(BEACH.turn + 2) < x(BEACH.stop));
+  assert.ok(Math.abs(x(BEACH.stop) - x(ARRIVAL_END)) < 0.01);
+  for (const shot of [viewAt, overlookAt]) {
+    const parked = shot(BEACH.stop).ending;
+    assert.equal(parked.doors, 0);
+    assert.deepEqual(
+      parked.actors.map((a) => a.exit),
+      [0, 0],
+    );
+    assert.equal(shot(BEACH.exit[0]).ending.doors, 1);
+    const walking = shot(BEACH.pose - 1).ending;
+    assert.equal(walking.doors, 0);
+    assert.ok(
+      walking.actors.every((a) => a.exit === 1 && a.walk > 0 && a.walk < 1),
+    );
+    const seated = shot(BEACH.settled);
+    assert.equal(seated.ending.pose, 1);
+    assert.ok(seated.ending.actors.every((a) => a.walk === 1));
+    const p = project(seated.car, seated);
+    const radius = (BEACH.sideLength * p.scale) / 2;
+    assert.ok(p.x > radius && p.x + radius < 320);
+  }
+  assert.ok(ARRIVAL_END - BEACH.settled >= 4);
+});
 
 const regions = [
   'hokkaido',

@@ -5,6 +5,25 @@ import * as dep1 from './panels.js';
 const P = dep0,
   PANELS = dep1;
 const { mix, smooth } = P;
+// A fixed side view for the regional overlooks. Keep the same seats, doors,
+// walk and final pose as the camera that swings around on the beach.
+function overlookAt(t) {
+  const { turn, stop, sideLength } = P.BEACH;
+  const ending = P.beachAt(t);
+  ending.side = 1;
+  const { car } = ending;
+  const drive = P.hermite(0, 1, 0.36, 0, t - turn, stop - turn);
+  const x = mix(-42, 168, drive);
+  const scale = (76 * (2 + smooth(turn, stop + 1, t))) / sideLength;
+  return {
+    ending,
+    car,
+    wheelAngle: (x - 168) / 15,
+    cam: { x: car.x + (x - 160) / scale, z: car.z + P.F / scale, yaw: Math.PI },
+    horizon: 196,
+    eyeHeight: (mix(236, 268, drive) - 196) / scale,
+  };
+}
 const DOOR = {
   x: 22,
   y: 9,
@@ -56,22 +75,24 @@ function createFinale(ctx, palette, assets) {
         a.who * 3 + (walking ? 1 + (Math.floor(m.beat / 2 + a.who) % 2) : 0),
       sprite = assets.deckWalkFront[frame];
     const height = a.height * p.scale,
-      width = (sprite.width * height) / sprite.height;
+      width = (sprite.width * height) / sprite.height,
+      stand = smooth(0.12, 0.75, a.exit),
+      sit = smooth(0, 0.5, view.ending.pose);
     ctx.globalAlpha = alpha;
     image(
       sprite,
       p.x - width / 2,
-      p.y - height + 2 * (1 - a.exit),
+      p.y - height + height * (0.24 * (1 - stand) + 0.09 * sit),
       width,
-      height,
+      height * (1 - 0.09 * sit),
     );
   }
   function seated(m, view, a, p, width, height) {
     const sprite = assets.deckWalkFront[a.who * 3],
-      cut = Math.round(sprite.height * 0.6),
+      cut = Math.round(sprite.height * 0.46),
       q = width / 76,
       waist = p.y - height + (10 * height) / assets.sideCar.height,
-      head = 26 * q,
+      head = 21 * q,
       w = (sprite.width * head) / cut,
       seat = P.project(a, view);
     if (!seat) return;
@@ -94,6 +115,26 @@ function createFinale(ctx, palette, assets) {
       y = p.y - height;
     ctx.globalAlpha = alpha;
     image(sprite, x, y, width, height);
+    if (view.wheelAngle) {
+      const q = width / sprite.width;
+      for (const hub of [13, 60]) {
+        ctx.save();
+        ctx.translate(x + (hub + 0.5) * q, y + 17.5 * q);
+        ctx.rotate(view.wheelAngle);
+        ctx.drawImage(
+          sprite,
+          hub - 3,
+          14,
+          7,
+          7,
+          -3.5 * q,
+          -3.5 * q,
+          7 * q,
+          7 * q,
+        );
+        ctx.restore();
+      }
+    }
     if (view.ending.doors > 0.001 && !m.noOpenDoor) {
       const q = width / 76,
         sy = height / assets.sideCar.height;
@@ -243,4 +284,4 @@ function createFinale(ctx, palette, assets) {
     ctx.globalAlpha = 1;
   };
 }
-export { DOOR, doorGeometry, createFinale };
+export { DOOR, doorGeometry, createFinale, overlookAt };

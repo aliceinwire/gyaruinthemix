@@ -6,6 +6,7 @@ export async function checkHappyCovers(page) {
     const { covers } = await import('/__scenery/ending-covers.js');
     const { framing } = await import('/__scenery/arrival-crew.js');
     const { assets } = await import('/__scenery/assets.js');
+    const { BEACH } = await import('/__scenery/ports.js');
     const create = () => {
       const card = document.createElement('canvas');
       card.width = card.height = 1280;
@@ -47,6 +48,48 @@ export async function checkHappyCovers(page) {
       );
     }
     const images = [];
+    const replay = document.createElement('canvas');
+    replay.width = replay.height = 320;
+    const seated = (await assets()).cars[3]
+      .getContext('2d')
+      .getImageData(0, 0, 76, 44).data;
+    function checkArrival(ending) {
+      const frames = new Set();
+      for (const t of [
+        BEACH.turn,
+        BEACH.stop,
+        BEACH.exit[0],
+        BEACH.pose - 1,
+        BEACH.settled,
+      ]) {
+        renderer.drawArrival(replay, ending, undefined, t);
+        frames.add(sample(replay, 120, 216, 96, 44));
+      }
+      // Compare each seated character against the original sprite at 3x.
+      // A few pixels may be covered by falling snow.
+      const shot = replay.getContext('2d').getImageData(54, 142, 228, 132).data;
+      return (
+        frames.size === 5 &&
+        [23, 41].every((left) => {
+          let matched = 0,
+            count = 0;
+          for (let y = 0; y < 38; y++)
+            for (let x = left; x < left + 14; x++) {
+              const i = (76 * y + x) * 4;
+              if (seated[i + 3] !== 255) continue;
+              const j = (228 * (y * 3 + 1) + x * 3 + 1) * 4;
+              count++;
+              if (
+                seated[i] === shot[j] &&
+                seated[i + 1] === shot[j + 1] &&
+                seated[i + 2] === shot[j + 2]
+              )
+                matched++;
+            }
+          return count > 0 && matched / count > 0.95;
+        })
+      );
+    }
     for (const [region, names] of Object.entries(covers)) {
       for (const [goal, name] of names.entries()) {
         const game = {
@@ -69,6 +112,7 @@ export async function checkHappyCovers(page) {
           sample(canvas, 32, 357 + offset, 1100, 760);
         images.push({
           name,
+          arrival: checkArrival(game.japan.ending),
           samePose: portraitMatches(album, name),
           album: shot(album),
           road: shot(road),
@@ -86,7 +130,8 @@ export async function checkHappyCovers(page) {
   const { images, latest } = proofs;
   assert.equal(new Set(images.map((item) => item.album)).size, 28);
   assert.equal(latest, images.at(-1).album);
-  for (const { name, samePose, album, road, share } of images) {
+  for (const { name, arrival, samePose, album, road, share } of images) {
+    assert.ok(arrival, name);
     assert.ok(samePose, name);
     assert.equal(road, album, name);
     assert.equal(share, album, name);
