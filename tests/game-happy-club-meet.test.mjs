@@ -1,3 +1,4 @@
+import { engineSpeeds } from '../src/games/happy/engines.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
@@ -32,6 +33,7 @@ test('the meet books a second real rival only after the first clears the road', 
   meet.tick(event, { won: { id: 'miki' } });
   meet.finish(event, { name: 'SHINJUKU', hearts: 0 });
   const run = begin(meet, 'KAWASAKI');
+  run.build = { ...run.build, engine: engineSpeeds('super', 40) };
   const wins = [];
   let first;
   for (let i = 0; i < 1200 && run.checkpoint === run.club.index; i++) {

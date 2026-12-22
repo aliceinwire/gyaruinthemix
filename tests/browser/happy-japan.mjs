@@ -196,6 +196,11 @@ export async function checkHappyJapan(page) {
   await q('resume').click();
   assert.equal(await q('city').innerText(), 'TOKYO');
   assert.equal(await q('next-city').textContent(), 'CHIBA');
+  // Start the overtake as Miki draws level in Tokyo.
+  await page.clock.runFor(2000);
+  await page.keyboard.down('ArrowUp');
+  await page.clock.runFor(8000);
+  await page.keyboard.up('ArrowUp');
   await advanceUntil(
     async () => (await q('city-place').textContent()).includes('CHIBA '),
     30000,
@@ -352,6 +357,9 @@ export async function checkHappyJapan(page) {
   await reload();
   await q('resume').click();
   assert.equal(await q('city').innerText(), 'YOKOHAMA');
+  await page.keyboard.down('ArrowRight');
+  await page.clock.runFor(350);
+  await page.keyboard.up('ArrowRight');
   await advanceUntil(() => q('checkpoint-card').isVisible(), 30000);
   assert.equal(await q('city').innerText(), 'FUJISAWA');
   assert.ok(

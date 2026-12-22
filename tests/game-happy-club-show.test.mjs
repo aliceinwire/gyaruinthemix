@@ -1,3 +1,4 @@
+import { engineSpeeds } from '../src/games/happy/engines.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CHAIN_GOAL } from '../src/games/happy/chain.js';
@@ -228,6 +229,7 @@ test('the Shibuya ramp clears Miki in the same lane and returns to normal drivin
       SCENES.find((road) => road.name === 'SHIBUYA'),
     );
     Object.assign(run, { status: 'running', lane: 1 });
+    run.build = { ...run.build, engine: engineSpeeds('super', 100) };
     Object.assign(run.club, {
       id: 'show',
       activity: mode,
