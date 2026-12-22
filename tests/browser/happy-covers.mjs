@@ -4,6 +4,7 @@ export async function checkHappyCovers(page) {
   const proofs = await page.evaluate(async () => {
     const { makeRenderer } = await import('/__scenery/renderer.js');
     const { covers } = await import('/__scenery/ending-covers.js');
+    const { framing } = await import('/__scenery/arrival-crew.js');
     const { assets } = await import('/__scenery/assets.js');
     const create = () => {
       const card = document.createElement('canvas');
@@ -14,16 +15,8 @@ export async function checkHappyCovers(page) {
       road = create(),
       score = create(),
       reference = create();
-    // Resample decoded pixels at exactly the size used on the printed cover.
-    // Direct JPEG downscaling can select a different chroma subsampling path.
-    const image = (await assets()).arrivalCrew;
-    const decoded = create();
-    decoded.width = image.width;
-    decoded.height = image.height;
-    decoded.getContext('2d').drawImage(image, 0, 0);
     const original = reference.getContext('2d');
-    original.imageSmoothingQuality = 'high';
-    original.drawImage(decoded, 522, 333, 848, 848);
+    original.drawImage((await assets()).arrivalCrew, 0, 0);
     const renderer = await makeRenderer(road);
     const sample = (canvas, x, y, w, h) => {
       const pixels = canvas.getContext('2d').getImageData(x, y, w, h).data;
@@ -31,22 +24,28 @@ export async function checkHappyCovers(page) {
       for (const channel of pixels) hash = Math.imul(hash ^ channel, 16777619);
       return hash;
     };
-    const portraitError = (canvas) =>
-      [
-        [777, 410],
-        [1113, 450], // faces
-        [811, 583],
-        [1118, 596], // tops
-        [727, 1060],
-        [1047, 1020], // boots
-      ].map(([x, y]) => {
-        const source = original.getImageData(x, y, 24, 24).data;
-        const printed = canvas.getContext('2d').getImageData(x, y, 24, 24).data;
-        let max = 0;
-        for (let i = 0; i < source.length; i++)
-          max = Math.max(max, Math.abs(source[i] - printed[i]));
-        return max;
-      });
+    // Check both profiles, their hair and clothes, the hand resting on
+    // the rail and the leopard boot at the original illustration's scale.
+    function portraitMatches(canvas, name) {
+      const [dx, dy] = framing[name];
+      const areas = [
+        [664, 347, 37, 52],
+        [876, 368, 29, 54],
+        [610, 365, 44, 157],
+        [794, 368, 42, 105],
+        [666, 495, 67, 110],
+        [843, 491, 54, 129],
+        [613, 656, 98, 30],
+        [824, 665, 99, 29],
+        [988, 702, 25, 12],
+        [875, 871, 37, 163],
+      ];
+      return areas.every(
+        ([x, y, w, h]) =>
+          sample(canvas, x + dx, y + dy, w, h) ===
+          sample(reference, x, y, w, h),
+      );
+    }
     const images = [];
     for (const [region, names] of Object.entries(covers)) {
       for (const [goal, name] of names.entries()) {
@@ -67,10 +66,10 @@ export async function checkHappyCovers(page) {
           rows: [],
         });
         const shot = (canvas, offset = 0) =>
-          sample(canvas, 32, 357 + offset, 510, 260);
+          sample(canvas, 32, 357 + offset, 1100, 760);
         images.push({
           name,
-          differences: portraitError(album),
+          samePose: portraitMatches(album, name),
           album: shot(album),
           road: shot(road),
           share: shot(score, 116),
@@ -81,15 +80,14 @@ export async function checkHappyCovers(page) {
     const prior = renderer.drawJapanCard(album, 'hokkaido', 0);
     await renderer.drawJapanCard(album, 'tokyo', 0);
     await prior;
-    const latest = sample(album, 32, 357, 510, 260);
+    const latest = sample(album, 32, 357, 1100, 760);
     return { images, latest };
   });
   const { images, latest } = proofs;
   assert.equal(new Set(images.map((item) => item.album)).size, 28);
   assert.equal(latest, images.at(-1).album);
-  for (const { name, differences, album, road, share } of images) {
-    // One channel step can round differently when canvas scales and composites.
-    assert.ok(Math.max(...differences) <= 1, name + ' ' + differences);
+  for (const { name, samePose, album, road, share } of images) {
+    assert.ok(samePose, name);
     assert.equal(road, album, name);
     assert.equal(share, album, name);
   }

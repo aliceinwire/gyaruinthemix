@@ -37,7 +37,7 @@ import { assets } from './assets.js';
 import { drawTransfer } from './japan-transfer.js';
 import { journeyProgress } from './drive-network.js';
 import { coverLibrary, coverPainter } from './ending-covers.js';
-import { prepareArrival, PHOTO_SIZE } from './arrival-art.js';
+import { arrivalModel, PHOTO_SIZE } from './arrival-art.js';
 import { drawJapanEnding, drawSouvenir } from './japan-art.js';
 import {
   connectedRoad,
@@ -2352,7 +2352,8 @@ async function makeRenderer(canvas) {
   }
   const cover = coverLibrary();
   const requests = new WeakMap();
-  let arrival, paintCover;
+  const model = arrivalModel();
+  let paintCover;
   function prepareEnding(region = 'okinawa', goal = 0) {
     return cover(region, goal).ready;
   }
@@ -2392,19 +2393,9 @@ async function makeRenderer(canvas) {
       g.save();
       g.scale(target.width / SIZE, target.height / SIZE);
       const body = projectBody(carArt(car), car?.project);
-      if (a.arrivalCrew) arrival ??= prepareArrival(a.arrivalCrew);
-      if (entry.view && arrival) {
-        paintCover ??= coverPainter(arrival.crew);
-        paintCover(
-          g,
-          entry,
-          region,
-          car,
-          body,
-          arrival.model(body, car),
-          elapsed,
-          reduced,
-        );
+      if (entry.view && a.arrivalCrew) {
+        paintCover ??= coverPainter(a.arrivalCrew);
+        paintCover(g, entry, car, body, model(body, car), elapsed, reduced);
         if (car?.crown) drawCrown(g, car.id, 276, 299, 1);
       } else {
         drawJapanEnding(
@@ -2416,7 +2407,6 @@ async function makeRenderer(canvas) {
           reduced,
           body.sideCar,
           car?.crown && car.id,
-          arrival && ((ctx) => arrival.fallback(ctx, body, car)),
         );
       }
       if (results) drawEndingResults(g, results, scoreText);

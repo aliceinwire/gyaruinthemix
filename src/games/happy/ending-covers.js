@@ -1,6 +1,7 @@
 import { createCanvas } from './canvas.js';
 import { loadImage } from './assets.js';
 import { PHOTO_SIZE } from './arrival-art.js';
+import { crewSprite, drawCrew, drawSunset } from './arrival-crew.js';
 import { RIVALS } from './rival-roster.js';
 
 export const covers = {
@@ -27,7 +28,7 @@ export function coverLibrary(load = loadImage) {
     let entry = recent.get(name);
     if (!entry) {
       title ??= read('logo').catch(() => null);
-      entry = {};
+      entry = { name };
       entry.ready = Promise.all([read(name), title])
         .then(([view, logo]) => {
           entry.view = view;
@@ -74,49 +75,12 @@ function lacquer(ctx, car) {
   ctx.putImageData(frame, 0, 640);
 }
 
-function pose(ctx, crew, night) {
-  const x = 522,
-    y = 333,
-    size = crew.width,
-    floor = y + size;
-  ctx.save();
-  // Reflect the shoes on the asphalt and ground each pair with a shadow.
-  ctx.translate(x, floor);
-  ctx.scale(1, -0.45);
-  ctx.globalAlpha = 0.15;
-  ctx.drawImage(crew, 0, -size, size, size);
-  ctx.restore();
-  for (const centre of [777, 1125]) {
-    ctx.save();
-    ctx.translate(centre, floor - 5);
-    ctx.scale(1, 0.16);
-    const shadow = ctx.createRadialGradient(0, 0, 0, 0, 0, 117);
-    shadow.addColorStop(0, '#08031aed');
-    shadow.addColorStop(0.55, '#10041eb0');
-    shadow.addColorStop(1, '#10041e00');
-    ctx.fillStyle = shadow;
-    ctx.fillRect(-117, -117, 234, 234);
-    ctx.restore();
-  }
-  ctx.save();
-  ctx.shadowColor = '#200b21bc';
-  ctx.shadowOffsetX = 7;
-  ctx.shadowOffsetY = 8;
-  ctx.shadowBlur = 14;
-  ctx.drawImage(crew, x, y, size, size);
-  ctx.shadowColor = night ? '#ffc2f5' : '#ffbc56';
-  ctx.shadowBlur = 7;
-  ctx.shadowOffsetX = -3;
-  ctx.shadowOffsetY = -2;
-  ctx.drawImage(crew, x, y, size, size);
-  ctx.restore();
-}
-
-function compose({ view, logo }, crew, car, model, night) {
+function compose({ name, view, logo }, crew, car, model) {
   const frame = createCanvas(PHOTO_SIZE, PHOTO_SIZE);
   const ctx = frame.getContext('2d');
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(view, 0, 0, PHOTO_SIZE, PHOTO_SIZE);
+  if (name === 'ishigaki') drawSunset(ctx, crew.image);
   lacquer(ctx, car);
   const shade = ctx.createLinearGradient(0, 0, 0, PHOTO_SIZE);
   shade.addColorStop(0, '#0f052c70');
@@ -125,7 +89,7 @@ function compose({ view, logo }, crew, car, model, night) {
   shade.addColorStop(1, '#0f052cb8');
   ctx.fillStyle = shade;
   ctx.fillRect(0, 0, PHOTO_SIZE, PHOTO_SIZE);
-  pose(ctx, crew, night);
+  drawCrew(ctx, crew, name);
   const custom = Boolean(
     car?.generation ||
       car?.project ||
@@ -141,12 +105,12 @@ function compose({ view, logo }, crew, car, model, night) {
   return frame;
 }
 
-export function coverPainter(crew) {
+export function coverPainter(image) {
+  const crew = crewSprite(image);
   let last, previous, frame;
-  return (ctx, entry, region, car, body, model, time, reduced) => {
+  return (ctx, entry, car, body, model, time, reduced) => {
     if (entry !== last || previous !== body) {
-      const night = ['kanto', 'kansai', 'kyushu', 'tokyo'].includes(region);
-      frame = compose(entry, crew, car, model, night);
+      frame = compose(entry, crew, car, model);
       last = entry;
       previous = body;
     }

@@ -5,74 +5,6 @@ import { rebuildColor } from './vehicle-lights.js';
 
 export const PHOTO_SIZE = 1280;
 
-// Key the backdrop and the pockets of white between curls and legs.
-// A global white key would also erase the tops, hair highlights and shoes.
-function crewSprite(image) {
-  const { width, height } = image;
-  const sprite = createCanvas(width, height);
-  const g = sprite.getContext('2d');
-  g.drawImage(image, 0, 0);
-  const frame = g.getImageData(0, 0, width, height);
-  const pixels = frame.data;
-  const stack = new Uint32Array(width * height);
-  let count = 0;
-  function visit(i) {
-    const offset = i * 4;
-    if (!pixels[offset + 3]) return;
-    const r = pixels[offset],
-      b = pixels[offset + 2];
-    if (Math.min(r, pixels[offset + 1], b) < 225 || Math.abs(r - b) > 18)
-      return;
-    pixels[offset + 3] = 0;
-    stack[count++] = i;
-  }
-  for (const [x, y] of [
-    [0, 0],
-    [358, 705],
-    [365, 975],
-    [887, 942],
-    [704, 390],
-    [712, 276],
-    [706, 314],
-    [711, 143],
-    [839, 66],
-    [720, 375],
-    [706, 354],
-    [968, 130],
-    [480, 225],
-    [466, 118],
-  ])
-    visit(y * width + x);
-  while (count) {
-    const i = stack[--count];
-    if (i % width) visit(i - 1);
-    if ((i + 1) % width) visit(i + 1);
-    visit(i - width);
-    visit(i + width);
-  }
-  // Soften the pale fringe left by the white JPEG matte at the silhouette.
-  for (let p = 3; p < pixels.length; p += 4) {
-    if (
-      !pixels[p] ||
-      (pixels[p - 4] &&
-        pixels[p + 4] &&
-        pixels[p - 4 * width] &&
-        pixels[p + 4 * width])
-    )
-      continue;
-    const white = Math.min(pixels[p - 3], pixels[p - 2], pixels[p - 1]);
-    if (white > 135) pixels[p] = Math.max(1, 255 - 2 * (white - 135));
-  }
-  g.putImageData(frame, 0, 0);
-  // Resample once, including when the album is playing at display refresh rate.
-  const size = 848;
-  const crew = createCanvas(size, size);
-  const ctx = crew.getContext('2d');
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(sprite, 0, 0, size, size);
-  return crew;
-}
-
 const ink = '#170e29';
 const pearl = '#ffefd9';
 const stock = { roadster: '#f81d80', sprint: '#17d5c2', comet: '#954fff' };
@@ -221,36 +153,14 @@ function parkedCar(
   return canvas;
 }
 
-export function prepareArrival(image) {
-  const crew = crewSprite(image);
+// Cache the small profile that identifies a customised car on the cover.
+export function arrivalModel() {
   let previous, car;
-  return {
-    crew,
-    model(body, build) {
-      if (body !== previous) {
-        car = parkedCar(body, build);
-        previous = body;
-      }
-      return car;
-    },
-    fallback(ctx, body, build) {
-      const car = this.model(body, build);
-      ctx.save();
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      for (const [x, y, w] of [
-        [102, 265, 98],
-        [210, 294, 28],
-        [273, 294, 29],
-      ]) {
-        ctx.fillStyle = '#120922ac';
-        ctx.beginPath();
-        ctx.ellipse(x, y, w, 5, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.drawImage(car, 3, 200, 200, 68);
-      ctx.drawImage(crew, 149, 113, 183, 183);
-      ctx.restore();
-    },
+  return (body, build) => {
+    if (body !== previous) {
+      car = parkedCar(body, build);
+      previous = body;
+    }
+    return car;
   };
 }

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import sharp from 'sharp';
 import { coverLibrary, covers } from '../src/games/happy/ending-covers.js';
+import { framing } from '../src/games/happy/arrival-crew.js';
+import { RESULTS_BOTTOM } from '../src/games/happy/results.js';
 import { japanGoalCopy } from '../src/games/happy/japan-goal-copy.js';
 
 const art = (name) =>
@@ -42,6 +44,21 @@ test('every unlockable story has its own high-resolution painting', async () => 
   assert.equal(views.size, 28);
   const { width, height, hasAlpha } = await art('logo').metadata();
   assert.deepEqual([width, height, hasAlpha], [1536, 1024, true]);
+});
+
+test('every painting keeps both profiles below the results and the boots above the caption', async () => {
+  const { width, height } = await art('../arrival-crew').metadata();
+  assert.deepEqual([width, height], [1254, 1254]);
+  assert.deepEqual(
+    Object.keys(framing).sort(),
+    Object.values(covers).flat().sort(),
+  );
+  for (const [name, [x, y, edge]] of Object.entries(framing)) {
+    assert.ok(y + 300 > 4 * (RESULTS_BOTTOM + 4), name);
+    assert.ok(y + 1072 < 1188, name);
+    assert.ok(x + 490 >= 0 && x + 1037 < 1280, name);
+    assert.ok(name === 'ishigaki' || edge, name);
+  }
 });
 
 test('poster requests are lazy, shared in flight, and keep only three destinations', async () => {

@@ -21,7 +21,6 @@ export async function checkHappyScenery(browser, { root, csp }) {
     '.json': 'application/json',
     '.css': 'text/css',
     '.png': 'image/png',
-    '.jpg': 'image/jpeg',
     '.webp': 'image/webp',
     '.svg': 'image/svg+xml',
   };

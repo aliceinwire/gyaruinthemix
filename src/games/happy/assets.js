@@ -17,7 +17,7 @@ export function assets() {
   pending ??= Promise.all([
     loadImage('/game/art/sprites.png'),
     loadImage(CRASH_ART.src),
-    loadImage('/game/art/arrival-crew.jpg').catch(() => null),
+    loadImage('/game/art/arrival-crew.webp').catch(() => null),
     Promise.all(
       RIVALS.map(({ id }) => loadImage('/game/art/' + id + '-roadster.png')),
     ),
