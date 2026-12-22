@@ -20,6 +20,16 @@ for (const [source, name, width] of [
   ['duo-clapperboard.jpeg', 'duo-clapperboard', 1536],
   ['duo-outing-wide.jpeg', 'duo-outing-wide', 1536],
   ['duo-outing-pose.jpeg', 'duo-outing-pose', 1152],
+  ['duo-winter-glance.jpeg', 'duo-winter-glance', 1536],
+  ['duo-winter-laugh.jpeg', 'duo-winter-laugh', 1536],
+  ['duo-winter-lean.jpeg', 'duo-winter-lean', 1536],
+  ['duo-winter-peace.jpeg', 'duo-winter-peace', 1536],
+  ['duo-winter-pose.jpeg', 'duo-winter-pose', 1536],
+  ['duo-winter-selfie.jpeg', 'duo-winter-selfie', 1536],
+  ['duo-winter-stretch.jpeg', 'duo-winter-stretch', 1536],
+  ['duo-winter-tree.jpeg', 'duo-winter-tree', 1536],
+  ['duo-winter-wide.jpeg', 'duo-winter-wide', 1536],
+  ['duo-winter-wink.jpeg', 'duo-winter-wink', 1536],
 ]) {
   for (const size of [Math.min(540, width), width]) {
     const suffix = size === width ? '' : '-small';

@@ -1,86 +1,221 @@
 ---
 import { getSite } from '../data/site.mjs';
 import { getLocale, translator } from '../data/i18n.mjs';
+import ArtistPhoto from './ArtistPhoto.astro';
+import SectionTitle from './SectionTitle.astro';
+
 const locale = getLocale(Astro.url.pathname);
 const t = translator(locale);
-const site = getSite(locale);
-
-const { photos = site.photos } = Astro.props;
+const { photos } = getSite(locale);
+const { showArchive = false } = Astro.props;
+const winter = photos.filter((photo) => photo.album === 'winter');
+const archive = photos.filter((photo) => photo.album !== 'winter');
+const albums = [
+  { id: 'photos', title: winter[0].tag, photos: winter },
+  {
+    id: 'archive',
+    title: t('これまでのフォト', 'Photo archive'),
+    photos: archive,
+  },
+];
 ---
 
-<div class="scrapbook">
-  {
-    photos.map((photo, i) => (
-      <figure class={`snapshot snapshot-${i % 3}`}>
-        <button
-          class="photo-open"
-          data-photo={photo.image}
-          data-caption={photo.caption}
-          aria-label={`${photo.caption} ${t('写真を大きく見る', 'Enlarge photo')}`}
-          aria-haspopup="dialog"
-          aria-controls="photo-dialog"
-        >
-          <picture>
-            <source
-              type="image/avif"
-              srcset={`${photo.image.replace('.webp', '-small.avif')} 540w, ${photo.image.replace('.webp', '.avif')} ${photo.width || (photo.image.includes('portrait') ? 1108 : 900)}w`}
-              sizes="(max-width: 480px) 85vw, (max-width: 760px) 390px, (max-width: 1100px) 44vw, 550px"
-            />
-            <img
-              src={photo.image}
-              srcset={`${photo.image.replace('.webp', '-small.webp')} 540w, ${photo.image} ${photo.width || (photo.image.includes('portrait') ? 1108 : 900)}w`}
-              sizes="(max-width: 480px) 85vw, (max-width: 760px) 390px, (max-width: 1100px) 44vw, 550px"
-              alt={photo.alt}
-              width={photo.width || 900}
-              height={photo.height || 1200}
-              loading="lazy"
-              decoding="async"
-            />
-          </picture>
-          <span class="photo-zoom" aria-hidden="true">
-            ＋
-          </span>
-        </button>
-        <figcaption>
-          <>
-            <span>{photo.tag}</span>
-            <strong>{photo.caption}</strong>
-          </>
-        </figcaption>
-      </figure>
-    ))
-  }
-</div>
-<dialog class="photo-dialog" id="photo-dialog" aria-labelledby="photo-caption">
-  <button
-    class="icon-button"
-    data-photo-close
-    aria-label={t('写真を閉じる', 'Close photo')}>×</button
-  >
-  <img id="photo-full" alt="" width="900" height="1200" />
-  <p id="photo-caption"></p>
+{
+  albums.slice(0, showArchive ? 2 : 1).map((album) => (
+    <section class="section photo-section" id={album.id}>
+      <SectionTitle
+        label={t(
+          `ふたりのフォト / ${album.photos.length}枚`,
+          `Photo gallery / ${album.photos.length} photos`,
+        )}
+        title={album.title}
+        href={
+          album.id === 'photos'
+            ? showArchive
+              ? '#archive'
+              : '/fanclub/#archive'
+            : '#photos'
+        }
+        link={album.id === 'photos' ? albums[1].title : albums[0].title}
+      />
+      <div
+        class={album.id === 'photos' ? 'photo-sheet' : 'scrapbook'}
+        data-album={album.title}
+      >
+        {album.photos.map((photo, index) => {
+          const sizes =
+            album.id === 'archive'
+              ? '(max-width: 760px) 43vw, 360px'
+              : index === 0
+                ? '(max-width: 760px) 90vw, (max-width: 1300px) 45vw, 580px'
+                : '(max-width: 760px) 29vw, 190px';
+          return (
+            <figure class="snapshot">
+              <a
+                class="photo-open"
+                href={photo.image}
+                data-photo={photo.image}
+                data-caption={photo.caption}
+                aria-label={t(
+                  `${photo.alt}の写真を大きく見る`,
+                  `Enlarge photo. ${photo.alt}`,
+                )}
+                aria-haspopup="dialog"
+                aria-controls="photo-dialog"
+              >
+                <ArtistPhoto photo={photo} sizes={sizes} />
+                {album.id === 'photos' && (
+                  <span class="frame-number" aria-hidden="true">
+                    {String(index + 1).padStart(2, '0')}
+                  </span>
+                )}
+              </a>
+              {album.id === 'archive' && (
+                <figcaption>
+                  <span>{photo.tag}</span>
+                  <strong>{photo.caption}</strong>
+                </figcaption>
+              )}
+            </figure>
+          );
+        })}
+      </div>
+    </section>
+  ))
+}
+
+<dialog
+  class="photo-dialog"
+  id="photo-dialog"
+  aria-labelledby="photo-title"
+  closedby="any"
+>
+  <header>
+    <strong id="photo-title"></strong>
+    <button
+      type="button"
+      class="icon-button"
+      data-photo-close
+      aria-label={t('写真を閉じる', 'Close photo')}>×</button
+    >
+  </header>
+  <img id="photo-full" alt="" draggable="false" />
+  <div class="photo-controls">
+    <button
+      type="button"
+      class="icon-button"
+      data-photo-prev
+      aria-label={t('前の写真', 'Previous photo')}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true"
+        ><path d="m15 5-7 7 7 7"></path></svg
+      >
+    </button>
+    <p role="status" aria-atomic="true">
+      <span id="photo-position"></span>
+      <span id="photo-caption"></span>
+    </p>
+    <button
+      type="button"
+      class="icon-button"
+      data-photo-next
+      aria-label={t('次の写真', 'Next photo')}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true"
+        ><path d="m9 5 7 7-7 7"></path></svg
+      >
+    </button>
+  </div>
 </dialog>
 <script>
   const dialog = document.querySelector<HTMLDialogElement>('#photo-dialog')!;
-  const full = document.querySelector<HTMLImageElement>('#photo-full')!;
-  const caption = document.querySelector('#photo-caption')!;
-  let opener: HTMLButtonElement | undefined;
-  document
-    .querySelectorAll<HTMLButtonElement>('[data-photo]')
-    .forEach((button) => {
-      button.addEventListener('click', () => {
-        opener = button;
-        full.src = button.dataset.photo!;
-        const preview = button.querySelector('img')!;
-        full.alt = preview.alt;
-        full.width = preview.width;
-        full.height = preview.height;
-        caption.textContent = button.dataset.caption!;
+  const full = dialog.querySelector<HTMLImageElement>('#photo-full')!;
+  const title = dialog.querySelector('#photo-title')!;
+  const position = dialog.querySelector('#photo-position')!;
+  const caption = dialog.querySelector('#photo-caption')!;
+  let photos: HTMLAnchorElement[] = [];
+  let index = 0;
+  let opener: HTMLAnchorElement | undefined;
+
+  function showPhoto(next: number) {
+    index = (next + photos.length) % photos.length;
+    const link = photos[index];
+    const preview = link.querySelector('img')!;
+    full.alt = preview.alt;
+    full.width = Number(preview.getAttribute('width'));
+    full.height = Number(preview.getAttribute('height'));
+    full.src = link.href;
+    position.textContent = `${index + 1} / ${photos.length}`;
+    caption.textContent = link.dataset.caption!;
+  }
+
+  const cover = document.querySelector<HTMLAnchorElement>('[data-cover-photo]');
+  for (const album of document.querySelectorAll<HTMLElement>('[data-album]')) {
+    const links = Array.from(
+      album.querySelectorAll<HTMLAnchorElement>('[data-photo]'),
+    );
+    const connect = (trigger: HTMLAnchorElement, i: number) => {
+      trigger.addEventListener('click', (event) => {
+        if (
+          typeof dialog.showModal !== 'function' ||
+          event.ctrlKey ||
+          event.metaKey ||
+          event.shiftKey ||
+          event.altKey
+        )
+          return;
+        event.preventDefault();
+        opener = trigger;
+        photos = links;
+        title.textContent = album.dataset.album!;
+        showPhoto(i);
         dialog.showModal();
       });
+    };
+    links.forEach((link, i) => {
+      connect(link, i);
+      if (cover && link.dataset.photo === cover.dataset.coverPhoto)
+        connect(cover, i);
     });
-  document
+  }
+  dialog
     .querySelector('[data-photo-close]')!
     .addEventListener('click', () => dialog.close());
-  dialog.addEventListener('close', () => opener?.focus());
+  dialog
+    .querySelector('[data-photo-prev]')!
+    .addEventListener('click', () => showPhoto(index - 1));
+  dialog
+    .querySelector('[data-photo-next]')!
+    .addEventListener('click', () => showPhoto(index + 1));
+  dialog.addEventListener('keydown', (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+      event.preventDefault();
+      showPhoto(index + (event.key === 'ArrowRight' ? 1 : -1));
+    }
+  });
+
+  let start: Touch | undefined;
+  full.addEventListener(
+    'touchstart',
+    (event) => {
+      start = event.touches.length === 1 ? event.touches[0] : undefined;
+    },
+    { passive: true },
+  );
+  full.addEventListener('touchend', (event) => {
+    if (!start) return;
+    const dx = event.changedTouches[0].clientX - start.clientX;
+    const dy = event.changedTouches[0].clientY - start.clientY;
+    start = undefined;
+    if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      showPhoto(index + (dx < 0 ? 1 : -1));
+    }
+  });
+  full.addEventListener('touchcancel', () => {
+    start = undefined;
+  });
+  dialog.addEventListener('close', () =>
+    opener?.focus({ preventScroll: true }),
+  );
 </script>

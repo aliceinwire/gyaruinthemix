@@ -47,20 +47,8 @@ const t = translator(locale);
       </p>
     </div>
   </section>
+  <PhotoGrid showArchive />
   <MembershipPanel locale={locale} />
-  <section class="section photo-section" id="photos">
-    <SectionTitle
-      label={t('盛れてる日も、踊ってる日も。', 'Glam days and dance days.')}
-      title={t('ふたりのフォト', 'Photo gallery')}
-    /><PhotoGrid /><p class="collection-note">
-      {
-        t(
-          '写真をタップすると、大きく見られます。',
-          'Tap a photo to see it full size.',
-        )
-      }
-    </p>
-  </section>
   <section class="section fan-links">
     <a href={localizePath('/news/', locale)}
       ><span>{t('01 / お知らせ', '01 / NEWS')}</span><h2>

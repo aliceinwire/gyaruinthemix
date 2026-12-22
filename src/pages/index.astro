@@ -4,6 +4,7 @@ import DuoNames from '../components/DuoNames.astro';
 import cover from '../assets/gyaru-culture.webp?url';
 import gameCar from '../assets/happy-car.png?url';
 import SectionTitle from '../components/SectionTitle.astro';
+import ArtistPhoto from '../components/ArtistPhoto.astro';
 import PhotoGrid from '../components/PhotoGrid.astro';
 import MusicVideos from '../components/MusicVideos.astro';
 import Events from '../components/Events.astro';
@@ -14,43 +15,12 @@ import { getLocale, translator, localizePath } from '../data/i18n.mjs';
 const locale = getLocale(Astro.url.pathname);
 const t = translator(locale);
 const site = getSite(locale);
+const winter = site.photos.filter((photo) => photo.album === 'winter');
+const coverPhoto = winter.find((photo) => photo.cover);
 const featuredTrack = site.tracks.find((track) => track.release);
 ---
 
 <Layout>
-  <nav
-    class="featured-links"
-    aria-label={t('プレイリストとゲーム', 'Playlist and game')}
-  >
-    <a href={localizePath('/playlist/', locale)}>
-      <img class="record-cover" src={cover} alt="" width="54" height="54" />
-      <span
-        ><strong>{t('ギャル曲研究家', 'Gyaru Song Researcher')}</strong>
-        <small
-          >{
-            t(
-              'プレイリストを聴く・曲をリクエスト',
-              'Listen to the playlist or request a song',
-            )
-          }</small
-        ></span
-      >
-    </a>
-    <a href={gameEntryPath(locale)}>
-      <img class="game-car" src={gameCar} alt="" width="56" height="36" />
-      <span
-        ><strong lang="en">Happy Retro Bounce Reactor</strong>
-        <small
-          >{
-            t(
-              '中野から石垣へ！ ドライブゲームで遊ぶ',
-              'Play the driving game from Nakano to Ishigaki',
-            )
-          }</small
-        ></span
-      >
-    </a>
-  </nav>
   <section class="unit-hero">
     <div class="unit-hero-copy">
       <p class="eyebrow"><DuoNames /></p>
@@ -104,55 +74,88 @@ const featuredTrack = site.tracks.find((track) => track.release);
         >
       </p>
     </div>
-    <div class="unit-hero-image">
-      <picture
-        ><source
-          type="image/avif"
-          srcset="/assets/portrait-small.avif 540w, /assets/portrait.avif 1108w"
-          sizes="(max-width: 760px) 100vw, 55vw"
-        /><img
-          src="/assets/portrait.webp"
-          srcset="/assets/portrait-small.webp 540w, /assets/portrait.webp 1108w"
-          sizes="(max-width: 760px) 100vw, 55vw"
-          width="1108"
-          height="1477"
-          fetchpriority="high"
-          alt={t(
-            'ピンクの衣装で寄り添うDJちゃなとDJありねぇ',
-            'DJ Chana and DJ Arinee leaning together in pink outfits',
-          )}
-        /></picture
-      ><span class="photo-label"
-        >{t('かわいく、強く、うちららしく。', 'Cute. Bold. Always us.')}</span
-      >
-    </div>
-    <span class="chrome-heart" aria-hidden="true">♡</span>
-    <div class="hero-brand">
-      <img
-        src="/assets/logo.webp"
-        width="1200"
-        height="400"
-        alt={t('ギャルインザミックス', 'GYARUINTHEMIX')}
+    <a
+      class="unit-hero-image"
+      href="#photos"
+      aria-haspopup="dialog"
+      aria-controls="photo-dialog"
+      data-cover-photo={coverPhoto.image}
+    >
+      <ArtistPhoto
+        photo={coverPhoto}
+        sizes="(max-width: 620px) 87vw, (max-width: 760px) 540px, (max-width: 1500px) 48vw, 720px"
+        priority
       />
-    </div>
+      <span class="photo-label">
+        <svg viewBox="0 0 24 24" aria-hidden="true"
+          ><path
+            d="M3 6h4l2-3h6l2 3h4a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"
+          ></path><circle cx="12" cy="13" r="4"></circle></svg
+        >
+        <strong>{coverPhoto.tag}</strong>
+        <span
+          >{t(`${winter.length}枚を見る`, `View ${winter.length} photos`)} ↗︎</span
+        >
+      </span>
+      <span class="chrome-heart" aria-hidden="true">♡</span>
+    </a>
   </section>
   <div class="leopard-ribbon" aria-hidden="true">
     <div>
-      {
-        t(
-          '盛り髪。爆音。ギャルマインド。',
-          'Big hair. Big sound. Gyaru spirit.',
-        )
-      }<span>♥</span>{t('フロアで会お。', 'See you on the floor.')}<span
-        >♥</span
-      >{
-        t(
-          '盛り髪。爆音。ギャルマインド。',
-          'Big hair. Big sound. Gyaru spirit.',
-        )
-      }
+      <span
+        >{
+          t(
+            '盛り髪。爆音。ギャルマインド。',
+            'Big hair. Big sound. Gyaru spirit.',
+          )
+        }</span
+      >
+      <div class="hero-brand">
+        <img
+          src="/assets/logo.webp"
+          width="1200"
+          height="400"
+          alt={t('ギャルインザミックス', 'GYARUINTHEMIX')}
+        />
+      </div>
+      <span
+        >{t('かわいく、強く、うちららしく。', 'Cute. Bold. Always us.')}</span
+      >
     </div>
   </div>
+  <nav
+    class="featured-links"
+    aria-label={t('プレイリストとゲーム', 'Playlist and game')}
+  >
+    <a href={localizePath('/playlist/', locale)}>
+      <img class="record-cover" src={cover} alt="" width="54" height="54" />
+      <span
+        ><strong>{t('ギャル曲研究家', 'Gyaru Song Researcher')}</strong>
+        <small
+          >{
+            t(
+              'プレイリストを聴く・曲をリクエスト',
+              'Listen to the playlist or request a song',
+            )
+          }</small
+        ></span
+      >
+    </a>
+    <a href={gameEntryPath(locale)}>
+      <img class="game-car" src={gameCar} alt="" width="56" height="36" />
+      <span
+        ><strong lang="en">Happy Retro Bounce Reactor</strong>
+        <small
+          >{
+            t(
+              '中野から石垣へ！ ドライブゲームで遊ぶ',
+              'Play the driving game from Nakano to Ishigaki',
+            )
+          }</small
+        ></span
+      >
+    </a>
+  </nav>
   <section class="section news-section">
     <SectionTitle
       label={t('近況、チェックしてこ。', 'Catch up with us.')}
@@ -234,22 +237,7 @@ const featuredTrack = site.tracks.find((track) => track.release);
       href={localizePath('/live/', locale)}
     /><Events period="upcoming" />
   </section>
-  <section class="section photo-section">
-    <SectionTitle
-      label={t('フロアの外も、うちら全開。', 'All of us, beyond the floor.')}
-      title={t('ふたりのフォト', 'Photo gallery')}
-      href={localizePath('/fanclub/#photos', locale)}
-    />
-    <PhotoGrid photos={site.photos.slice(0, 4)} />
-    <p class="collection-note">
-      {
-        t(
-          '写真をタップして、大きく見てね。♡',
-          'Tap a photo for a closer look. ♡',
-        )
-      }
-    </p>
-  </section>
+  <PhotoGrid />
   <section class="fan-banner">
     <div class="fan-banner-inner">
       <div>
