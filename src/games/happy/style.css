@@ -1022,7 +1022,7 @@ body[data-controls='gestures'][data-screen='running'] #happy-road {
   border-bottom-width: 5px;
   margin-right: 8px;
   transform: rotate(-4deg);
-  image-rendering: pixelated;
+  image-rendering: auto;
 }
 .checkpoint-result strong {
   display: block;
@@ -1102,6 +1102,7 @@ body[data-screen='crashed'] .start-actions {
   outline: 2px solid var(--cyan);
 }
 #score-card {
+  image-rendering: auto;
   width: 100%;
   height: auto;
 }

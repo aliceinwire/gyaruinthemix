@@ -16,9 +16,12 @@ export function japanPlanner({ japan, t, sound, rally, renderer, reduced }) {
   let region = chapters[0];
   let photo;
   let photoCar;
+  const save = $('save-cover');
+  let revision = 0;
   let tab = 'log';
 
   function tabs(next, selected) {
+    if (tab === 'album' && next !== 'album') clearPoster();
     tab = next;
     for (const key of ['log', 'album', 'records', 'cities'])
       $(key).setAttribute('aria-pressed', String(tab === key));
@@ -36,7 +39,15 @@ export function japanPlanner({ japan, t, sound, rally, renderer, reduced }) {
     dialog.scrollTop = 0;
     $('mix').focus({ preventScroll: true });
   }
-  function picture() {
+  function clearPoster() {
+    revision++;
+    if (save.href) URL.revokeObjectURL(save.href);
+    save.removeAttribute('href');
+    save.hidden = true;
+  }
+  async function picture() {
+    clearPoster();
+    const current = revision;
     const card = $('postcard');
     const earned = photo && japan.available(photo.region, photo.goal);
     $('photo').hidden = !earned;
@@ -50,7 +61,15 @@ export function japanPlanner({ japan, t, sound, rally, renderer, reduced }) {
     card.setAttribute('aria-label', option.title);
     $('story').textContent = option.scene;
     photoCar = japan.photoCar(photo);
-    renderer().drawJapanCard(card, photo.region, photo.goal, 0, true, photoCar);
+    const { region, goal } = photo;
+    await renderer().drawJapanCard(card, region, goal, 0, true, photoCar);
+    if (current !== revision) return;
+    card.toBlob((blob) => {
+      if (!blob || current !== revision) return;
+      save.download = 'bounce-reactor-' + region + '-' + (goal + 1) + '.png';
+      save.href = URL.createObjectURL(blob);
+      save.hidden = false;
+    }, 'image/png');
   }
   function showAlbum(selected) {
     const all = tabs('album');
@@ -226,6 +245,7 @@ export function japanPlanner({ japan, t, sound, rally, renderer, reduced }) {
     if (tab === 'album' && !reduced()) frame = requestAnimationFrame(animate);
   }
   dialog.addEventListener('close', () => {
+    clearPoster();
     cancelAnimationFrame(frame);
     radio(null);
     shelf(null);

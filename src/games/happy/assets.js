@@ -6,27 +6,27 @@ import { CRASH_ART } from './crash-characters.js';
 import { RIVALS } from './rival-roster.js';
 
 let pending;
+export const loadImage = (src) =>
+  new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error('Artwork unavailable'));
+    image.src = src;
+  });
 export function assets() {
-  const load = (src) =>
-    new Promise((resolve, reject) => {
-      const image = new Image();
-      image.onload = () => resolve(image);
-      image.onerror = () => reject(new Error('Artwork unavailable'));
-      image.src = src;
-    });
   pending ??= Promise.all([
-    load('/game/art/sprites.png'),
-    load(CRASH_ART.src),
-    load('/game/art/arrival-crew.jpg').catch(() => null),
+    loadImage('/game/art/sprites.png'),
+    loadImage(CRASH_ART.src),
+    loadImage('/game/art/arrival-crew.jpg').catch(() => null),
     Promise.all(
-      RIVALS.map(({ id }) => load('/game/art/' + id + '-roadster.png')),
+      RIVALS.map(({ id }) => loadImage('/game/art/' + id + '-roadster.png')),
     ),
-    load('/game/art/japan-souvenirs.png'),
+    loadImage('/game/art/japan-souvenirs.png'),
     // The crossing has a painted fallback if this sheet is unavailable.
-    load('/game/art/japan-crossings.png').catch(() => null),
-    ...LANDMARK_SHEETS.map((sheet) => load(sheet.src)),
-    ...CITY_ART_SHEETS.map((sheet) => load(sheet.src)),
-    load('/game/art/vegetation.png'),
+    loadImage('/game/art/japan-crossings.png').catch(() => null),
+    ...LANDMARK_SHEETS.map((sheet) => loadImage(sheet.src)),
+    ...CITY_ART_SHEETS.map((sheet) => loadImage(sheet.src)),
+    loadImage('/game/art/vegetation.png'),
   ])
     .then(([image, crashSheet, duo, cars, souvenirs, crossings, ...sheets]) => {
       function sprite(entry) {

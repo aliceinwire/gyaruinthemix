@@ -5,7 +5,7 @@ import { rebuildColor } from './vehicle-lights.js';
 
 export const PHOTO_SIZE = 1280;
 
-// Key only the connected white backdrop and the gaps between the legs.
+// Key the backdrop and the pockets of white between curls and legs.
 // A global white key would also erase the tops, hair highlights and shoes.
 function crewSprite(image) {
   const { width, height } = image;
@@ -31,6 +31,16 @@ function crewSprite(image) {
     [358, 705],
     [365, 975],
     [887, 942],
+    [704, 390],
+    [712, 276],
+    [706, 314],
+    [711, 143],
+    [839, 66],
+    [720, 375],
+    [706, 354],
+    [968, 130],
+    [480, 225],
+    [466, 118],
   ])
     visit(y * width + x);
   while (count) {
@@ -40,9 +50,22 @@ function crewSprite(image) {
     visit(i - width);
     visit(i + width);
   }
+  // Soften the pale fringe left by the white JPEG matte at the silhouette.
+  for (let p = 3; p < pixels.length; p += 4) {
+    if (
+      !pixels[p] ||
+      (pixels[p - 4] &&
+        pixels[p + 4] &&
+        pixels[p - 4 * width] &&
+        pixels[p + 4 * width])
+    )
+      continue;
+    const white = Math.min(pixels[p - 3], pixels[p - 2], pixels[p - 1]);
+    if (white > 135) pixels[p] = Math.max(1, 255 - 2 * (white - 135));
+  }
   g.putImageData(frame, 0, 0);
   // Resample once, including when the album is playing at display refresh rate.
-  const size = 183 * 4;
+  const size = 848;
   const crew = createCanvas(size, size);
   const ctx = crew.getContext('2d');
   ctx.imageSmoothingQuality = 'high';
@@ -201,12 +224,17 @@ function parkedCar(
 export function prepareArrival(image) {
   const crew = crewSprite(image);
   let previous, car;
-  return (body, build) => {
-    if (body !== previous) {
-      car = parkedCar(body, build);
-      previous = body;
-    }
-    return (ctx) => {
+  return {
+    crew,
+    model(body, build) {
+      if (body !== previous) {
+        car = parkedCar(body, build);
+        previous = body;
+      }
+      return car;
+    },
+    fallback(ctx, body, build) {
+      const car = this.model(body, build);
       ctx.save();
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
@@ -223,6 +251,6 @@ export function prepareArrival(image) {
       ctx.drawImage(car, 3, 200, 200, 68);
       ctx.drawImage(crew, 149, 113, 183, 183);
       ctx.restore();
-    };
+    },
   };
 }

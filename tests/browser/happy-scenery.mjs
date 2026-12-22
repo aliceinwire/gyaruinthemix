@@ -4,6 +4,7 @@ import { extname, resolve } from 'node:path';
 import { ALL_CITIES } from '../../src/games/happy/itinerary.js';
 import { LANDMARKS } from '../../src/games/happy/landmarks.js';
 import { CITY_BUILDING_VARIANTS } from '../../src/games/happy/building-layout.js';
+import { checkHappyCovers } from './happy-covers.mjs';
 import { checkCrashArtwork } from './happy-crash-artwork.mjs';
 
 export async function checkHappyScenery(browser, { root, csp }) {
@@ -21,6 +22,7 @@ export async function checkHappyScenery(browser, { root, csp }) {
     '.css': 'text/css',
     '.png': 'image/png',
     '.jpg': 'image/jpeg',
+    '.webp': 'image/webp',
     '.svg': 'image/svg+xml',
   };
   await context.route('**/*', async (route) => {
@@ -423,6 +425,7 @@ export async function checkHappyScenery(browser, { root, csp }) {
       resolve(output, 'landmarks.png'),
       Buffer.from(result.atlas.split(',')[1], 'base64'),
     );
+    await checkHappyCovers(page);
     await checkCrashArtwork(page, {
       output: resolve(root, 'artifacts/browser/game/crashes'),
     });

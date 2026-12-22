@@ -21,11 +21,12 @@ export function drawEndingResults(ctx, game, text) {
     label(value, (320 - value.length * 6 * scale) / 2, y, color, scale);
   ctx.save();
   const height = RESULTS_BOTTOM - RESULTS_TOP;
-  ctx.fillStyle = '#190d2bdf';
-  ctx.fillRect(10, RESULTS_TOP - 4, 300, height + 8);
+  // Replace the masthead while results scroll. Both faces stay in the clear.
+  ctx.fillStyle = '#160c29';
+  ctx.fillRect(0, 0, 320, RESULTS_BOTTOM + 4);
   ctx.fillStyle = '#ff75bb';
-  ctx.fillRect(10, RESULTS_TOP - 4, 300, 1);
-  ctx.fillRect(10, RESULTS_BOTTOM + 3, 300, 1);
+  ctx.fillRect(0, 0, 320, 1);
+  ctx.fillRect(0, RESULTS_BOTTOM + 3, 320, 1);
   ctx.beginPath();
   ctx.rect(10, RESULTS_TOP, 300, height);
   ctx.clip();
@@ -53,7 +54,7 @@ export function drawEndingResults(ctx, game, text) {
         ? 'JAPAN TOUR / ' +
             sceneForStage(game.checkpoint, game.routeChoices).name
         : title || 'SUNSET RUN COMPLETE',
-      26,
+      12,
       20,
     );
     const value = String(Math.floor(game.score));
@@ -63,8 +64,8 @@ export function drawEndingResults(ctx, game, text) {
       ['TOTAL SCORE', value, 233],
     ]) {
       const scale = number.length <= 11 ? 2 : 1;
-      label(caption, x - caption.length * 3, 49, 10);
-      label(number, x - number.length * 3 * scale, 65, 29, scale);
+      label(caption, x - caption.length * 3, 32, 10);
+      label(number, x - number.length * 3 * scale, 49, 29, scale);
     }
   }
   ctx.restore();

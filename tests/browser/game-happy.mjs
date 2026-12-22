@@ -27,6 +27,7 @@ export async function checkHappyGame(browser, { root, csp }) {
     '.css': 'text/css',
     '.png': 'image/png',
     '.jpg': 'image/jpeg',
+    '.webp': 'image/webp',
     '.gif': 'image/gif',
     '.json': 'application/json',
     '.svg': 'image/svg+xml',

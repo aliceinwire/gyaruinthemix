@@ -32,10 +32,11 @@ import { drawShow } from './club-show.js';
 import { drawScout } from './club-team.js';
 import { drawPit, drawMechanics } from './club-pit.js';
 import { drawMeet, meetGate } from './club-meet.js';
-import { createCarArt } from './car-evolution.js';
+import { createCarArt, drawCrown } from './car-evolution.js';
 import { assets } from './assets.js';
 import { drawTransfer } from './japan-transfer.js';
 import { journeyProgress } from './drive-network.js';
+import { coverLibrary, coverPainter } from './ending-covers.js';
 import { prepareArrival, PHOTO_SIZE } from './arrival-art.js';
 import { drawJapanEnding, drawSouvenir } from './japan-art.js';
 import {
@@ -225,6 +226,26 @@ function text(ctx, s, x, y, color = 9, scale = 1) {
           ctx.fillRect(x + c * scale, y + r * scale, scale, scale);
     x += 6 * scale;
   }
+}
+// The score sheet uses the same column widths as the road HUD, with
+// full-resolution type for the poster and PNG.
+function scoreText(ctx, value, x, y, color = 9, scale = 1) {
+  ctx.save();
+  ctx.font = 'bold ' + 10 * scale + 'px monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = PALETTE[color];
+  if (color === 29 && scale > 1) {
+    const gradient = ctx.createLinearGradient(0, y, 0, y + scale * 7);
+    gradient.addColorStop(0, '#fff8d7');
+    gradient.addColorStop(0.5, '#ffd898');
+    gradient.addColorStop(0.55, '#ff935d');
+    gradient.addColorStop(1, '#ffebaa');
+    ctx.fillStyle = gradient;
+  }
+  const width = (6 * value.length - 1) * scale;
+  ctx.fillText(value, x + width / 2, y + 3.5 * scale, width);
+  ctx.restore();
 }
 const R = dep0;
 const NAV = R.NAV,
@@ -2329,24 +2350,30 @@ async function makeRenderer(canvas) {
     ctx.putImageData(imageData, 0, 0);
     return pixels;
   }
-  let arrival;
+  const cover = coverLibrary();
+  const requests = new WeakMap();
+  let arrival, paintCover;
+  function prepareEnding(region = 'okinawa', goal = 0) {
+    return cover(region, goal).ready;
+  }
   function resize(size) {
     if (canvas.width === size && canvas.height === size) return;
     canvas.width = canvas.height = size;
     ctx.imageSmoothingEnabled = false;
   }
-  function photo(target, game) {
+  function photo(target, game, results = false) {
     const { region, goal } = game.japan?.ending ?? {
       region: 'okinawa',
       goal: 0,
     };
-    drawJapanCard(
+    return drawJapanCard(
       target,
       region,
       goal,
       game.endingElapsed,
       game.reducedMotion || game.showEndingResults,
       game.japan?.photoCar ?? game.build,
+      results ? game : undefined,
     );
   }
   function drawJapanCard(
@@ -2356,37 +2383,77 @@ async function makeRenderer(canvas) {
     elapsed = 0,
     reduced = true,
     car,
+    results,
   ) {
-    const g = target.getContext('2d');
-    g.save();
-    g.imageSmoothingEnabled = false;
-    g.scale(target.width / SIZE, target.height / SIZE);
-    const body = projectBody(carArt(car), car?.project);
-    if (a.arrivalCrew) arrival ??= prepareArrival(a.arrivalCrew);
-    drawJapanEnding(
-      g,
-      a,
-      region,
-      goal,
-      elapsed,
-      reduced,
-      body.sideCar,
-      car?.crown && car.id,
-      arrival?.(body, car),
-    );
-    g.restore();
+    const entry = cover(region, goal);
+    const paint = () => {
+      if (target === canvas) resize(PHOTO_SIZE);
+      const g = target.getContext('2d');
+      g.save();
+      g.scale(target.width / SIZE, target.height / SIZE);
+      const body = projectBody(carArt(car), car?.project);
+      if (a.arrivalCrew) arrival ??= prepareArrival(a.arrivalCrew);
+      if (entry.view && arrival) {
+        paintCover ??= coverPainter(arrival.crew);
+        paintCover(
+          g,
+          entry,
+          region,
+          car,
+          body,
+          arrival.model(body, car),
+          elapsed,
+          reduced,
+        );
+        if (car?.crown) drawCrown(g, car.id, 276, 299, 1);
+      } else {
+        drawJapanEnding(
+          g,
+          a,
+          region,
+          goal,
+          elapsed,
+          reduced,
+          body.sideCar,
+          car?.crown && car.id,
+          arrival && ((ctx) => arrival.fallback(ctx, body, car)),
+        );
+      }
+      if (results) drawEndingResults(g, results, scoreText);
+      g.restore();
+    };
+    if (entry.loaded) {
+      requests.delete(target);
+      return paint();
+    }
+    // A slow album choice must never replace a newer one or a restarted drive.
+    const pending = requests.get(target);
+    if (pending?.entry === entry) {
+      pending.paint = paint;
+      return pending.ready;
+    }
+    const request = { entry, paint };
+    requests.set(target, request);
+    request.ready = entry.ready.then(() => {
+      if (requests.get(target) !== request) return;
+      requests.delete(target);
+      request.paint();
+    });
+    if (target !== canvas) {
+      const g = target.getContext('2d');
+      g.fillStyle = '#180c2b';
+      g.fillRect(0, 0, target.width, target.height);
+      const size = target.width / 3;
+      drawSouvenir(g, a.souvenirs, region, goal, size, size, size);
+    }
+    return request.ready;
   }
   return {
     draw(game) {
       if (game.status === 'finished' && game.arrivalTime === undefined) {
-        resize(PHOTO_SIZE);
-        photo(canvas, game);
-        ctx.save();
-        ctx.scale(PHOTO_SIZE / SIZE, PHOTO_SIZE / SIZE);
-        drawEndingResults(ctx, game, text);
-        ctx.restore();
-        return;
+        return photo(canvas, game, true);
       }
+      requests.delete(canvas);
       resize(SIZE);
       activeGame = game;
       if (game.arrivalTime !== undefined) {
@@ -2431,6 +2498,7 @@ async function makeRenderer(canvas) {
       );
     },
     drawJapanCard,
+    prepareEnding,
     drawPaintPreview(target, { id, generation }, livery) {
       const { sideCar, cars, closeup } = carArt({ id, generation, livery });
       const g = target.getContext('2d');
@@ -2502,11 +2570,14 @@ async function makeRenderer(canvas) {
         height,
       );
     },
-    scoreCard(target, game, result) {
+    async scoreCard(target, game, result) {
       if (game.status !== 'finished') return;
       const scene = createCanvas(PHOTO_SIZE, PHOTO_SIZE);
-      photo(scene, { ...game, showEndingResults: true });
-      drawScoreCard(target, scene, result, text);
+      requests.set(target, scene);
+      await photo(scene, { ...game, showEndingResults: true });
+      if (requests.get(target) !== scene) return;
+      requests.delete(target);
+      drawScoreCard(target, scene, result, scoreText);
     },
   };
 }

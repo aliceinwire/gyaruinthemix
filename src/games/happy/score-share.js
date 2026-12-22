@@ -124,7 +124,7 @@ export function createScoreShare(dialog, platform = globalThis.navigator) {
     }
   });
 
-  function open(game, language, render) {
+  async function open(game, language, render) {
     const post = scorePost(game, language);
     if (!post) return;
     clear();
@@ -147,7 +147,9 @@ export function createScoreShare(dialog, platform = globalThis.navigator) {
       retry.onclick = () => open(game, language, render);
     }
     try {
-      render(card, game, post.result);
+      const ready = render(card, game, post.result);
+      if (ready) await ready;
+      if (current !== revision || !dialog.open) return;
       find('share-preview').scrollTop = 0;
       card.toBlob((blob) => {
         if (current !== revision || !dialog.open) return;

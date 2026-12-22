@@ -229,9 +229,16 @@
 }
 #jp-postcard {
   display: block;
-  width: min(100%, 320px);
-  margin: auto;
+  width: 100%;
+  height: auto;
   image-rendering: auto;
+}
+#jp-save-cover {
+  display: block;
+  color: #ffb9dc;
+  padding-block: 12px;
+  text-align: center;
+  font-weight: bold;
 }
 #jp-crossing {
   width: min(164px, 36vw);

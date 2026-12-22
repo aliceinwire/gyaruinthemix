@@ -121,6 +121,11 @@ const phrases = {
     'Salvataggio automatico anche tra le città.',
   ],
   jpHome: ['ただいま、東京', 'Back in Tokyo', 'Di nuovo a Tokyo'],
+  jpSaveCover: [
+    'ポスターを保存（PNG）',
+    'Save poster (PNG)',
+    'Salva poster (PNG)',
+  ],
   jpMovie: ['エンディング', 'Ending', 'Finale'],
   jpEmpty: [
     '1エリア走ると、旅の写真とラジオのおまけがここに残るで',

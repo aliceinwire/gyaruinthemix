@@ -212,6 +212,7 @@ let keys = new Set();
 const pointers = new Map();
 let checkpointSave = null;
 let nextRoadSave = 0;
+let loadingEnding;
 let lastEndingFrame = '',
   lastEndingPhase = '',
   reportKey = '',
@@ -435,7 +436,16 @@ function enterCity() {
   if (run.japan) {
     japan.begin(run, club);
     refreshObjective();
-  } else club.begin(run);
+    const trip = run.japan;
+    if (!trip.connector && run.checkpoint === trip.length - 1) {
+      void renderer.prepareEnding(trip.region);
+      if (trip.goal && trip.objective === trip.region)
+        void renderer.prepareEnding(trip.region, trip.goal);
+    }
+  } else {
+    club.begin(run);
+    if (run.checkpoint === SCENES.length - 1) void renderer.prepareEnding();
+  }
 }
 function beginDrive() {
   hideStamp();
@@ -1012,7 +1022,15 @@ $('pause').addEventListener('click', () => {
 // The mapped island ends at the beach approach. Play the original turn,
 // parking manoeuvre and walk without adding time to the recorded drive.
 function startArrival() {
-  if (run.japan?.ending?.region === 'okinawa' && !run.reducedMotion)
+  const ending = run.japan?.ending;
+  const pending = renderer.prepareEnding(ending?.region, ending?.goal);
+  loadingEnding = pending;
+  pending.then(() => {
+    if (loadingEnding !== pending) return;
+    loadingEnding = null;
+    needsDraw = true;
+  });
+  if (ending?.region === 'okinawa' && !run.reducedMotion)
     run.arrivalTime = BEACH.turn;
 }
 const sunset = () => {
@@ -1294,6 +1312,9 @@ function loop(now) {
   }
   if (
     run.status === 'finished' &&
+    // Let the car pull in while the cover loads. Start the results clock
+    // only once the complete picture can be shown.
+    (run.arrivalTime !== undefined || !loadingEnding) &&
     !$('jp-dialog').open &&
     !shareDialog.open &&
     !overlay &&

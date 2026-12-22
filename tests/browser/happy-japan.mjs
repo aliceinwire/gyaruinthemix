@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { chapters } from '../../src/games/happy/japan.js';
 import { JAPAN_SCENES, SCENES } from '../../src/games/happy/itinerary.js';
 import { SAVE_KEY } from '../../src/games/happy/simulation.js';
@@ -261,6 +262,17 @@ export async function checkHappyJapan(page) {
   await q('jp-album').click();
   assert.ok(await q('jp-postcard').isVisible());
   assert.equal(await q('jp-postcard').evaluate((el) => el.width), 1280);
+  const [poster] = await Promise.all([
+    page.waitForEvent('download'),
+    q('jp-save-cover').click(),
+  ]);
+  const png = await readFile(await poster.path());
+  assert.equal(png.subarray(1, 4).toString(), 'PNG');
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1280, 1280]);
+  assert.match(
+    poster.suggestedFilename(),
+    /^bounce-reactor-[a-z]+-[123]\.png$/,
+  );
   assert.match(await q('jp-radio').innerText(), /ちゃな/);
   await page.locator('#jp-radio button').click();
   assert.match(await q('jp-radio').innerText(), /ありねぇ/);
@@ -504,8 +516,11 @@ export async function checkHappyJapan(page) {
   // A scaled-up road sprite has very few colours, even on a large canvas.
   const portraits = await road.evaluate((canvas) => {
     const g = canvas.getContext('2d');
-    return [205, 277].map((x) => {
-      const patch = g.getImageData((x - 7) * 4, 125 * 4, 14 * 4, 20 * 4);
+    return [
+      [761, 387],
+      [1096, 431],
+    ].map(([x, y]) => {
+      const patch = g.getImageData(x, y, 56, 80);
       return new Set(new Uint32Array(patch.data.buffer)).size;
     });
   });
