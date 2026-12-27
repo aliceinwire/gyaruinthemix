@@ -15,7 +15,7 @@ import {
   step,
 } from '../src/games/happy/simulation.js';
 import { createTour } from '../src/games/happy/tour.js';
-import { TRAFFIC } from '../src/games/happy/traffic.js';
+import { TRAFFIC, passingLaneClear } from '../src/games/happy/traffic.js';
 import { citySave } from './browser/happy-save.mjs';
 
 function memory() {
@@ -41,14 +41,8 @@ function drive(db, trip, stopAt) {
   let lane = 0;
   for (let frame = 0; frame < 28000 && run.status === 'running'; frame++) {
     const before = run.checkpoint;
-    const blocked = TRAFFIC.filter(
-      (car) =>
-        car.passTime > run.progress && car.passTime < run.progress + 1.35,
-    );
-    if (blocked.some((car) => car.lane === lane)) {
-      const free = [-1, 0, 1].filter((l) =>
-        blocked.every((car) => car.lane !== l),
-      );
+    if (!passingLaneClear(run, lane, 1.35)) {
+      const free = [-1, 0, 1].filter((l) => passingLaneClear(run, l, 1.35));
       lane =
         free.sort(
           (a, b) => Math.abs(a - run.lane) - Math.abs(b - run.lane),

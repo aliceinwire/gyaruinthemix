@@ -48,6 +48,9 @@ const widths = [49, 50, 55, 52, 54, 52],
 export const CONTACT_DEPTH = 4.8;
 export const IMPACT_GRACE = 0.55;
 const FOLLOW_GAP = CONTACT_DEPTH * 2;
+const EXCHANGE_GAP = FOLLOW_GAP * 2;
+// Ease through the full closing-speed range (110–155) in half a road second.
+const RATE_CHANGE = 90;
 const HORIZON = 1800;
 const PASS_Z = 22;
 
@@ -74,6 +77,12 @@ function nearby(t, bodies) {
 }
 
 const trafficLinks = new WeakMap();
+function scheduledDepth(car, t, link) {
+  return (
+    PASS_Z + car.relative * (roadTime(car.passTime, link) - roadTime(t, link))
+  );
+}
+
 function trafficDepth(car, t, bodies, offset = 0) {
   const link = trafficLinks.get(bodies);
   // A different chapter can reuse this clock. Vehicles on the discarded
@@ -86,16 +95,13 @@ function trafficDepth(car, t, bodies, offset = 0) {
         car.passTime >= link.start)
   )
     return Infinity;
-  return (
-    PASS_Z +
-    car.relative * (roadTime(car.passTime, link) - roadTime(t, link)) +
-    offset
-  );
+  return scheduledDepth(car, t, link) + offset;
 }
 export function trafficPosition(o, t, bodies) {
   const body = bodies?.get(o.id);
   return {
     ...o,
+    relative: body?.relative ?? o.relative,
     lane: o.lane + (body?.lateral || 0),
     z: trafficDepth(o, t, bodies, body?.depth),
     impact: body?.impact || 0,
@@ -127,6 +133,32 @@ export function trafficOnRoad(t, bodies, scene, next) {
   return visible.filter((car) => car.passTime < scene.end).concat(ahead);
 }
 
+// Integrate the ramp and any remaining time at cruise. Passing cues and
+// the simulation use the same motion, even midway through a speed exchange.
+function closingDistance(car, body, time) {
+  const speed = body?.relative ?? car.relative;
+  const target = body?.targetRelative ?? speed;
+  if (speed === target || time <= 0) return speed * time;
+  const ramp = Math.min(time, Math.abs(target - speed) / RATE_CHANGE);
+  return (
+    speed * ramp +
+    Math.sign(target - speed) * RATE_CHANGE * ramp * ramp * 0.5 +
+    target * (time - ramp)
+  );
+}
+
+export function trafficNearTime(run, car, time, margin) {
+  const body = run.traffic.get(car.id);
+  const link = trafficLinks.get(run.traffic);
+  const ahead = roadTime(time, link) - roadTime(run.progress, link);
+  const depth =
+    trafficDepth(car, run.progress, run.traffic, body?.depth) - PASS_Z;
+  return (
+    depth > closingDistance(car, body, ahead - margin) &&
+    depth < closingDistance(car, body, ahead + margin)
+  );
+}
+
 export function passingLaneClear(run, lane, lookahead, depth = 0) {
   if (run.progress >= 630) return true;
   // Depth covers a fixed gap to a rival. Lookahead covers travel during a pass.
@@ -137,6 +169,7 @@ export function passingLaneClear(run, lane, lookahead, depth = 0) {
       : nearby(run.progress, run.traffic);
   for (const car of cars) {
     const p = trafficPosition(car, run.progress, run.traffic);
+    const body = run.traffic.get(car.id);
     if (
       !p.hidden &&
       Math.abs(p.lane - lane) < 0.8 &&
@@ -145,7 +178,9 @@ export function passingLaneClear(run, lane, lookahead, depth = 0) {
         PLAYER_Z +
           CONTACT_DEPTH +
           depth +
-          (run.traffic.get(car.id)?.approach ?? car.relative) * lookahead
+          (body?.approach != null
+            ? body.approach * lookahead
+            : closingDistance(car, body, lookahead))
     )
       return false;
   }
@@ -169,9 +204,33 @@ function bodyFor(run, id) {
 // Different roads share the same clock, so clear only this drive's approach.
 // Apply the same visibility flag to rendering, collisions and passing cues.
 const trafficRoad = new WeakMap();
-export function prepareTraffic(run) {
+export function prepareTraffic(run, previous = run.progress) {
   const scene = sceneForStage(run.checkpoint, run.routeChoices);
-  trafficLinks.set(run.traffic, roadLink(run, scene));
+  const link = roadLink(run, scene);
+  const oldLink = trafficLinks.get(run.traffic);
+  if (
+    link !== oldLink &&
+    previous < run.progress &&
+    trafficRoad.has(run.traffic)
+  ) {
+    // Keep the whole visible group in order when the same road gains
+    // bridge time. Unseen traffic can still use the new schedule.
+    if (
+      link &&
+      !link.inbound &&
+      !link.crossing &&
+      link.next.start === link.start
+    )
+      for (const car of trafficAt(previous, run.traffic)) bodyFor(run, car.id);
+    for (const [id, body] of run.traffic) {
+      const car = byId.get(id);
+      if (car && !body.hidden)
+        body.depth +=
+          scheduledDepth(car, previous, oldLink) -
+          scheduledDepth(car, previous, link);
+    }
+  }
+  trafficLinks.set(run.traffic, link);
   if (scene && trafficRoad.get(run.traffic) !== scene) {
     trafficRoad.set(run.traffic, scene);
     const gate = exitTime(run, scene);
@@ -182,7 +241,9 @@ export function prepareTraffic(run) {
   }
 }
 export function advanceTraffic(run, dt, previous = run.progress) {
-  prepareTraffic(run);
+  prepareTraffic(run, previous);
+  const link = trafficLinks.get(run.traffic);
+  const travel = roadTime(run.progress, link) - roadTime(previous, link);
   for (const [id, b] of run.traffic) {
     const car = byId.get(id);
     if (
@@ -199,6 +260,13 @@ export function advanceTraffic(run, dt, previous = run.progress) {
     b.approach = undefined;
     b.lateral += (b.velocity * (1 - Math.exp(-1.8 * dt))) / 1.8;
     b.previousDepth = b.depth;
+    if (b.targetRelative != null && travel > 0) {
+      // Keep the shared schedule intact. Only this run accumulates the
+      // difference between the original trajectory and the exchanged one.
+      b.depth += car.relative * travel - closingDistance(car, b, travel);
+      const limit = RATE_CHANGE * travel;
+      b.relative += clamp(b.targetRelative - b.relative, -limit, limit);
+    }
     b.depth += (b.push * (1 - Math.exp(-1.4 * dt))) / 1.4;
     b.velocity *= Math.exp(-1.8 * dt);
     b.push *= Math.exp(-1.4 * dt);
@@ -222,13 +290,46 @@ function previousZ(car, previous, bodies) {
   );
 }
 
+function exchangeSpeeds(run, lead, rear) {
+  const gap = lead.z - rear.z;
+  if (gap > EXCHANGE_GAP || lead.relative <= rear.relative) return;
+  const front = run.traffic.get(lead.id);
+  const back = run.traffic.get(rear.id);
+  if (front?.cooldown > 0 || back?.cooldown > 0) return;
+  // A faster car closes on the player more slowly. Compare targets so
+  // the same pair cannot trade back while their speeds are still changing.
+  const leadTarget = front?.targetRelative ?? lead.relative;
+  const rearTarget = back?.targetRelative ?? rear.relative;
+  if (rearTarget < leadTarget) {
+    const leader = bodyFor(run, lead.id);
+    const follower = bodyFor(run, rear.id);
+    leader.relative = lead.relative;
+    follower.relative = rear.relative;
+    leader.targetRelative = rearTarget;
+    follower.targetRelative = leadTarget;
+    follower.braking = 1;
+  }
+  // Cars can first enter view almost level in different lanes. Hold the
+  // existing gap until the speeds cross, without registering a collision.
+  const minimum = Math.min(FOLLOW_GAP, lead.before - rear.before);
+  if (gap < minimum) {
+    const follower = bodyFor(run, rear.id);
+    follower.previousDepth ??= follower.depth;
+    follower.depth += gap - minimum;
+    rear.z = lead.z - minimum;
+  }
+}
+
 function followTraffic(run, previous) {
   const cars = trafficAt(run.progress, run.traffic);
   if (cars.length < 2) return;
   // Resolve from front to back, in the order before this step. A ripple of
   // braking can reach several cars, including one pushed into another lane.
-  for (const car of cars) car.before = previousZ(car, previous, run.traffic);
+  for (const car of cars)
+    car.before = previousZ(byId.get(car.id), previous, run.traffic);
   cars.sort((a, b) => b.before - a.before);
+  for (let i = 1; i < cars.length; i++)
+    exchangeSpeeds(run, cars[i - 1], cars[i]);
   const roadWidth = profileAtTime(run.progress, run.routeChoices).width;
   function separate(car, lead, pushed) {
     const gap = lead.z - car.z;
@@ -242,7 +343,7 @@ function followTraffic(run, previous) {
     body.depth += shift;
     moving.z += shift;
     if (!pushed) {
-      body.braking = 0.25;
+      body.braking = Math.max(body.braking || 0, 0.25);
       body.approach = run.traffic.get(lead.id)?.approach ?? lead.relative;
     }
     if (gap < CONTACT_DEPTH) body.impact = 0.45;
@@ -289,7 +390,7 @@ export function resolveRivalTraffic(run, duel, z, roadWidth) {
     body.cooldown = IMPACT_GRACE;
     body.impact = 0.45;
     body.velocity = (side ? away : direction) * 1.2;
-    body.push = (forward * car.relative * run.speed) / 340;
+    body.push = (forward * p.relative * run.speed) / 340;
     duel.trafficHit = {
       at: run.elapsed,
       side: side ? away : 0,
@@ -325,7 +426,7 @@ export function resolveTraffic(run, previous) {
       if (b.cooldown <= 0) {
         b.cooldown = IMPACT_GRACE;
         b.velocity -= side * 1.7;
-        b.push += (Math.sign(dz) || 1) * o.relative * (run.speed / 340) * 0.8;
+        b.push += (Math.sign(dz) || 1) * p.relative * (run.speed / 340) * 0.8;
         b.impact = 0.45;
         run.velocity += side * 1.4;
         run.speed *= 0.45;

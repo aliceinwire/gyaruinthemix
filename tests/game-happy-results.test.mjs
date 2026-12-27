@@ -13,7 +13,7 @@ import {
   validSave,
   END,
 } from '../src/games/happy/simulation.js';
-import { TRAFFIC } from '../src/games/happy/traffic.js';
+import { passingLaneClear } from '../src/games/happy/traffic.js';
 import { scorePost } from '../src/games/happy/score-share.js';
 import { LEGS, state as boatState } from '../src/games/happy/boat.js';
 import { controlAt, CONTROL_WINDOWS } from '../src/games/happy/controls.js';
@@ -156,10 +156,7 @@ test('all city scores and times reconcile exactly after a complete journey', () 
   const run = drive();
   let lane = 0;
   for (let n = 0; n < 120000 && run.status === 'running'; n++) {
-    const cars = TRAFFIC.filter(
-        (o) => o.passTime > run.progress && o.passTime < run.progress + 1.3,
-      ),
-      free = [-1, 0, 1].filter((a) => !cars.some((o) => o.lane === a));
+    const free = [-1, 0, 1].filter((a) => passingLaneClear(run, a, 1.3));
     if (free.length && !free.includes(lane))
       lane = free.sort(
         (a, b) => Math.abs(a - run.lane) - Math.abs(b - run.lane),

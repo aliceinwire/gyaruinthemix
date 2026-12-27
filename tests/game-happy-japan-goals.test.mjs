@@ -12,6 +12,7 @@ import { createGarage } from '../src/games/happy/garage.js';
 import { createTour } from '../src/games/happy/tour.js';
 import { createRally } from '../src/games/happy/rally.js';
 import { step } from '../src/games/happy/simulation.js';
+import { passingLaneClear } from '../src/games/happy/traffic.js';
 
 function setup() {
   const data = new Map();
@@ -180,12 +181,15 @@ test('actual teammates and relay drivers must pass before checkpoint settlement'
     run.build = { ...run.build, engine: ENGINES.twinScroll, draftKit: true };
     for (let i = 0; i < 3200 && run.checkpoint === 3; i++) {
       const d = run.duel;
-      const lane =
+      let lane =
         d?.phase === 'ready'
           ? d.draftLane + (d.passDirection === 'right' ? 1 : -1)
           : ['chase', 'drafting'].includes(d?.phase)
             ? d.lane
             : Math.round(run.lane);
+      // Keep steering through traffic between the winning pass and the exit.
+      if (d?.phase === 'won' && !passingLaneClear(run, lane, 1.35))
+        lane = [0, -1, 1].find((l) => passingLaneClear(run, l, 1.35)) ?? lane;
       step(run, { steer: (lane - run.lane) * 7 - run.velocity * 0.5 }, 1 / 60);
       run.rivalVictory = null;
     }
