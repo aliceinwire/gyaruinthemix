@@ -147,8 +147,9 @@ export async function checkHappyRoutes(page, { output }) {
         traffic.progress = now;
         if (now >= fork.time) traffic.routeChoices[fork.id] = 1;
         advanceTraffic(traffic, 0.1, previous);
+        // Leave time for cars nudged sideways by a rival to clear the lane.
         const free = [lane, 0, -1, 1].find((l) =>
-          passingLaneClear(traffic, l, 1.5),
+          passingLaneClear(traffic, l, 1.1),
         );
         const target =
           now >= fork.time - 2 && now <= fork.time + 0.2 ? 1 : (free ?? lane);
