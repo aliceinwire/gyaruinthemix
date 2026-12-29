@@ -11,7 +11,7 @@ import {
   saveRun,
   END,
 } from '../src/games/happy/simulation.js';
-import { TRAFFIC } from '../src/games/happy/traffic.js';
+import { TRAFFIC, passingLaneClear } from '../src/games/happy/traffic.js';
 import {
   SCENES,
   point,
@@ -172,12 +172,7 @@ test('a complete drive reaches every checkpoint and both crossings with finite s
     checkpoints = new Set();
   let lane = 0;
   for (let i = 0; i < 120000 && run.status === 'running'; i++) {
-    const approaching = TRAFFIC.filter(
-      (o) => o.passTime > run.progress && o.passTime < run.progress + 1.3,
-    );
-    const available = [-1, 0, 1].filter(
-      (a) => !approaching.some((o) => o.lane === a),
-    );
+    const available = [-1, 0, 1].filter((a) => passingLaneClear(run, a, 1.3));
     if (available.length && !available.includes(lane))
       lane = available.sort(
         (a, b) => Math.abs(a - run.lane) - Math.abs(b - run.lane),

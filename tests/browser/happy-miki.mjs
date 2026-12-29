@@ -95,14 +95,17 @@ export async function checkHappyMiki(page) {
         assert.doesNotMatch(await cue.innerText(), /Swipe|←|→/);
         assert.match(await meter.getAttribute('data-level'), /^[0-2]$/);
       } else await untilCue(/In Miki’s draft/);
-      await untilCue(/Swipe left to pass/);
-      assert.equal(await meter.getAttribute('data-level'), '3');
       if (bump) {
-        const health = await page.locator('#health').evaluate((el) => el.value);
+        // Start boosting in the draft so we hit Miki before she reaches traffic.
         const box = await road.boundingBox();
         await send('touchStart', [
           { x: box.x + box.width / 2, y: box.y + box.height / 2 },
         ]);
+      }
+      await untilCue(/Swipe left to pass/);
+      assert.equal(await meter.getAttribute('data-level'), '3');
+      if (bump) {
+        const health = await page.locator('#health').evaluate((el) => el.value);
         await untilCue(/Bumper hit/);
         await send('touchEnd');
         assert.ok(

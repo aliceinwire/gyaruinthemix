@@ -4,21 +4,21 @@ import { profileStorage } from './profile-storage.js';
 import { chargeTank } from './rally.js';
 import { applyRebuildBonus } from './rebuild.js';
 import { NAV, PLAYER_Z } from './route.js';
-import { TRAFFIC, passingLaneClear } from './traffic.js';
+import { TRAFFIC, passingLaneClear, trafficNearTime } from './traffic.js';
 
 const flight = 2.9;
 const minLaunchSpeed = 535;
 const lanes = [-1, 0, 1];
 const laneName = (lane, t) => t(['left', 'middleLane', 'right'][lane + 1]);
 
-// Check the scheduled car and any displacement from a collision.
+// Include cars displaced by impacts or changing speed on the approach.
 function clear(run, lane, time) {
   return !TRAFFIC.some((car) => {
     const body = run.traffic.get(car.id);
     return (
       !body?.hidden &&
       Math.abs(car.lane + (body?.lateral || 0) - lane) < 0.8 &&
-      Math.abs(car.passTime + (body?.depth || 0) / car.relative - time) < 0.7
+      trafficNearTime(run, car, time, 0.7)
     );
   });
 }

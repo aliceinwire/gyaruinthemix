@@ -38,7 +38,7 @@ import { LANDMARKS } from '../src/games/happy/landmarks.js';
 import { cityProfile } from '../src/games/happy/city-profiles.js';
 import { fixture } from '../src/games/happy/signage.js';
 import { scorePost } from '../src/games/happy/score-share.js';
-import { TRAFFIC } from '../src/games/happy/traffic.js';
+import { passingLaneClear } from '../src/games/happy/traffic.js';
 
 test('each city exit leads into its signed destination, checkpoint and streetscape', () => {
   for (const fork of CITY_JUNCTIONS) {
@@ -255,12 +255,8 @@ test('a driven alternate route carries its actual stops and totals onto the Ishi
     );
     if (choice) lane = 0.85;
     else {
-      const approaching = TRAFFIC.filter(
-        (car) =>
-          car.passTime > run.progress && car.passTime < run.progress + 1.35,
-      );
       const lanes = run.exitSign ? [-1, 0] : [-1, 0, 1];
-      const free = lanes.filter((l) => !approaching.some((c) => c.lane === l));
+      const free = lanes.filter((l) => passingLaneClear(run, l, 1.35));
       if (free.length && !free.includes(lane))
         lane = free.sort(
           (a, b) => Math.abs(a - run.lane) - Math.abs(b - run.lane),

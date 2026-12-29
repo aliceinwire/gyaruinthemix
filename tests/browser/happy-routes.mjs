@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { cityNamed } from '../../src/games/happy/itinerary.js';
-import { TRAFFIC } from '../../src/games/happy/traffic.js';
+import { createRun } from '../../src/games/happy/simulation.js';
+import {
+  advanceTraffic,
+  passingLaneClear,
+} from '../../src/games/happy/traffic.js';
 import { FORKS } from '../../src/games/happy/navigation.js';
 import { citySave } from './happy-save.mjs';
 
@@ -127,6 +131,8 @@ export async function checkHappyRoutes(page, { output }) {
     );
     await page.locator('#control-mode').selectOption('gestures');
     let lane = 0;
+    // Track moving cars on the same road clock as the browser driver.
+    let traffic = createRun(citySave(cityNamed(origin).index));
     async function driveTo(time) {
       const road = page.locator('#happy-road');
       await road.scrollIntoViewIfNeeded();
@@ -137,11 +143,13 @@ export async function checkHappyRoutes(page, { output }) {
       await advanceUntil(async () => {
         const now = await progress();
         if (now >= time) return true;
-        const traffic = TRAFFIC.filter(
-          (car) => car.passTime > now - 0.2 && car.passTime < now + 1.5,
-        );
+        const previous = traffic.progress;
+        traffic.progress = now;
+        if (now >= fork.time) traffic.routeChoices[fork.id] = 1;
+        advanceTraffic(traffic, 0.1, previous);
+        // Leave time for cars nudged sideways by a rival to clear the lane.
         const free = [lane, 0, -1, 1].find((l) =>
-          traffic.every((car) => car.lane !== l),
+          passingLaneClear(traffic, l, 1.1),
         );
         const target =
           now >= fork.time - 2 && now <= fork.time + 0.2 ? 1 : (free ?? lane);
@@ -163,6 +171,9 @@ export async function checkHappyRoutes(page, { output }) {
     await page.reload();
     await page.locator('#resume:not([disabled])').click();
     lane = 0;
+    traffic = createRun(
+      citySave(scene.index, { routeChoices: { [fork.id]: 1 } }),
+    );
     assert.equal(await page.locator('#city-place').textContent(), district);
     const places =
       destination === 'UJI'
