@@ -131,6 +131,7 @@ test('migrates local edits, circle totals, and reactions once', () => {
   assert.equal(copy.users[0].name, 'test');
   assert.equal(copy.users[0].extra[0][1], 'Answer');
   assert.equal(copy.posts[0].img, 'data:image/webp;base64,AAA');
+  assert.ok(copy.accounts.every((a) => a.album.length === 0));
   assert.equal(copy.language, 'en');
   assert.deepEqual(copy.accounts[0].following, [2, 4]);
   assert.deepEqual(Model.followers(copy), [1, 3]);
@@ -140,6 +141,109 @@ test('migrates local edits, circle totals, and reactions once', () => {
   assert.equal(memberCount(copy, copy.circles[1]), 104);
   const persisted = JSON.parse(JSON.stringify(copy));
   assert.deepEqual(Model.upgrade(persisted, 800), copy);
+});
+
+test('portrait presets and album covers stay independent of profile edits', () => {
+  const s = seed();
+  assert.deepEqual(
+    Model.portraits,
+    Array.from({ length: 9 }, (_, id) => Model.photo(`av${id}`)),
+  );
+  assert.deepEqual(
+    s.users.map((u) => u.picture),
+    Model.portraits,
+  );
+  s.users[0].picture = 'data:image/webp;base64,AAA';
+  assert.equal(Model.portraits[0], Model.photo('av0'));
+  assert.deepEqual(
+    s.accounts.map((a) => a.album),
+    [['p1', 'p6'], ['p1'], [], ['p2'], ['p4'], ['p5'], [], [], []],
+  );
+  assert.equal(Model.album(s)[0], s.posts[0]);
+  assert.equal(Model.album(s, 1)[0], s.posts[0]);
+});
+
+test('existing accounts update only original defaults and skip replaced photos once', () => {
+  const s = seed(100);
+  for (const a of s.accounts) delete a.album;
+  s.current = 1;
+  s.users[0].bio = '平成強めギャル♡ DJ練習中！';
+  s.users[0].hobby = 'パラパラ';
+  s.users[1].style = '平成ギャル';
+  s.users[1].bio = 'うちのプロフ';
+  s.users[1].picture = 'data:image/webp;base64,AAA';
+  s.posts[0].img = 'data:image/webp;base64,BBB';
+  s.posts[0].savedBy.push(1);
+  s.posts = s.posts.filter((p) => p.id !== 'p2');
+  const updated = Model.upgrade(s);
+  assert.equal(updated.users[0].bio, seed().users[0].bio);
+  assert.equal(updated.users[0].hobby, 'パラパラ');
+  assert.equal(updated.users[1].style, '平成強めギャル');
+  assert.equal(updated.users[1].bio, 'うちのプロフ');
+  assert.equal(updated.users[1].picture, 'data:image/webp;base64,AAA');
+  assert.deepEqual(updated.accounts[0].album, ['p6']);
+  assert.deepEqual(updated.accounts[3].album, []);
+  assert.deepEqual(Model.album(updated), []);
+  assert.ok(belongs(updated, updated.posts[0], 'saved'));
+  assert.ok(Model.addPhoto(updated, 'p1'));
+  assert.equal(Model.album(updated)[0].img, 'data:image/webp;base64,BBB');
+  updated.users[1].style = '平成ギャル';
+  updated.current = 0;
+  assert.ok(Model.removePhoto(updated, 'p6'));
+  assert.deepEqual(Model.upgrade(JSON.parse(JSON.stringify(updated))), updated);
+});
+
+test('album edits move covers without duplicates or changes to other members or bookmarks', () => {
+  const s = seed();
+  const p = s.posts.find((post) => post.id === 'p2');
+  assert.ok(Model.addPhoto(s, p.id));
+  assert.equal(Model.album(s)[0], p);
+  assert.equal(belongs(s, p, 'saved'), false);
+  assert.ok(Model.addPhoto(s, 'p6'));
+  assert.ok(Model.addPhoto(s, 'p6'));
+  assert.deepEqual(s.accounts[0].album, ['p6', 'p2', 'p1']);
+  toggle(p.savedBy, 0);
+  assert.ok(Model.removePhoto(s, p.id));
+  assert.ok(belongs(s, p, 'saved'));
+  assert.equal(Model.removePhoto(s, p.id), false);
+  assert.ok(Model.removePhoto(s, 'p1'));
+  assert.deepEqual(s.accounts[0].album, ['p6']);
+  assert.deepEqual(s.accounts[1].album, ['p1']);
+  assert.deepEqual(Model.album(s, 3), [p]);
+});
+
+test('replacing the image on a post does not replace a photo in anyone’s album', () => {
+  const s = seed();
+  const p = s.posts[0];
+  toggle(p.savedBy, 1);
+  Model.pruneAlbums(s, p.id);
+  p.img = 'data:image/webp;base64,BBB';
+  assert.deepEqual(s.accounts[0].album, ['p6']);
+  assert.deepEqual(Model.album(s, 1), []);
+  assert.deepEqual(p.savedBy, [1]);
+  assert.ok(Model.addPhoto(s, p.id));
+  assert.equal(Model.album(s)[0].img, p.img);
+});
+
+test('albums reject missing and text-only posts and prune stale entries for all members', () => {
+  const s = seed();
+  assert.equal(Model.addPhoto(s, 'unknown'), false);
+  assert.equal(Model.addPhoto(s, 'p3'), false);
+  assert.deepEqual(Model.album(s, 99), []);
+  assert.deepEqual(s.accounts[0].album, ['p1', 'p6']);
+  s.posts[0].img = '';
+  s.posts = s.posts.filter((p) => p.id !== 'p5');
+  assert.deepEqual(Model.album(s, 1), []);
+  Model.pruneAlbums(s);
+  assert.deepEqual(s.accounts[0].album, ['p6']);
+  assert.deepEqual(s.accounts[1].album, []);
+  assert.deepEqual(s.accounts[5].album, []);
+  s.current = 6;
+  assert.ok(Model.addPhoto(s, 'p6'));
+  assert.ok(dissolve(s, 'dj'));
+  assert.deepEqual(s.accounts[0].album, []);
+  assert.deepEqual(s.accounts[6].album, []);
+  assert.deepEqual(s.accounts[4].album, ['p4']);
 });
 
 test('switching demo members keeps saved posts and social actions separate', () => {

@@ -18,13 +18,13 @@ export const Model = (() => {
       'rinachi',
       'pink',
       'flower',
-      '平成強めギャル♡ DJ練習中！',
+      'ヒョウ柄の勝負服でDJ♡ 175BPMで跳ねよ！',
       '平成強めギャル',
       '東京',
       '7年目',
       'd.i.a',
       'おーりとーりギャル',
-      'DJ、パラパラ、プリ帳作り',
+      'パラパラ、ハードバウンスの曲作り、d.i.aのベルト集め',
       'ハイビスカス',
       '今日も全力で盛る！',
     ],
@@ -33,13 +33,13 @@ export const Model = (() => {
       'miitan',
       'honey',
       'heart',
-      'プリ帳は宝物♡ ギャル友募集中！',
-      '平成ギャル',
+      '盛り髪もキラキラのロングネイルも映る角度で、もう一枚♡',
+      '平成強めギャル',
       '東京',
       '8年目',
       'EGOIST',
       'Butterfly',
-      'プリクラ、盛り髪',
+      'DJ、プリの落書き、映画のワンシーンみたいなセットを組んで撮影',
       '平成デコ',
       '盛れたもん勝ち！',
     ],
@@ -149,8 +149,9 @@ export const Model = (() => {
       '気分でいこっ',
     ],
   ];
-  function seed(time = Date.now()) {
-    const users = people.map(
+  const portraits = people.map((_, id) => photo(`av${id}`));
+  function profiles() {
+    return people.map(
       ([name, handle, theme, sticker, bio, ...answers], id) => ({
         id,
         name,
@@ -158,13 +159,16 @@ export const Model = (() => {
         theme,
         sticker,
         bio,
-        picture: photo(`av${id}`),
+        picture: portraits[id],
         extra: [],
         ...Object.fromEntries(
           Object.keys(labels).map((k, i) => [k, answers[i]]),
         ),
       }),
     );
+  }
+  function seed(time = Date.now()) {
+    const users = profiles();
     const circles = [
       [
         'heisei',
@@ -436,8 +440,7 @@ export const Model = (() => {
     else list.unshift(id);
     return i < 0;
   }
-  function upgrade(s, now = Date.now()) {
-    if (s.accounts) return s;
+  function upgradeAccounts(s, now) {
     const extraCircles = [
       [],
       ['nail', 'deco'],
@@ -504,7 +507,66 @@ export const Model = (() => {
       body,
       replies: [],
     }));
+  }
+  function upgrade(s, now = Date.now()) {
+    if (!s.accounts) upgradeAccounts(s, now);
+    if (s.accounts.every((a) => a.album)) return s;
+    const oldProfiles = [
+      { bio: '平成強めギャル♡ DJ練習中！', hobby: 'DJ、パラパラ、プリ帳作り' },
+      {
+        bio: 'プリ帳は宝物♡ ギャル友募集中！',
+        style: '平成ギャル',
+        hobby: 'プリクラ、盛り髪',
+      },
+    ];
+    const defaults = profiles();
+    const samples = {
+      0: { p1: 'puri', p6: 'deck' },
+      1: { p1: 'puri' },
+      3: { p2: 'nails' },
+      4: { p4: 'look' },
+      5: { p5: 'flip' },
+    };
+    for (const u of s.users) {
+      const account = s.accounts[u.id];
+      if (account.album) continue;
+      for (const [key, old] of Object.entries(oldProfiles[u.id] || {})) {
+        if (u[key] === old) u[key] = defaults[u.id][key];
+      }
+      // A sample post may now contain a member's own upload.
+      account.album = Object.entries(samples[u.id] || {})
+        .filter(([id, img]) =>
+          s.posts.some((p) => p.id === id && p.img === photo(img)),
+        )
+        .map(([id]) => id);
+    }
     return s;
+  }
+  function album(s, uid = s.current) {
+    const photos = new Map(s.posts.filter((p) => p.img).map((p) => [p.id, p]));
+    return (s.accounts[uid]?.album || [])
+      .map((id) => photos.get(id))
+      .filter(Boolean);
+  }
+  function addPhoto(s, id) {
+    const account = s.accounts[s.current];
+    if (!account || !s.posts.some((p) => p.id === id && p.img)) return false;
+    account.album = [id, ...account.album.filter((k) => k !== id)];
+    return true;
+  }
+  function removePhoto(s, id) {
+    const ids = s.accounts[s.current]?.album;
+    const index = ids?.indexOf(id) ?? -1;
+    if (index === -1) return false;
+    ids.splice(index, 1);
+    return true;
+  }
+  function pruneAlbums(s, replacedId) {
+    const photos = new Set(
+      s.posts.filter((p) => p.img && p.id !== replacedId).map((p) => p.id),
+    );
+    for (const a of s.accounts)
+      a.album = a.album.filter((id) => photos.has(id));
   }
   function followers(s, uid = s.current) {
     return s.users
@@ -535,6 +597,7 @@ export const Model = (() => {
       return false;
     s.circles = s.circles.filter((c) => c.id !== id);
     s.posts = s.posts.filter((p) => p.circle !== id);
+    pruneAlbums(s);
     for (const a of s.accounts) a.joined = a.joined.filter((k) => k !== id);
     return true;
   }
@@ -606,6 +669,11 @@ export const Model = (() => {
   return {
     storeState,
     upgrade,
+    portraits,
+    album,
+    addPhoto,
+    removePhoto,
+    pruneAlbums,
     members,
     followers,
     visit,
