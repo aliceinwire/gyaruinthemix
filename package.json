@@ -31,6 +31,7 @@
   "dependencies": {
     "@fastify/rate-limit": "11.2.0",
     "fastify": "5.12.5",
+    "sharp": "0.35.4",
     "stripe": "22.6.2"
   },
   "devDependencies": {
@@ -39,7 +40,6 @@
     "eslint": "10.11.0",
     "music-metadata": "12.3.5",
     "prettier": "3.6.2",
-    "prettier-plugin-astro": "0.14.1",
-    "sharp": "0.35.4"
+    "prettier-plugin-astro": "0.14.1"
   }
 }

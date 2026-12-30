@@ -237,6 +237,17 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(set(plan["changes"]), set(setup.MANAGED_ENV))
         self.assertFalse(any(call[0] == "docker" and call[1][0] == "pull" for call in fixture.calls))
 
+    def test_audio_setup_preserves_the_optional_community_service(self):
+        with tempfile.TemporaryDirectory() as folder:
+            compose = Path(folder) / "docker-compose.yml"
+            compose.write_text(CANONICAL)
+            subprocess.run(["git", "apply", str(ROOT / "deploy/bouncer/community.patch")],
+                           check=True, cwd=folder)
+            installed = compose.read_text()
+            self.assertIn("COMMUNITY_ENABLED:", installed)
+            self.assertIn(setup.update.COMMUNITY, installed)
+            self.assertEqual(setup.merge_compose(installed, CANONICAL), installed)
+
     def test_plan_distinguishes_deployment_root_private_music_and_one_shot_helper(self):
         fixture = self.fixture()
         fixture.show_plan(fixture.plan())

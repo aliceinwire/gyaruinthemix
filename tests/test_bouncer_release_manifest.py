@@ -25,7 +25,7 @@ class ManifestUpdater(FakeUpdater):
         if args[:2] == ("image", "inspect") and "@" in args[2]:
             name = args[2].removeprefix(module.REGISTRY).split("@")[0]
             entry = self.release["components"][name]
-            service = {"web": module.WEB, "web-api": module.WEB, "api": module.API, "game-audio": module.AUDIO}.get(name)
+            service = {"web": module.WEB, "web-api": module.WEB, "api": self.api_service, "game-audio": module.AUDIO}.get(name)
             image = {"Id": self.desired[service] if service else self.packager_image,
                      "RepoDigests": [module.REGISTRY + name + "@" + entry["digest"]],
                      "Config": {"Labels": {
@@ -59,6 +59,13 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(updater.packaged_images, [updater.packager_image])
         self.assertEqual(json.loads(updater.state_path.read_text())["revision"], "f" * 40)
         self.assertTrue(all("@sha256:" in reference for reference in updater.pulls[1:]))
+
+    def test_community_without_checkout_selects_the_api_component(self):
+        updater = self.manifest_updater(community=True)
+        updater.run()
+        self.assertEqual(updater.activations[0][1], updater.desired)
+        self.assertIn(module.REGISTRY + "api@" + updater.release["components"]["api"]["digest"], updater.pulls)
+        self.assertNotIn(module.API, updater.desired)
 
     def test_bad_manifest_cannot_activate_a_partial_release(self):
         for field in ("digest", "revision", "input"):

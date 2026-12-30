@@ -28,6 +28,9 @@ assert.deepEqual(
     .sort(),
   [
     service,
+    ...(process.env.COMMUNITY_ENABLED === 'true'
+      ? ['gyaruinthemix-community']
+      : []),
     ...(process.env.GAME_AUDIO_ENABLED === 'true'
       ? ['gyaruinthemix-game-audio']
       : []),

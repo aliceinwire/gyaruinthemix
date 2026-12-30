@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 114" width="180" height="114">
+<defs>
+  <g id="spot">
+    <path fill="#ea1466" fill-opacity=".54" d="M-15-5Q-9-16 2-11Q16-14 15-2Q13 8 1 11Q-13 15-15-5"/>
+    <path fill="#1d0c17" d="M-6-12Q-2-13 1-10Q2-8-5-7Q-9-7-10-1Q-12 2-8 5Q-7 9-11 9Q-19 6-18 1Q-20-5-14-7Q-13-11-6-12M6-13Q9-15 13-11Q18-10 17-6Q21 0 15 3Q11 4 11-1Q12-5 8-6Q4-7 6-13M-2 7Q5 8 9 5Q14 3 14 7Q12 13 6 11Q1 15-4 12Q-8 10-2 7"/>
+  </g>
+  <g id="fleck" fill="#1d0c17">
+    <path d="M-5 2Q-8-3-3-4Q1-7 4-4Q7 1 2 1Q-1 5-5 2"/><ellipse cx="-3" cy="8" rx="2" ry="1.6"/>
+  </g>
+</defs>
+<use href="#spot" transform="translate(8 16) rotate(-45) scale(0.93 1)"/>
+<use href="#spot" transform="translate(188 16) rotate(-45) scale(0.93 1)"/>
+<use href="#spot" transform="translate(48 23) rotate(45) scale(1.05 1.25)"/>
+<use href="#spot" transform="translate(87 4) rotate(-22) scale(1 0.88)"/>
+<use href="#spot" transform="translate(87 118) rotate(-22) scale(1 0.88)"/>
+<use href="#spot" transform="translate(105 31) rotate(135) scale(1.05 0.81)"/>
+<use href="#spot" transform="translate(130 5) rotate(9) scale(0.92 0.76)"/>
+<use href="#spot" transform="translate(130 119) rotate(9) scale(0.92 0.76)"/>
+<use href="#spot" transform="translate(156 21) rotate(-35) scale(1.07 1)"/>
+<use href="#spot" transform="translate(8 56) rotate(20) scale(1.3 1.06)"/>
+<use href="#spot" transform="translate(188 56) rotate(20) scale(1.3 1.06)"/>
+<use href="#spot" transform="translate(50 60) rotate(-48) scale(0.85 1)"/>
+<use href="#spot" transform="translate(78 58) rotate(54) scale(1.08 0.9)"/>
+<use href="#spot" transform="translate(124 57) rotate(156) scale(1.07 1)"/>
+<use href="#spot" transform="translate(161 52) rotate(22) scale(0.7 0.85)"/>
+<use href="#spot" transform="translate(28 92) rotate(69) scale(0.93 1.21)"/>
+<use href="#spot" transform="translate(61 91) rotate(41) scale(0.83 1)"/>
+<use href="#spot" transform="translate(102 88) rotate(-19) scale(1.13 0.94)"/>
+<use href="#spot" transform="translate(154 89) rotate(-48) scale(1.36 1.2)"/>
+<use href="#fleck" transform="translate(28 3) rotate(28) scale(.88)"/>
+<use href="#fleck" transform="translate(73 28) rotate(73) scale(.88)"/>
+<use href="#fleck" transform="translate(28 34) rotate(28) scale(.88)"/>
+<use href="#fleck" transform="translate(96 68) rotate(96) scale(.88)"/>
+<use href="#fleck" transform="translate(133 31) rotate(133) scale(.88)"/>
+<use href="#fleck" transform="translate(6 83) rotate(6) scale(.88)"/>
+<use href="#fleck" transform="translate(126 86) rotate(126) scale(.88)"/>
+</svg>

@@ -27,6 +27,7 @@ export function testScopes(path) {
     )
   )
     return ['deployment'];
+  if (/\/(?:gyaru-)?community[.-]/.test(path)) return ['api', 'site'];
   if (/\/game-/.test(path)) return ['game'];
   if (/\/audio-/.test(path)) return ['audio', 'packager'];
   if (
@@ -82,6 +83,11 @@ export function classify(path) {
       'site',
       ...(/streaming-guidelines|\/urls.mjs$/.test(path) ? ['game'] : []),
     ]);
+  if (path.startsWith('public/community/'))
+    return affected(
+      path === 'public/community/model.js' ? [...web, 'api'] : web,
+      ['site', 'api'],
+    );
   if (
     path.startsWith('assets/originals/') ||
     path === 'scripts/images.mjs' ||

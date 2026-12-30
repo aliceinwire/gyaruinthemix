@@ -190,6 +190,10 @@ def _merge_compose(installed, canonical):
                 earlier = re.sub(r"^    volumes:\n(?:      [^\n]*\n)+", "", variant, flags=re.M)
                 recognized.add(normalized(earlier.replace("GYARUINTHEMIX_WEB_MEMORY_LIMIT:-128m",
                                                          "GYARUINTHEMIX_WEB_MEMORY_LIMIT:-64m")))
+            # Accept the optional community service without changing its configuration.
+            anchor = "      GAME_AUDIO_ENABLED: ${GAME_AUDIO_ENABLED:-false}\n"
+            recognized.update(variant.replace(anchor, anchor + "      COMMUNITY_ENABLED: ${COMMUNITY_ENABLED:-false}\n")
+                              for variant in tuple(recognized) if anchor in variant)
         if name == API and target.count(API_MEMBERSHIP_BLOCK) == 1:
             recognized.add(normalized(target.replace(API_MEMBERSHIP_BLOCK, "", 1)))
         if normalized(actual) not in recognized:

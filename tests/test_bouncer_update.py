@@ -13,10 +13,12 @@ spec.loader.exec_module(module)
 
 
 class FakeUpdater(module.Updater):
-    def __init__(self, directory, mode="payment_links", audio=False, **kwargs):
+    def __init__(self, directory, mode="payment_links", audio=False, community=False, **kwargs):
         super().__init__(directory, **kwargs)
         self.mode = mode
         self.services = [module.WEB, module.API] if mode == "api" else [module.WEB]
+        if community:
+            self.services.append(module.COMMUNITY)
         if audio:
             self.services.append(module.AUDIO)
         self.packages = 0
@@ -48,6 +50,11 @@ class FakeUpdater(module.Updater):
                          "environment": {"GAME_AUDIO_ENABLED": "true" if audio else "false"}},
             module.API: {"image": module.REGISTRY + "api:main"},
         }}
+        self.api_service = module.API if mode == "api" else module.COMMUNITY
+        if community:
+            self.config["services"][module.WEB]["environment"]["COMMUNITY_ENABLED"] = "true"
+            self.config["services"][module.COMMUNITY] = {"image": module.REGISTRY + "api:main"}
+            self.desired[module.COMMUNITY] = self.desired[self.api_service]
         if audio:
             (self.directory / "gyaruinthemix/assets/music").mkdir(parents=True, exist_ok=True)
             key = self.directory / "signing-key-fixture"
@@ -95,7 +102,7 @@ class FakeUpdater(module.Updater):
                     "org.opencontainers.image.revision": self.packager_revision,
                     module.PACKAGER_ROLE: self.packager_role,
                 }}}])
-            name = {module.REGISTRY + "api": module.API,
+            name = {module.REGISTRY + "api": self.api_service,
                     module.REGISTRY + "game-audio": module.AUDIO}.get(args[2].split(":", 1)[0], module.WEB)
             return json.dumps([{"Id": self.desired[name], "Config": {"Labels": {
                 "org.opencontainers.image.source": self.source,
@@ -109,7 +116,7 @@ class FakeUpdater(module.Updater):
             if self.image_override:
                 self.config["services"][module.WEB]["image"] = self.image_override
             return json.dumps(self.config)
-        if args[:2] == ("ps", "-q") and args[2] in (module.WEB, module.API, module.AUDIO):
+        if args[:2] == ("ps", "-q") and args[2] in self.services:
             return args[2] if args[2] in self.current else ""
         if args[0] == "ps":
             return "\n".join(self.services + ([module.API] if self.extra_api else []) + ([module.AUDIO] if self.extra_audio else []))
@@ -148,6 +155,35 @@ class UpdaterTests(unittest.TestCase):
         updater.run()
         self.assertEqual(set(updater.activations[0][1]), {module.WEB, module.API})
         self.assertIn("checkout-api", updater.compose_args)
+
+    def test_community_shares_the_prepared_api_image_with_optional_checkout(self):
+        for mode in ("payment_links", "api"):
+            with self.subTest(mode=mode):
+                updater = self.updater(mode=mode, community=True)
+                updater.run()
+                self.assertIn("community", updater.compose_args)
+                self.assertEqual("checkout-api" in updater.compose_args, mode == "api")
+                self.assertEqual(updater.pulls.count(module.REGISTRY + "api:main"), 1)
+                self.assertEqual(updater.activations[0][1], updater.desired)
+
+    def test_community_rolls_back_with_the_rest_of_the_website(self):
+        updater = self.updater(mode="api", audio=True, community=True)
+        updater.fail_new = True
+        with self.assertRaisesRegex(module.UpdateError, "Previous images restored"):
+            updater.run()
+        self.assertEqual(updater.activations[1][1], updater.current)
+        self.assertEqual(updater.read_website_state(updater.services)["rejected"], updater.desired)
+
+    def test_community_requires_explicit_matching_configuration(self):
+        for flag in ("false", "true", "yes"):
+            with self.subTest(flag=flag):
+                updater = self.updater()
+                updater.config["services"][module.WEB]["environment"]["COMMUNITY_ENABLED"] = flag
+                if flag == "false":
+                    updater.services.append(module.COMMUNITY)
+                with self.assertRaises(module.UpdateError):
+                    updater.run()
+                self.assertEqual(updater.pulls, [])
 
     def test_already_current_does_not_recreate(self):
         updater = self.updater()
@@ -227,11 +263,14 @@ class UpdaterTests(unittest.TestCase):
                 self.assertEqual(updater.activations, [])
 
     def test_environment_does_not_accept_inherited_compose_overrides(self):
-        with patch.dict("os.environ", {"COMPOSE_FILE": "/tmp/untrusted.yml", "GYARUINTHEMIX_WEB_IMAGE": "other", "DOCKER_HOST": "ssh://other"}):
+        with patch.dict("os.environ", {"COMPOSE_FILE": "/tmp/untrusted.yml", "GYARUINTHEMIX_WEB_IMAGE": "other",
+                                       "DOCKER_HOST": "ssh://other", "COMMUNITY_ENABLED": "true", "COMMUNITY_MODERATORS": "1"}):
             updater = self.updater()
             self.assertNotIn("COMPOSE_FILE", updater.env)
             self.assertNotIn("GYARUINTHEMIX_WEB_IMAGE", updater.env)
             self.assertNotIn("DOCKER_HOST", updater.env)
+            self.assertNotIn("COMMUNITY_ENABLED", updater.env)
+            self.assertNotIn("COMMUNITY_MODERATORS", updater.env)
 
     def test_another_process_lock_exits_without_docker(self):
         with patch.object(module.sys, "argv", ["update.py", "--directory", self.directory.name]), \

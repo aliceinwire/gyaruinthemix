@@ -15,6 +15,7 @@ COPY src ./src
 COPY config ./config
 COPY assets/originals ./assets/originals
 COPY public/favicon.svg public/leopard.svg ./public/
+COPY public/community ./public/community
 COPY public/game ./public/game
 COPY public/podcast/photos ./public/podcast/photos
 COPY --from=site-images /build/public/assets ./public/assets
@@ -36,12 +37,13 @@ FROM site-build AS build
 RUN node scripts/build-game.mjs && node scripts/check-site-build.mjs
 
 FROM nginx:1.30.5-alpine3.24-slim AS production
-RUN apk add --no-cache 'nodejs>=24' exiftool mpg123 flock imagemagick imagemagick-jpeg imagemagick-webp && mkdir -p /var/lib/podcast && chown 101:101 /var/lib/podcast
+RUN apk add --no-cache 'nodejs>=24' musl-utils exiftool mpg123 flock imagemagick imagemagick-jpeg imagemagick-webp && mkdir -p /var/lib/podcast && chown 101:101 /var/lib/podcast
 COPY --from=podcast-build /build/podcast/ /opt/podcast/
 COPY deploy/podcast-web.sh /opt/podcast/start.sh
 COPY deploy/nginx.conf /etc/nginx/nginx.conf
 COPY deploy/bouncer/nginx-www-redirect.conf /etc/nginx/www-redirect.conf
 COPY deploy/security-headers.conf /etc/nginx/security-headers.conf
+COPY deploy/community-security-headers.conf /etc/nginx/community-security-headers.conf
 COPY deploy/game-security-headers.conf /etc/nginx/game-security-headers.conf
 COPY deploy/game-audio.conf deploy/game-audio-proxy.conf /etc/nginx/
 COPY --from=build /build/checkout-location.conf /etc/nginx/checkout-location.conf

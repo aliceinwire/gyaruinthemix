@@ -264,6 +264,26 @@ const featuredTrack = site.tracks.find((track) => track.release);
             >♡</span
           ></a
         >
+        <div hidden data-community-link>
+          <a class="button" href={t('/community/?lang=ja', '/en/community/')}>
+            {t('ギャルのたまり場へ', 'Join the gyaru community')}
+          </a>
+        </div>
+        <script>
+          const link = document.querySelector<HTMLElement>(
+            '[data-community-link]',
+          );
+          if (link) {
+            fetch('/community/status.json', { credentials: 'omit' })
+              .then((response) => (response.ok ? response.json() : null))
+              .then((status) => {
+                link.hidden = status?.enabled !== true;
+              })
+              .catch(() => {
+                link.hidden = true;
+              });
+          }
+        </script>
       </div><div class="fan-postcard" aria-hidden="true">
         <img
           src="/assets/artists-small.webp"
@@ -317,6 +337,9 @@ const featuredTrack = site.tracks.find((track) => track.release);
 </Layout>
 
 <style>
+  [data-community-link] {
+    margin-top: 0.8rem;
+  }
   .featured-links {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

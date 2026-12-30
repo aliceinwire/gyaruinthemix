@@ -11,6 +11,7 @@ RUN addgroup -g 10001 -S store && adduser -u 10001 -S -D -H -G store store \
 COPY --from=dependencies /app/node_modules ./node_modules
 COPY package.json ./
 COPY api ./api
+COPY public/community/model.js ./public/community/model.js
 COPY config ./config
 COPY scripts/inventory-status.mjs scripts/inventory-stock.mjs ./scripts/
 COPY deploy/api-healthcheck.mjs ./healthcheck.mjs

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { classify, testScopes } from '../scripts/ci-plan.mjs';
 import { execFile } from 'node:child_process';
 import { createServer } from 'node:http';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -20,7 +21,11 @@ function runHttpPhase(base, enabled) {
       process.execPath,
       [join(root, 'scripts/ci-bouncer-http.mjs'), base],
       {
-        env: { ...process.env, GAME_AUDIO_ENABLED: String(enabled) },
+        env: {
+          ...process.env,
+          GAME_AUDIO_ENABLED: String(enabled),
+          COMMUNITY_ENABLED: 'false',
+        },
         timeout: 30000,
         maxBuffer: 1024 * 1024,
       },
@@ -111,6 +116,10 @@ test('each HTTP phase has a fresh process across restart, audio stop and recover
             Location: `https://gyaruinthemix.com${request.url}`,
           })
           .end();
+      } else if (path === '/community-demo/') {
+        response.writeHead(308, { Location: '/community/' }).end();
+      } else if (path === '/community/' || path === '/api/community/health') {
+        response.writeHead(404).end();
       } else if (path.startsWith('/game-audio/')) {
         if (path === '/game-audio/v1/config') configs++;
         if (path === '/game-audio/v1/session') sessions++;
@@ -214,4 +223,24 @@ test('lifecycle orchestrator keeps route checks out of its own HTTP pool', async
   assert.equal((source.match(/routeSmoke\(\);/g) || []).length, 3);
   assert.equal((source.match(/routeSmoke\(false\);/g) || []).length, 1);
   assert.equal((source.match(/audioIsolation\(\);/g) || []).length, 3);
+});
+
+test('community routes and shared model select the web and API checks', () => {
+  for (const [path, build] of [
+    ['public/community/app.js', ['web', 'web-api']],
+    ['public/community/model.js', ['web', 'web-api', 'api']],
+    ['api/community-server.mjs', ['api']],
+  ]) {
+    const plan = classify(path);
+    assert.deepEqual(plan.build, build);
+    assert.deepEqual(new Set(plan.scopes), new Set(['api', 'site']));
+  }
+  assert.deepEqual(testScopes('tests/community-auth.test.mjs'), [
+    'api',
+    'site',
+  ]);
+  assert.deepEqual(testScopes('tests/gyaru-community.test.mjs'), [
+    'api',
+    'site',
+  ]);
 });
