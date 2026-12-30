@@ -46,6 +46,8 @@ const env = {
     .filter(Boolean)
     .join(','),
   GAME_AUDIO_ENABLED: String(audioEnabled),
+  COMMUNITY_ENABLED: 'false',
+  COMMUNITY_MODERATORS: '',
   GAME_AUDIO_SIGNING_KEY_FILE: join(temporary, 'ci_audio_signing_fixture'),
   CHECKOUT_MODE: apiMode ? 'api' : 'payment_links',
   COMPOSE_PROJECT_NAME: project,
@@ -85,10 +87,14 @@ try {
     join(root, 'deploy/bouncer/docker-compose.yml'),
     env.COMPOSE_FILE,
   );
-  const render = (file) =>
+  execFileSync('git', ['apply', join(root, 'deploy/bouncer/community.patch')], {
+    cwd: directory,
+  });
+  const render = (file, ...options) =>
     JSON.parse(
       docker(
         'compose',
+        ...options,
         '--project-directory',
         directory,
         '-f',
@@ -168,6 +174,23 @@ try {
   assert.doesNotMatch(await readFile(env.COMPOSE_FILE, 'utf8'), /^name:/m);
   const web = merged.services['gyaruinthemix-web'];
   const api = merged.services['gyaruinthemix-api'];
+  const communityService = 'gyaruinthemix-community';
+  const community = render(env.COMPOSE_FILE, '--profile', 'community').services[
+    communityService
+  ];
+  assert.equal(community.image, env.GYARUINTHEMIX_API_IMAGE);
+  assert.deepEqual(community.command, ['node', 'api/community-server.mjs']);
+  assert.deepEqual(Object.keys(community.networks), ['gyaruinthemix']);
+  assert.ok(community.networks.gyaruinthemix.aliases.includes('community'));
+  assert.equal(community.environment.SITE_URL, env.SITE_URL);
+  assert.equal(community.environment.STATE_DIR, '/app/state');
+  assert.equal(community.environment.COMMUNITY_MODERATORS, '');
+  assert.ok(!community.secrets?.length && !community.ports?.length);
+  assert.equal(community.read_only, true);
+  assert.deepEqual(
+    community.volumes.map(({ source, target }) => [source, target]),
+    [['gyaruinthemix_community_state', '/app/state']],
+  );
   assert.deepEqual(Object.keys(web.networks).sort(), [
     'gyaruinthemix',
     'proxy-tier',
@@ -345,6 +368,16 @@ try {
           process.env.GYARUINTHEMIX_REVISION ||
           'local',
       );
+    }
+    // Use the existing API build. Release checks also supply it to the
+    // Payment Links job, where no Stripe credentials are available.
+    if (!audioEnabled && (apiMode || process.env.CI_API_IMAGE)) {
+      env.COMPOSE_PROFILES = [env.COMPOSE_PROFILES, 'community']
+        .filter(Boolean)
+        .join(',');
+      env.COMMUNITY_ENABLED = 'true';
+      appServices.push(communityService);
+      appServices.sort();
     }
     started = true;
     docker(

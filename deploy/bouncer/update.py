@@ -21,6 +21,7 @@ SOURCE = "https://github.com/aliceinwire/gyaruinthemix"
 REGISTRY = "ghcr.io/aliceinwire/gyaruinthemix-"
 WEB = "gyaruinthemix-web"
 API = "gyaruinthemix-api"
+COMMUNITY = "gyaruinthemix-community"
 AUDIO = "gyaruinthemix-game-audio"
 PACKAGER = REGISTRY + "game-audio-packager"
 PACKAGER_ROLE = "io.gyaruinthemix.role"
@@ -61,7 +62,7 @@ class Updater:
         # Ignore shell-level Compose overrides; use the installed file and .env.
         self.env = {k: v for k, v in os.environ.items()
                     if not k.startswith("COMPOSE_") and not k.startswith("GYARUINTHEMIX_")
-                    and not k.startswith("GAME_AUDIO_") and not k.startswith("AUDIO_")
+                    and not k.startswith(("GAME_AUDIO_", "AUDIO_", "COMMUNITY_"))
                     and k not in ("CHECKOUT_MODE", "DOCKER_HOST", "DOCKER_CONTEXT")}
         self.compose_args = ["compose", "--project-directory", str(self.directory),
                              "--env-file", str(self.directory / ".env"),
@@ -354,7 +355,7 @@ class Updater:
             if field not in state:
                 continue
             images = state[field]
-            if (not isinstance(images, dict) or not set(images).issubset({WEB, API, AUDIO}) or
+            if (not isinstance(images, dict) or not set(images).issubset({WEB, API, COMMUNITY, AUDIO}) or
                     any(not isinstance(image, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", image) for image in images.values())):
                 raise UpdateError("Website recovery state contains an invalid service or image ID.")
         if state.get("pending") and (set(state.get("previous", {})) != set(services) or set(state["pending"]) != set(services)):
@@ -375,16 +376,26 @@ class Updater:
         audio_enabled = web.get("environment", {}).get("GAME_AUDIO_ENABLED", "false")
         if audio_enabled not in ("true", "false"):
             raise UpdateError("Installed GAME_AUDIO_ENABLED must be exactly true or false.")
+        community_enabled = web.get("environment", {}).get("COMMUNITY_ENABLED", "false")
+        if community_enabled not in ("true", "false"):
+            raise UpdateError("Installed COMMUNITY_ENABLED must be exactly true or false.")
         if mode == "api":
             self.compose_args += ["--profile", "checkout-api"]
+        if community_enabled == "true":
+            self.compose_args += ["--profile", "community"]
         if audio_enabled == "true":
             self.compose_args += ["--profile", "game-audio"]
-        if mode == "api" or audio_enabled == "true":
+        if mode == "api" or audio_enabled == "true" or community_enabled == "true":
             config = json.loads(self.compose("config", "--format", "json"))
         services = [WEB, API] if mode == "api" else [WEB]
         expected = {WEB: REGISTRY + ("web-api" if mode == "api" else "web") + ":main"}
         if mode == "api":
             expected[API] = REGISTRY + "api:main"
+        if community_enabled == "true":
+            if COMMUNITY not in config["services"]:
+                raise UpdateError("Install the community service before enabling community updates.")
+            services.append(COMMUNITY)
+            expected[COMMUNITY] = REGISTRY + "api:main"
         if audio_enabled == "true":
             self.validate_audio(config)
             services.append(AUDIO)
@@ -396,6 +407,8 @@ class Updater:
         running = self.compose("ps", "--services", "--status", "running").split()
         if mode == "payment_links" and API in running:
             raise UpdateError("An API is still running. Finish the documented mode migration first.")
+        if community_enabled == "false" and COMMUNITY in running:
+            raise UpdateError("Stop the community service before disabling community updates.")
         if audio_enabled == "false" and AUDIO in running:
             raise UpdateError("Game audio is still running. Finish its documented deactivation before disabling audio updates.")
         state = self.read_website_state(services)
@@ -426,6 +439,10 @@ class Updater:
         revisions = set()
         release = self.read_release_manifest() if self.release_manifest else None
         for name in services:
+            # Both processes must use the same prepared image even if :main moves.
+            if name == COMMUNITY and API in images:
+                images[name] = images[API]
+                continue
             if release:
                 component = expected[name].removeprefix(REGISTRY).removesuffix(":main")
                 image = self.prepare_component(component, release["components"][component])

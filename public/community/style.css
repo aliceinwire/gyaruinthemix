@@ -559,6 +559,7 @@ small {
   font-size: 0.84rem;
 }
 .badge {
+  --size: 50px;
   display: grid;
   place-items: center;
   width: var(--size);
@@ -2061,25 +2062,6 @@ textarea::placeholder {
   overflow: auto;
   white-space: pre-wrap;
 }
-.picker-member {
-  padding: 9px 10px;
-}
-.picker-member[aria-pressed='true'] {
-  background: var(--pale);
-}
-.picker-member svg,
-.new-dot {
-  margin-left: auto;
-  color: var(--deep);
-  flex-shrink: 0;
-}
-.new-dot {
-  font-size: 0.71rem;
-  font-weight: 700;
-  padding: 3px 9px;
-  background: var(--pale);
-  border-radius: 24px;
-}
 .track-setting {
   gap: 10px;
   font-size: 0.96rem;
@@ -2226,4 +2208,55 @@ textarea::placeholder {
   .book-head .btn {
     padding-inline: 14px;
   }
+}
+
+.badge.size-58 {
+  --size: 58px;
+}
+.badge.size-72 {
+  --size: 72px;
+}
+.badge.size-96 {
+  --size: 96px;
+}
+.member-tools,
+.page-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  margin: 12px 0;
+}
+.member-tools .link {
+  font-size: 0.84rem;
+}
+.report-button {
+  color: var(--deep);
+  min-width: 34px;
+  min-height: 34px;
+  flex-shrink: 0;
+}
+.welcome-profile {
+  text-align: center;
+}
+.welcome-profile h2 {
+  font-size: 1.2rem;
+  color: var(--deep);
+}
+.welcome-profile p {
+  line-height: 1.6;
+  max-width: 34ch;
+}
+.welcome-profile div {
+  display: flex;
+}
+.welcome-profile .avatar {
+  width: 70px;
+  height: 70px;
+  border: 3px solid #fff;
+  box-shadow: 0 2px 8px #b82a6922;
+}
+.welcome-profile .avatar:first-child {
+  transform: rotate(-10deg);
+  margin-right: -10px;
 }

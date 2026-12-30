@@ -1,0 +1,62 @@
+diff --git a/docker-compose.yml b/docker-compose.yml
+index 0feb65f..37d66bf 100644
+--- a/docker-compose.yml
++++ b/docker-compose.yml
+@@ -104,2 +104,3 @@ services:
+       GAME_AUDIO_ENABLED: ${GAME_AUDIO_ENABLED:-false}
++      COMMUNITY_ENABLED: ${COMMUNITY_ENABLED:-false}
+     networks:
+@@ -113,2 +114,49 @@ services:
+
++  gyaruinthemix-community:
++    profiles: [community]
++    image: ${GYARUINTHEMIX_API_IMAGE:-ghcr.io/aliceinwire/gyaruinthemix-api:main}
++    command: ['node', 'api/community-server.mjs']
++    restart: unless-stopped
++    init: true
++    read_only: true
++    user: '10001:10001'
++    cap_drop: [ALL]
++    security_opt: ['no-new-privileges:true']
++    tmpfs:
++      - /tmp:size=8m,mode=1777,noexec,nosuid,nodev
++    mem_limit: ${GYARUINTHEMIX_COMMUNITY_MEMORY_LIMIT:-256m}
++    cpus: '0.75'
++    pids_limit: 60
++    stop_grace_period: 20s
++    expose: ['3002']
++    networks:
++      gyaruinthemix:
++        aliases: [community]
++    volumes:
++      - gyaruinthemix_community_state:/app/state
++    environment:
++      NODE_ENV: production
++      SITE_URL: https://${STORE_DOMAIN:?Set STORE_DOMAIN in bouncer/.env}
++      STATE_DIR: /app/state
++      COMMUNITY_MODERATORS: '${COMMUNITY_MODERATORS:-}'
++    healthcheck:
++      test:
++        [
++          'CMD',
++          'wget',
++          '-q',
++          '-O',
++          '/dev/null',
++          'http://127.0.0.1:3002/api/community/health',
++        ]
++      interval: 30s
++      timeout: 4s
++      start_period: 10s
++      retries: 3
++    logging:
++      driver: json-file
++      options:
++        max-size: '5m'
++        max-file: '3'
++
+   gyaruinthemix-api:
+@@ -235,2 +283,3 @@ volumes:
+   gyaruinthemix_webhook_state:
++  gyaruinthemix_community_state:
+   gyaruinthemix_podcast_cache:

@@ -1,363 +1,247 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { access } from 'node:fs/promises';
-import { Model } from '../public/community-demo/model.js';
+import { access, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomBytes } from 'node:crypto';
+import sharp from 'sharp';
+import { buildCommunity } from '../api/community-app.mjs';
+import { Model } from '../public/community/model.js';
 
-const { seed, norm, tags, memberCount, toggle, belongs, dissolve } = Model;
-test('all authors, comments, memberships, and artwork resolve', async () => {
-  const { users, posts, circles, accounts } = seed();
-  const ids = new Set(circles.map((c) => c.id));
-  assert.equal(ids.size, circles.length);
-  assert.equal(new Set(posts.map((p) => p.id)).size, posts.length);
-  for (const account of accounts)
-    assert.ok(account.joined.every((id) => ids.has(id)));
-  const images = new Set(['logo', ...Model.deco].map(Model.photo));
-  for (const profile of users) {
-    assert.ok(Model.themes.includes(profile.theme));
-    assert.ok(Model.deco.includes(profile.sticker));
-    images.add(profile.picture);
+const origin = 'https://example.org';
+const profile = {
+  op: 'profile',
+  name: 'りな',
+  bio: 'ひとこと',
+  theme: 'honey',
+  sticker: 'star',
+  extra: [['好きな色', 'ピンク']],
+  picture: Model.portraits[1],
+  version: 1,
+};
+const post = {
+  op: 'post',
+  body: '新宿',
+  tags: ['ＤＪ部'],
+  img: '',
+  circle: '',
+};
+const png = async () =>
+  'data:image/png;base64,' +
+  (
+    await sharp({
+      create: { width: 700, height: 650, channels: 3, background: '#ff40ff' },
+    })
+      .withMetadata()
+      .png()
+      .toBuffer()
+  ).toString('base64');
+
+async function setup(t) {
+  const directory = await mkdtemp(join(tmpdir(), 'gyaru-'));
+  let app = await buildCommunity({ directory, origin });
+  t.after(async () => {
+    await app.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  const restart = async (moderators = []) => {
+    await app.close();
+    app = await buildCommunity({
+      directory,
+      origin,
+      moderators,
+      requireExistingModerators: true,
+    });
+  };
+  async function request(path, member, body, status = 200) {
+    const r = await app.inject({
+      method: body ? 'POST' : 'GET',
+      url: path.startsWith('/') ? path : '/api/community/' + path,
+      headers: { origin, ...(member ? { cookie: member.cookie } : {}) },
+      payload: body,
+    });
+    assert.equal(r.statusCode, status, path + ' ' + (body?.op || ''));
+    assert.match(r.headers['cache-control'], /no-store/);
+    return r;
   }
-  for (const circle of circles) {
-    assert.ok(users[circle.owner]);
-    images.add(Model.photo(circle.icon));
-  }
-  for (const post of posts) {
-    assert.ok(users[post.uid]);
-    assert.ok(!post.circle || ids.has(post.circle));
-    assert.ok(post.comments.every((c) => users[c.uid]));
-    if (post.img) images.add(post.img);
-  }
-  for (const asset of images)
-    await access(new URL('../public/community-demo/' + asset, import.meta.url));
-});
-test('profile edits survive a round trip and apply to past posts', () => {
-  const data = seed(100);
-  const u = data.users[0];
-  u.name = 'りな♡';
-  u.extra.push(['マイブーム', '盛り髪']);
-  u.theme = 'aqua';
-  const copy = JSON.parse(JSON.stringify(data));
-  const own = copy.posts.find((p) => p.uid === 0);
-  assert.deepEqual(copy.users[own.uid], u);
-  assert.notDeepEqual(seed(100).users[0], u);
-});
-test('tags handle Japanese input and search normalizes width and case', () => {
-  assert.deepEqual(tags('＃パラパラ #渋谷　#パラパラ、ネイル'), [
+  const action = async (u, data, status) =>
+    (await request('action', u, data, status)).json();
+  const state = async (u, params = 'home') =>
+    (await request('state?view=' + params, u)).json();
+  const register = async (handle) => {
+    const password = randomBytes(24).toString('base64url');
+    const r = await request('register', null, {
+      handle,
+      password,
+      name: handle,
+    });
+    return {
+      id: r.json().id,
+      cookie: r.headers['set-cookie'].split(';')[0],
+      password,
+    };
+  };
+  return { app, state, request, action, register, restart };
+}
+
+test('portrait choices, decorations and Japanese tag handling', async () => {
+  for (const asset of [
+    ...Model.portraits,
+    ...['puri', 'logo', ...Model.deco].map(Model.photo),
+  ])
+    await access(new URL('../public/community/' + asset, import.meta.url));
+  assert.deepEqual(Model.tags('＃パラパラ #渋谷　#パラパラ、ネイル'), [
     'パラパラ',
     '渋谷',
     'ネイル',
   ]);
-  assert.equal(norm(' ＤＪ部 '), norm('dj部'));
-  assert.deepEqual(tags('   ##'), []);
+  assert.equal(Model.norm(' ＤＪ部 '), Model.norm('dj部'));
+  assert.deepEqual(Model.tags('   ##'), []);
 });
-test('membership updates both member counts and the circle feed', () => {
-  const s = seed();
-  const c = s.circles.find((c) => !s.accounts[s.current].joined.includes(c.id));
-  const p = s.posts.find((p) => p.circle === c.id);
-  const count = memberCount(s, c);
-  assert.equal(belongs(s, p, 'joined'), false);
-  assert.equal(toggle(s.accounts[s.current].joined, c.id), true);
-  assert.equal(memberCount(s, c), count + 1);
-  assert.equal(belongs(s, p, 'joined'), true);
-  assert.equal(toggle(s.accounts[s.current].joined, c.id), false);
-  assert.equal(memberCount(s, c), count);
-});
-test('follow, save and like filters operate independently', () => {
-  const s = seed();
-  const item = s.posts.find((p) =>
-    s.accounts[s.current].following.includes(p.uid),
+
+test('the service requires a secure origin, same-origin JSON writes and a valid session', async (t) => {
+  await assert.rejects(
+    buildCommunity({ directory: ':memory:', origin: 'http://example.org' }),
   );
-  assert.equal(belongs(s, item, 'following'), true);
-  toggle(s.accounts[s.current].following, item.uid);
-  assert.equal(belongs(s, item, 'following'), false);
-  toggle(item.likedBy, s.current);
-  assert.equal(belongs(s, item, 'likes'), true);
-  assert.equal(belongs(s, item, 'saved'), false);
-  toggle(item.savedBy, s.current);
-  toggle(item.likedBy, s.current);
-  assert.equal(belongs(s, item, 'saved'), true);
-  assert.equal(belongs(s, item, 'likes'), false);
-});
-test('only an owner can dissolve a circle and only its own posts disappear', () => {
-  const s = seed(500);
-  assert.equal(dissolve(s, s.circles[0].id), false);
-  s.circles.push({ id: 'new', owner: 0, size: 0 });
-  s.posts.push({ id: 'new-post', uid: 0, circle: 'new' });
-  s.accounts[s.current].joined.push('new');
-  assert.equal(dissolve(s, 'new'), true);
-  assert.deepEqual(s, seed(500));
-});
-
-test('saves in both inline-key and external-key object stores', () => {
-  const state = { joined: ['dj'] };
-  const put = (...args) => args;
-  assert.deepEqual(Model.storeState({ keyPath: null, put }, state), [
-    state,
-    'current',
-  ]);
-  assert.deepEqual(Model.storeState({ keyPath: 'key', put }, state), [
-    { ...state, key: 'current' },
-  ]);
-  assert.equal(state.key, undefined);
-});
-test('migrates local edits, circle totals, and reactions once', () => {
-  const s = seed(100);
-  const old = {
-    users: s.users,
-    posts: [
-      {
-        id: 'p1',
-        uid: 0,
-        body: 'new',
-        img: 'data:image/webp;base64,AAA',
-        liked: true,
-        saved: true,
-        circle: 'a',
-      },
-    ],
-    circles: [
-      { id: 'a', owner: 0, size: 0 },
-      { id: 'dj', owner: 6, size: 103 },
-    ],
-    followers: [1, 3],
-    following: [2, 4],
-    joined: ['dj', 'a'],
-    language: 'en',
-    read: true,
-  };
-  old.users[0].name = 'test';
-  old.users[0].extra.push(['New', 'Answer']);
-  const copy = Model.upgrade(old, 200);
-  assert.equal(copy.users[0].name, 'test');
-  assert.equal(copy.users[0].extra[0][1], 'Answer');
-  assert.equal(copy.posts[0].img, 'data:image/webp;base64,AAA');
-  assert.ok(copy.accounts.every((a) => a.album.length === 0));
-  assert.equal(copy.language, 'en');
-  assert.deepEqual(copy.accounts[0].following, [2, 4]);
-  assert.deepEqual(Model.followers(copy), [1, 3]);
-  assert.ok(belongs(copy, copy.posts[0], 'saved'));
-  assert.ok(belongs(copy, copy.posts[0], 'likes'));
-  assert.equal(memberCount(copy, copy.circles[0]), 1);
-  assert.equal(memberCount(copy, copy.circles[1]), 104);
-  const persisted = JSON.parse(JSON.stringify(copy));
-  assert.deepEqual(Model.upgrade(persisted, 800), copy);
-});
-
-test('portrait presets and album covers stay independent of profile edits', () => {
-  const s = seed();
-  assert.deepEqual(
-    Model.portraits,
-    Array.from({ length: 9 }, (_, id) => Model.photo(`av${id}`)),
-  );
-  assert.deepEqual(
-    s.users.map((u) => u.picture),
-    Model.portraits,
-  );
-  s.users[0].picture = 'data:image/webp;base64,AAA';
-  assert.equal(Model.portraits[0], Model.photo('av0'));
-  assert.deepEqual(
-    s.accounts.map((a) => a.album),
-    [['p1', 'p6'], ['p1'], [], ['p2'], ['p4'], ['p5'], [], [], []],
-  );
-  assert.equal(Model.album(s)[0], s.posts[0]);
-  assert.equal(Model.album(s, 1)[0], s.posts[0]);
-});
-
-test('existing accounts update only original defaults and skip replaced photos once', () => {
-  const s = seed(100);
-  for (const a of s.accounts) delete a.album;
-  s.current = 1;
-  s.users[0].bio = '平成強めギャル♡ DJ練習中！';
-  s.users[0].hobby = 'パラパラ';
-  s.users[1].style = '平成ギャル';
-  s.users[1].bio = 'うちのプロフ';
-  s.users[1].picture = 'data:image/webp;base64,AAA';
-  s.posts[0].img = 'data:image/webp;base64,BBB';
-  s.posts[0].savedBy.push(1);
-  s.posts = s.posts.filter((p) => p.id !== 'p2');
-  const updated = Model.upgrade(s);
-  assert.equal(updated.users[0].bio, seed().users[0].bio);
-  assert.equal(updated.users[0].hobby, 'パラパラ');
-  assert.equal(updated.users[1].style, '平成強めギャル');
-  assert.equal(updated.users[1].bio, 'うちのプロフ');
-  assert.equal(updated.users[1].picture, 'data:image/webp;base64,AAA');
-  assert.deepEqual(updated.accounts[0].album, ['p6']);
-  assert.deepEqual(updated.accounts[3].album, []);
-  assert.deepEqual(Model.album(updated), []);
-  assert.ok(belongs(updated, updated.posts[0], 'saved'));
-  assert.ok(Model.addPhoto(updated, 'p1'));
-  assert.equal(Model.album(updated)[0].img, 'data:image/webp;base64,BBB');
-  updated.users[1].style = '平成ギャル';
-  updated.current = 0;
-  assert.ok(Model.removePhoto(updated, 'p6'));
-  assert.deepEqual(Model.upgrade(JSON.parse(JSON.stringify(updated))), updated);
-});
-
-test('album edits move covers without duplicates or changes to other members or bookmarks', () => {
-  const s = seed();
-  const p = s.posts.find((post) => post.id === 'p2');
-  assert.ok(Model.addPhoto(s, p.id));
-  assert.equal(Model.album(s)[0], p);
-  assert.equal(belongs(s, p, 'saved'), false);
-  assert.ok(Model.addPhoto(s, 'p6'));
-  assert.ok(Model.addPhoto(s, 'p6'));
-  assert.deepEqual(s.accounts[0].album, ['p6', 'p2', 'p1']);
-  toggle(p.savedBy, 0);
-  assert.ok(Model.removePhoto(s, p.id));
-  assert.ok(belongs(s, p, 'saved'));
-  assert.equal(Model.removePhoto(s, p.id), false);
-  assert.ok(Model.removePhoto(s, 'p1'));
-  assert.deepEqual(s.accounts[0].album, ['p6']);
-  assert.deepEqual(s.accounts[1].album, ['p1']);
-  assert.deepEqual(Model.album(s, 3), [p]);
-});
-
-test('replacing the image on a post does not replace a photo in anyone’s album', () => {
-  const s = seed();
-  const p = s.posts[0];
-  toggle(p.savedBy, 1);
-  Model.pruneAlbums(s, p.id);
-  p.img = 'data:image/webp;base64,BBB';
-  assert.deepEqual(s.accounts[0].album, ['p6']);
-  assert.deepEqual(Model.album(s, 1), []);
-  assert.deepEqual(p.savedBy, [1]);
-  assert.ok(Model.addPhoto(s, p.id));
-  assert.equal(Model.album(s)[0].img, p.img);
-});
-
-test('albums reject missing and text-only posts and prune stale entries for all members', () => {
-  const s = seed();
-  assert.equal(Model.addPhoto(s, 'unknown'), false);
-  assert.equal(Model.addPhoto(s, 'p3'), false);
-  assert.deepEqual(Model.album(s, 99), []);
-  assert.deepEqual(s.accounts[0].album, ['p1', 'p6']);
-  s.posts[0].img = '';
-  s.posts = s.posts.filter((p) => p.id !== 'p5');
-  assert.deepEqual(Model.album(s, 1), []);
-  Model.pruneAlbums(s);
-  assert.deepEqual(s.accounts[0].album, ['p6']);
-  assert.deepEqual(s.accounts[1].album, []);
-  assert.deepEqual(s.accounts[5].album, []);
-  s.current = 6;
-  assert.ok(Model.addPhoto(s, 'p6'));
-  assert.ok(dissolve(s, 'dj'));
-  assert.deepEqual(s.accounts[0].album, []);
-  assert.deepEqual(s.accounts[6].album, []);
-  assert.deepEqual(s.accounts[4].album, ['p4']);
-});
-
-test('switching demo members keeps saved posts and social actions separate', () => {
-  const s = seed();
-  const p = s.posts[0];
-  toggle(p.savedBy, 0);
-  toggle(p.likedBy, 0);
-  const count = memberCount(s, s.circles[2]);
-  s.current = 1;
-  assert.equal(memberCount(s, s.circles[2]), count);
-  assert.equal(belongs(s, p, 'saved'), false);
-  assert.equal(belongs(s, p, 'likes'), false);
-  toggle(p.likedBy, 1);
-  toggle(s.accounts[1].following, 0);
-  assert.ok(!Model.followers(s, 0).includes(1));
-  assert.ok(Model.followers(s, 1).includes(0));
-  s.current = 0;
-  assert.equal(p.likedBy.length, 2);
-  assert.ok(belongs(s, p, 'likes') && belongs(s, p, 'saved'));
-});
-
-test('members see each other in a new circle and the host can dissolve it', () => {
-  const s = seed();
-  const c = { id: 'join-me', size: 0, owner: 3 };
-  s.circles.push(c);
-  s.accounts[3].joined.push(c.id);
-  s.accounts[0].joined.push(c.id);
-  assert.deepEqual(
-    Model.members(s, c).map((u) => u.id),
-    [3, 0],
-  );
-  assert.equal(memberCount(s, c), 2);
-  assert.equal(dissolve(s, c.id), false);
-  s.current = 3;
-  assert.equal(dissolve(s, c.id), true);
-  assert.ok(s.accounts.every((a) => !a.joined.includes(c.id)));
-});
-
-test('footprints are per visitor, allow erasure and honor opt-out', () => {
-  const s = seed();
-  assert.equal(Model.visit(s, 0, 100), false);
-  assert.equal(Model.visit(s, 1, 200), true);
-  assert.equal(Model.visit(s, 1, 250), true);
-  assert.deepEqual(
-    s.visits.filter((v) => v.from === 0),
-    [{ from: 0, to: 1, at: 250 }],
-  );
-  s.current = 1;
-  Model.eraseVisit(s, 1);
-  assert.equal(s.visits[0].at, 250);
-  s.current = 0;
-  s.accounts[0].leaveTracks = false;
-  assert.equal(Model.visit(s, 2, 500), false);
-  Model.eraseVisit(s, 1);
-  assert.ok(!s.visits.some((v) => v.from === 0));
-  assert.ok(s.visits.some((v) => v.to === 0));
-});
-
-test('guestbook replies notify the right profile after reload', () => {
-  const s = seed(200);
-  const msg = {
-    id: 'msg',
-    to: 1,
-    body: '  またね！  ',
-    sticker: 'star',
-    at: 300,
-  };
-  assert.ok(Model.signBook(s, msg));
-  assert.equal(s.accounts[1].read, false);
-  const copy = JSON.parse(JSON.stringify(s));
-  copy.current = 1;
-  assert.equal(Model.bookActivity(copy)[0].body, 'またね！');
-  copy.accounts[0].read = true;
-  assert.ok(
-    Model.signBook(copy, {
-      ...msg,
-      parent: 'msg',
-      id: 'r1',
-      body: 'ありがとう',
-      at: 400,
-    }),
-  );
-  assert.equal(copy.accounts[0].read, false);
-  copy.current = 0;
-  const update = Model.bookActivity(copy)[0];
-  assert.equal(update.thread, 'msg');
-  assert.equal(update.to, 1);
-  assert.equal(update.from, 1);
-  assert.equal(update.body, 'ありがとう');
-  assert.equal(Model.removeMessage(copy, 'r1'), false);
-  assert.equal(Model.removeMessage(copy, 'msg'), true);
-  assert.equal(
-    Model.bookActivity(copy).some((m) => m.thread === 'msg'),
-    false,
-  );
-});
-
-test('guestbooks reject empty and invalid messages and unrelated replies', () => {
-  const s = seed(200);
-  const msg = { id: 'note', body: 'Hello', to: 1, sticker: 'flower' };
-  for (const changes of [
-    { body: ' ' },
-    { body: 'x'.repeat(281) },
-    { to: 0 },
-    { to: 20 },
-    { sticker: 'missing' },
-    { parent: 'b3' },
-  ]) {
-    assert.equal(Model.signBook(s, { ...msg, ...changes }), false);
+  const { app, request } = await setup(t);
+  await request('state', null, null, 401);
+  await request('action', null, post, 401);
+  for (const headers of [{}, { origin: 'https://other.example.org' }]) {
+    const result = await app.inject({
+      method: 'POST',
+      url: '/api/community/register',
+      headers,
+      payload: {},
+    });
+    assert.equal(result.statusCode, 403);
   }
-  assert.ok(Model.signBook(s, msg));
-  s.current = 2;
-  assert.equal(Model.removeMessage(s, 'note'), false);
-  assert.equal(Model.signBook(s, { ...msg, parent: 'note', id: 'r1' }), false);
-  s.current = 1;
-  assert.ok(Model.removeMessage(s, 'note'));
+  const stale = await app.inject({
+    method: 'POST',
+    url: '/api/community/action',
+    headers: { origin, 'x-community-member': '2' },
+    payload: post,
+  });
+  assert.equal(stale.statusCode, 401);
+  const badType = await app.inject({
+    method: 'POST',
+    url: '/api/community/login',
+    headers: { origin, 'content-type': 'text/plain' },
+    payload: '{}',
+  });
+  assert.equal(badType.statusCode, 415);
+  assert.equal((await request('health')).json().status, 'ok');
+});
+
+test('session, profile, photos and album survive a server restart and account deletion clears them', async (t) => {
+  const { state, register, request, action, restart } = await setup(t);
+  const a = await register('ribbon'),
+    b = await register('hibiscus');
+  const img = await png();
+  await action(a, { ...profile, picture: img });
+  await action(a, profile, 409);
+  const { id } = await action(a, { ...post, img, toAlbum: true });
+  await action(b, { op: 'album', id, value: true });
+  await restart([a.id]);
+  const owner = await state(a, 'user&id=' + a.id);
+  assert.equal(owner.account.moderator, true);
+  assert.equal(owner.users[a.id].theme, profile.theme);
+  assert.deepEqual(owner.users[a.id].extra, profile.extra);
+  assert.deepEqual(owner.account.album, [id]);
+  const avatar = owner.users[a.id].picture;
+  const source = owner.posts[0].img;
+  const bytes = await request(avatar, b);
+  assert.equal(bytes.headers['content-type'], 'image/webp');
+  const metadata = await sharp(bytes.rawPayload).metadata();
+  assert.equal(metadata.width, 512);
+  assert.equal(metadata.exif, undefined);
+  await request(source, null, null, 401);
+  const album = async () => (await state(b, 'user&id=' + b.id)).album;
+  assert.equal((await album())[0].img, source);
+  await action(a, { op: 'privacy', private: true });
+  await request(source, b, null, 404);
+  await request(avatar, b, null, 404);
+  assert.deepEqual(await album(), []);
+  const stranger = await state(b, 'user&id=' + a.id);
+  assert.equal(stranger.users[a.id].locked, true);
+  assert.equal(JSON.stringify(stranger).includes(profile.bio), false);
+  await action(a, { op: 'privacy', private: false });
+  await action(a, { op: 'block', uid: b.id, value: true });
+  await request(source, b, null, 404);
+  await request(avatar, b, null, 404);
+  await action(a, { op: 'block', uid: b.id, value: false });
+  await request(source, b);
+  await request('delete-account', a, { password: a.password });
+  await restart([a.id]);
+  await request(source, b, null, 404);
+  await request(avatar, b, null, 404);
+  assert.deepEqual(await album(), []);
+  const c = await register('ribbon');
+  assert.ok(c.id > b.id);
+  assert.equal((await state(c)).account.moderator, false);
+  await assert.rejects(restart([c.id + 1]), /unissued/);
+});
+
+test('only validated uploads are accepted and replacing content removes its old media and album references', async (t) => {
+  const { register, state, action, request } = await setup(t);
+  const a = await register('diary'),
+    b = await register('style');
+  for (const img of [
+    'https://example.org/img.jpg',
+    'data:image/png;base64,AA==',
+    'data:image/svg+xml;base64,PHN2Zy8+',
+  ])
+    await action(a, { ...post, img }, 400);
+  await action(a, { ...profile, picture: 'images/other.webp' }, 400);
+  await action(a, { ...post, tags: Array(11).fill('tag') }, 400);
+  const img = await png();
+  const { id } = await action(a, { ...post, img });
+  const source = (await state(b)).posts[0].img;
+  await action(b, { ...post, img: source }, 400);
+  await action(b, { ...profile, picture: source }, 400);
+  await action(b, { op: 'album', id, value: true, img: source });
+  await action(a, { ...post, img, id, version: 1 });
+  await action(a, { ...post, id, version: 1 }, 409);
+  await request(source, a, null, 404);
+  assert.deepEqual((await state(b)).account.album, []);
+  await action(b, { op: 'album', id, value: true, img: source }, 409);
+  const circle = {
+    op: 'circle',
+    name: 'Jewel',
+    description: '新作',
+    icon: img,
+    theme: 'pink',
+  };
+  const { id: group } = await action(a, circle);
+  const icon = (await state(b, 'circle&id=' + group)).circles[0].icon;
+  await request(icon, b);
+  await action(a, { ...circle, id: group, version: 1, icon: 'flower' });
+  await request(icon, a, null, 404);
+  await action(a, { ...circle, id: group, version: 1 }, 409);
+});
+
+test('feed pagination, search, tags and notifications respect viewer permissions', async (t) => {
+  const { register, state, action } = await setup(t);
+  const a = await register('glitter'),
+    b = await register('heart');
+  assert.deepEqual((await state(a)).posts, []);
+  await action(a, { ...profile, style: '豹柄' });
+  for (let n = 1; n <= 25; n++) await action(a, { ...post, body: String(n) });
+  const home = await state(b);
+  assert.equal(home.more, true);
+  assert.equal(home.posts[0].body, '25');
+  assert.equal((await state(b, 'home&page=2')).posts[0].body, '1');
+  assert.deepEqual((await state(b, 'home&filter=following')).posts, []);
+  await action(b, { op: 'follow', uid: a.id, value: true });
+  assert.equal((await state(b, 'home&filter=following')).posts.length, 24);
+  assert.deepEqual((await state(b, 'search&q=豹柄')).people, [a.id]);
+  for (const view of ['tag&id=dj部', 'search&q=DJ部'])
+    assert.equal((await state(b, view)).posts.length, 24);
+  const { id } = home.posts[0];
+  await action(b, { op: 'comment', id, body: 'nice' });
+  assert.equal((await state(a)).notifications[0].post, id);
+  await action(a, { op: 'block', uid: b.id, value: true });
+  assert.deepEqual((await state(a)).notifications, []);
+  assert.deepEqual((await state(b, 'post&id=' + id)).posts, []);
+  assert.deepEqual((await state(b, 'search&q=DJ部')).posts, []);
+  assert.deepEqual((await state(b, 'search&q=豹柄')).people, []);
 });

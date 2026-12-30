@@ -1,17 +1,6 @@
 import { Model } from './model.js';
-const {
-  seed,
-  photo,
-  themes,
-  deco,
-  labels,
-  norm,
-  tags,
-  toggle,
-  memberCount,
-  belongs,
-  dissolve,
-} = Model;
+import { createPanels } from './panels.js';
+const { photo, themes, deco, labels, norm, tags, memberCount } = Model;
 const $ = (id) => document.getElementById(id);
 const e = (x) =>
   String(x ?? '').replace(
@@ -25,7 +14,6 @@ const paths = {
   steps:
     'M6 15c-2 0-3-1.6-3-4s.5-5 3-5 3.6 2.1 3.6 4.8S8 15 6 15ZM4 18h4v1.4a2 2 0 0 1-4 0ZM18 11c-2 0-3.6-1.6-3.6-4.2S16 2 18 2s3 2.5 3 5-1 4-3 4ZM16 14h4v1.4a2 2 0 0 1-4 0Z',
   book: 'M12 6C9 4 5 3 2 4v15c3-1 7 0 10 2 3-2 7-3 10-2V4c-3-1-7 0-10 2v15M5 8l4 1m-4 3 4 1m6-4 4-1m-4 5 4-1',
-  swap: 'M4 8h16l-4-4m4 12H4l4 4',
   home: 'M3 10 12 2.8 21 10v9.4c0 1.1-.8 1.6-1.8 1.6H15v-7H9v7H4.8c-1 0-1.8-.5-1.8-1.6z',
   users:
     'M2 21v-2.4c0-3 3-4.6 7-4.6s7 1.6 7 4.6V21M16 4a4 4 0 0 1 0 7.8M19 14a5 5 0 0 1 3 4.6V21M13 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
@@ -59,7 +47,7 @@ const B = (a, text, cls = '', title = '', attrs = '') =>
 const ib = (a, k, label, cls = '', size = 21) =>
   B(a, I(k, size), 'icon ' + cls, label);
 const art = (k, cls = '', alt = '') =>
-  `<img class="${cls}" src="${e(k.startsWith('data:') ? k : photo(k))}" alt="${e(alt)}">`;
+  `<img class="${cls}" src="${e(k.startsWith('data:') || k.startsWith('/api/community/photos/') ? k : photo(k))}" alt="${e(alt)}">`;
 const avatar = (u, n = 46) =>
   `<img class="avatar" width="${n}" height="${n}" src="${e(u.picture)}" alt="${e(u.name)}">`;
 const userPic = (id, n) =>
@@ -67,11 +55,29 @@ const userPic = (id, n) =>
 const field = (name, label, val, n = 80, place = '') =>
   `<label class="field">${e(label)}<input name="${name}" maxlength="${n}" value="${e(val)}" placeholder="${e(place)}"></label>`;
 const dlg = $('dialog');
-let s = seed(),
+let s,
   draft,
-  db,
   timer,
-  uploadTarget;
+  uploadTarget,
+  revision = 0,
+  pageNo = 1,
+  searchTimer;
+let lang = 'ja';
+try {
+  if (localStorage.getItem('community-language') === 'en') lang = 'en';
+} catch {}
+const preferred = new URLSearchParams(location.search).get('lang');
+if (['ja', 'en'].includes(preferred)) {
+  setLanguage(preferred);
+  history.replaceState(null, '', location.pathname + location.hash);
+}
+function setLanguage(value) {
+  lang = value;
+  document.documentElement.lang = value;
+  try {
+    localStorage.setItem('community-language', value);
+  } catch {}
+}
 const opened = new Set(),
   v = {
     visits: 'in',
@@ -81,11 +87,11 @@ const opened = new Set(),
     search: '',
     find: '',
   };
-const t = (ja, en) => (s.language === 'ja' ? ja : en);
-const active = () => s.accounts[s.current],
+const t = (ja, en) => (lang === 'ja' ? ja : en);
+const active = () => s.account,
   me = () => s.users[s.current],
   circle = (id) => s.circles.find((c) => c.id === id),
-  post = (id) => s.posts.find((p) => p.id === id),
+  post = (id) => [...s.posts, ...s.album, ...s.picks].find((p) => p.id === id),
   has = (id) => active().joined.includes(id);
 function toast(msg) {
   clearTimeout(timer);
@@ -93,45 +99,170 @@ function toast(msg) {
   $('toast').classList.add('show');
   timer = setTimeout(() => $('toast').classList.remove('show'), 2300);
 }
-function save(msg) {
-  if (msg) toast(msg);
-  const warn = () =>
-    toast(t('保存できませんでした', 'Could not save on this device'));
+const panels = createPanels({
+  api,
+  t,
+  toast,
+  language: () => lang,
+  setLanguage,
+  onSession,
+  clearSession,
+  refresh: reload,
+  me,
+  account: active,
+});
+function errorMessage(err) {
+  return (
+    {
+      not_found: t('もう見られないよ', 'No longer available'),
+      invalid_input: t(
+        '入力内容や写真を確認してね',
+        'Check the details or photo',
+      ),
+      forbidden: t('この操作はできません', 'Permission denied'),
+      conflict: t(
+        '更新が競合したか、同じサー名が使われてるよ。開き直して確認してね',
+        'This item changed or the circle name is taken. Reopen it to check.',
+      ),
+      rate_limited: t('少し待って試してね', 'Please try again later'),
+      limit: t('上限に達したよ', 'Limit reached'),
+    }[err.code] ||
+    t(
+      '接続できません。もう一度試してね',
+      'Connection failed. Please try again.',
+    )
+  );
+}
+async function api(path, body) {
+  const response = await fetch('/api/community/' + path, {
+    credentials: 'same-origin',
+    cache: 'no-store',
+    signal: AbortSignal.timeout(30000),
+    ...(body === undefined
+      ? {}
+      : {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(s ? { 'X-Community-Member': String(s.current) } : {}),
+          },
+          body: JSON.stringify(body),
+        }),
+  });
+  const result = await response.json();
+  if (!response.ok) {
+    if (result.error === 'unauthorized' && s) signIn();
+    throw Object.assign(new Error(result.error), { code: result.error });
+  }
+  return result;
+}
+function clearSession() {
+  revision++;
+  s = null;
+  close();
+  uploadTarget = null;
+  $('picker').value = '';
+  opened.clear();
+  lastProfile = undefined;
+  pageNo = 1;
+  clearTimeout(searchTimer);
+  Object.assign(v, {
+    home: 'all',
+    visits: 'in',
+    user: 'bio',
+    circles: 'all',
+    search: '',
+    find: '',
+    jump: '',
+  });
+  for (const key of ['header', 'left', 'right', 'main', 'mobile'])
+    $(key).replaceChildren();
+}
+function signIn() {
+  clearSession();
+  panels.auth();
+}
+async function onSession() {
+  const leaving = !!s;
+  clearSession();
+  if (leaving) history.replaceState(null, '', '#home');
+  await reload();
+}
+async function reload() {
+  const ticket = ++revision;
+  const [view, id] = route();
+  const sub = location.hash.split('/')[2];
+  v.user = ['album', 'book', 'posts', 'groups'].includes(sub) ? sub : 'bio';
+  const params = new URLSearchParams({
+    view,
+    id,
+    filter: view === 'home' || view === 'circles' ? v[view] : '',
+    page: pageNo,
+    tab: v.user,
+    q: view === 'circles' ? v.find : view === 'search' ? v.search : '',
+  });
+  if (v.jump?.startsWith('entry-')) params.set('thread', v.jump.slice(6));
   try {
-    if (!db) {
-      localStorage.setItem('gyaru-local', JSON.stringify(s));
-      return;
+    const data = await api('state?' + params);
+    if (ticket !== revision) return;
+    if (s && s.current !== data.current) {
+      clearSession();
+      history.replaceState(null, '', '#home');
+      return reload();
     }
-    const tx = db.transaction('demo', 'readwrite');
-    tx.onabort = warn;
-    Model.storeState(tx.objectStore('demo'), s);
-  } catch {
-    warn();
+    document.body.classList.remove('community-auth');
+    s = data;
+    if (
+      view === 'user' &&
+      lastProfile !== id &&
+      id !== s.current &&
+      s.users[id] &&
+      !s.users[id].locked &&
+      active().leaveTracks
+    )
+      api('action', { op: 'visit', uid: id }).catch(() => {});
+    lastProfile = view === 'user' ? id : undefined;
+    const input = document.activeElement;
+    const search = input?.id === 'search' || input?.id === 'find';
+    const offsets = search ? [input.selectionStart, input.selectionEnd] : null;
+    const comments = Array.from(document.querySelectorAll('.reply'), (form) => [
+      form.dataset.id,
+      form.elements.comment.value,
+    ]);
+    render();
+    for (const [key, value] of comments) {
+      const field = $('p-' + key)?.querySelector('input');
+      if (field) field.value = value;
+    }
+    if (search && $(input.id)) {
+      $(input.id).focus({ preventScroll: true });
+      $(input.id).setSelectionRange(...offsets);
+    }
+  } catch (error) {
+    if (ticket !== revision) return;
+    if (error.code === 'unauthorized') return signIn();
+    if (!s || !dlg.open)
+      $('main').innerHTML = empty(
+        errorMessage(error),
+        'retry',
+        t('再読み込み', 'Try again'),
+      );
+    else toast(errorMessage(error));
+    console.error('Community refresh failed', error.code || error.name);
   }
 }
-async function load() {
-  try {
-    const saved = await new Promise((resolve, reject) => {
-      const req = indexedDB.open('gyaru-no-tamariba', 1);
-      req.onupgradeneeded = () => req.result.createObjectStore('demo');
-      req.onerror = reject;
-      req.onsuccess = () => {
-        db = req.result;
-        const q = db.transaction('demo').objectStore('demo').get('current');
-        q.onerror = reject;
-        q.onsuccess = () => resolve(q.result);
-      };
-    });
-    if (saved) s = saved;
-    else save();
-  } catch {
-    db = null;
-    try {
-      s = JSON.parse(localStorage.getItem('gyaru-local')) || s;
-    } catch {}
-  }
-  Model.upgrade(s);
-  render();
+async function change(op, fields = {}, message = '') {
+  await api('action', { op, ...fields });
+  close();
+  if (message) toast(message);
+  await reload();
+}
+function navigate() {
+  close();
+  clearTimeout(searchTimer);
+  pageNo = 1;
+  if (s) reload();
+  window.scrollTo(0, 0);
 }
 function ago(at) {
   const m = Math.max(0, Math.floor((Date.now() - at) / 60000));
@@ -143,11 +274,13 @@ function ago(at) {
 }
 function route() {
   const [k, id = ''] = location.hash.slice(1).split('/');
-  if (k === 'user' && s.users.some((u) => String(u.id) === id)) return [k, +id];
-  if (k === 'circle' && circle(id)) return [k, id];
+  if ((k === 'user' || k === 'post') && /^[1-9][0-9]{0,14}$/.test(id))
+    return [k, +id];
+  if (k === 'circle' && /^[a-f0-9-]{36}$/.test(id)) return [k, id];
   if (k === 'tag') {
     try {
-      return [k, decodeURIComponent(id)];
+      if (decodeURIComponent(id).length <= 60)
+        return [k, decodeURIComponent(id)];
     } catch {}
   }
   return [
@@ -162,15 +295,11 @@ function close() {
 }
 function go(path) {
   close();
-  if (location.hash === '#' + path) render();
+  if (location.hash === '#' + path) navigate();
   else location.hash = path;
   window.scrollTo(0, 0);
 }
-addEventListener('hashchange', () => {
-  close();
-  render();
-  window.scrollTo(0, 0);
-});
+addEventListener('hashchange', navigate);
 function header(page, id) {
   const tab = (cmd, ico, label, on) =>
     B(
@@ -221,17 +350,22 @@ function cover(u, showAlbum = false) {
   return `<div class="banner ${u.theme}">${u.sticker ? art(u.sticker === 'star' ? 'heart' : 'star', 'star') + print + '<i></i><i></i>' : ''}</div>`;
 }
 function follow(id) {
-  const yes = active().following.includes(id);
+  const pending = active().pending.includes(id),
+    yes = active().following.includes(id) || pending;
   return B(
     'follow:' + id,
     I(yes ? 'check' : 'plus', 17) +
-      (yes ? t('フォロー中', 'Following') : t('フォロー', 'Follow')),
+      (pending
+        ? t('申請中', 'Requested')
+        : yes
+          ? t('フォロー中', 'Following')
+          : t('フォロー', 'Follow')),
     'btn ' + (yes ? 'second' : 'primary'),
   );
 }
 function profile(u, big = false) {
   const stat = (a, n, k) => B(a, `<b>${n}</b>${k}`, 'stat');
-  const stats = `<div class="stats">${stat('my-posts', s.posts.filter((p) => p.uid === s.current).length, t('投稿', 'Posts'))}${stat('people:following', active().following.length, t('フォロー', 'Following'))}${stat('people:followers', Model.followers(s).length, t('フォロワー', 'Followers'))}</div>`;
+  const stats = `<div class="stats">${stat('my-posts', active().postCount, t('投稿', 'Posts'))}${stat('people:following', active().following.length, t('フォロー', 'Following'))}${stat('people:followers', active().followers.length, t('フォロワー', 'Followers'))}</div>`;
   return `<section class="card profile ${big ? 'big' : ''}">${cover(u, big)}
  <div class="inside">${B((big ? 'portrait:' : 'user:') + u.id, avatar(u, big ? 144 : 98), 'portrait', big ? t(u.name + 'のプロフ画像を拡大', 'View profile photo of ' + u.name) : u.name)}
  <h2>${B('user:' + u.id, e(u.name))}${art(u.sticker === 'heart' ? 'flower' : 'heart', 'charm')}</h2>
@@ -246,7 +380,7 @@ function side(page, id) {
     (page === 'user' && id === s.current ? '' : profile(me())) +
     `<div class="card shortcuts">
  ${footprintLink()}${row('joined', 'users', t('参加中のギャルサー', 'My circles'))}${row('likes', 'heart', t('いいねした投稿', 'Liked posts'))}${row('saved', 'bookmark', t('保存した投稿', 'Saved posts'))}</div>
- <div class="links">${B('switcher', I('swap', 16) + t('デモメンバー切り替え', 'Switch demo member'))}${B('lang', I('globe', 15) + t('English', '日本語'))} · ${B('about', t('このデモについて', 'About this demo'))}<div>© GYARUINTHEMIX</div></div>`;
+ <div class="links">${B('settings', I('person', 16) + t('アカウント設定', 'Account settings'))}${B('lang', I('globe', 15) + t('English', '日本語'))}<div>© GYARUINTHEMIX</div></div>`;
   const own = page === 'circles';
   const list = s.circles
     .filter((c) => (own ? has(c.id) : c.owner !== s.current))
@@ -260,11 +394,12 @@ function trends() {
   const m = new Map();
   for (const p of s.posts)
     for (const tag of p.tags) m.set(tag, (m.get(tag) || 0) + 1);
+  if (!m.size) return '';
   const list = [...m].sort((a, b) => b[1] - a[1]).slice(0, 6);
   return `<section class="card widget"><h2>${I('trend', 23)}${t('トレンドタグ', 'Trending tags')}</h2><div class="trends">${list.map(([tag]) => B('tag:' + tag, '# ' + e(tag), 'tint')).join('')}</div></section>`;
 }
 const badge = (c, n = 50) =>
-  `<span class="badge ${c.theme} ${deco.includes(c.icon) ? '' : 'full'}" style="--size:${n}px">${art(c.icon)}</span>`;
+  `<span class="badge ${c.theme} ${deco.includes(c.icon) ? '' : 'full'} size-${n}">${art(c.icon)}</span>`;
 const count = (c) =>
   t(memberCount(s, c) + '人が参加', memberCount(s, c) + ' members');
 function join(c, small = false) {
@@ -303,7 +438,7 @@ function composer(id = '') {
  <div class="controls">${B('picture:' + id, I('image', 20) + t('写真', 'Photo'), 'tool')}${B('withtag:' + id, I('hash', 20) + t('タグ', 'Tag'), 'tool')}${B('compose:' + id, I('pen', 17) + t('投稿する', 'Post'), 'btn primary')}</div></section>`;
 }
 function comments(p) {
-  return `<div class="comments">${p.comments.map(({ uid, body }, i) => `<div class="comment">${userPic(uid, 32)}<div>${B('user:' + uid, e(s.users[uid].name))}<p>${e(body)}</p></div>${uid === s.current ? ib(`delcomment:${p.id}:${i}`, 'close', t('コメントを削除', 'Delete comment'), '', 16) : ''}</div>`).join('')}
+  return `<div class="comments">${p.comments.map(({ uid, body, id }) => `<div class="comment">${userPic(uid, 32)}<div>${B('user:' + uid, e(s.users[uid].name))}<p>${e(body)}</p></div>${uid !== s.current ? reportButton('comment', id) : ''}${uid === s.current || p.uid === s.current ? ib(`delcomment:${id}`, 'close', t('コメントを削除', 'Delete comment'), '', 16) : ''}</div>`).join('')}
  <form data-form="comment" data-id="${p.id}" class="reply">${userPic(s.current, 32)}<input name="comment" aria-label="${t('コメント', 'Comment')}" placeholder="${t('コメントを書く…', 'Leave a comment…')}" required maxlength="280"><button class="btn primary">${t('送信', 'Send')}</button></form></div>`;
 }
 function item(p) {
@@ -317,12 +452,12 @@ function item(p) {
  ${ib('options:' + p.id, 'more', t('投稿メニュー', 'Post options'), 'more', 23)}</div>
  ${p.body ? `<p class="copy">${e(p.body)}</p>` : ''}
  ${p.tags.length ? `<div class="tags">${p.tags.map((k) => B('tag:' + k, '#' + e(k))).join('')}</div>` : ''}
- ${p.img ? B('zoom:' + p.id, `<img src="${e(p.img)}" ${p.id === 'p1' ? 'width="1200" height="800" fetchpriority="high"' : 'loading="lazy"'} alt="${t('投稿の写真を拡大', 'View photo')}">`, 'photo') : ''}
+ ${p.img ? B('zoom:' + p.id, `<img src="${e(p.img)}" loading="lazy" alt="${t('投稿の写真を拡大', 'View photo')}">`, 'photo') : ''}
  <div class="react">
- ${B('like:' + p.id, I('heart', 22, p.likedBy.includes(s.current)) + (p.hearts + p.likedBy.length), p.likedBy.includes(s.current) ? 'active' : '', p.likedBy.includes(s.current) ? t('いいねを取り消す', 'Unlike') : t('いいね', 'Like'))}
+ ${B('like:' + p.id, I('heart', 22, p.liked) + p.hearts, p.liked ? 'active' : '', p.liked ? t('いいねを取り消す', 'Unlike') : t('いいね', 'Like'))}
  ${B('reply:' + p.id, I('chat', 21) + p.comments.length, expanded ? 'active' : '', t('コメント', 'Comments'))}
  ${p.img ? albumButton(p) : ''}
- ${B('save:' + p.id, I('bookmark', 21, p.savedBy.includes(s.current)), p.savedBy.includes(s.current) ? 'active' : '', p.savedBy.includes(s.current) ? t('保存を解除', 'Unsave') : t('保存する', 'Save post'))}
+ ${B('save:' + p.id, I('bookmark', 21, p.saved), p.saved ? 'active' : '', p.saved ? t('保存を解除', 'Unsave') : t('保存する', 'Save post'))}
  </div>${expanded ? comments(p) : ''}</article>`;
 }
 const feed = (list) => (list.length ? list.map(item).join('') : empty());
@@ -335,10 +470,13 @@ function refresh(id, focus = false) {
   if (field && text && !focus) field.value = text;
   if (focus) field?.focus();
 }
-function accountPicker() {
-  modal(
-    t('デモメンバー切り替え', 'Switch demo member'),
-    `<div class="modal-body menu"><p class="switch-hint">${t('このブラウザで別のメンバーになって、ゲスブの返事やサーへの参加を試せるよ', 'Try replying in a guestbook or joining a circle as another member in this browser.')}</p>${s.users.map((u) => B('switch:' + u.id, avatar(u, 42) + stack(u.name, '@' + u.handle) + (u.id === s.current ? I('check') : !s.accounts[u.id].read ? `<small class="new-dot">${t('新着', 'New')}</small>` : ''), 'menu-row picker-member', u.name, `aria-pressed="${u.id === s.current}"`)).join('')}</div>`,
+function reportButton(type, id) {
+  return ib(
+    'report:' + type + ':' + id,
+    'info',
+    t('通報', 'Report'),
+    'report-button',
+    17,
   );
 }
 function footprintLink() {
@@ -407,7 +545,7 @@ function showMembers(c) {
 }
 function profileButtons(u, big) {
   if (u.id !== s.current)
-    return `<div class="profile-buttons">${follow(u.id)}${B('write:' + u.id, I('pen', 16) + t('ゲスブに書く', 'Sign guestbook'), 'btn primary')}</div>`;
+    return `<div class="profile-buttons">${follow(u.id)}${u.locked ? '' : B('write:' + u.id, I('pen', 16) + t('ゲスブに書く', 'Sign guestbook'), 'btn primary')}</div><div class="member-tools">${B('report:user:' + u.id, t('通報', 'Report'), 'link')}${B('block:' + u.id, t('ブロック', 'Block'), 'link')}</div>`;
   const edit = B(
     'editprofile',
     I('pen', 17) + t('プロフを編集', 'Edit profile'),
@@ -429,7 +567,7 @@ function bookMessage(msg, owner, reply = false) {
         17,
       )
     : '';
-  return `<div class="entry${reply ? ' entry-reply' : ''}"><div class="by">${userPic(u.id, reply ? 32 : 42)}<div class="byline">${B('user:' + u.id, e(u.name))}<small>${ago(msg.at)}</small></div>${deletable}</div>
+  return `<div class="entry${reply ? ' entry-reply' : ''}"><div class="by">${userPic(u.id, reply ? 32 : 42)}<div class="byline">${B('user:' + u.id, e(u.name))}<small>${ago(msg.at)}</small></div>${u.id !== s.current ? reportButton('message', msg.id) : ''}${deletable}</div>
   <div class="letter">${art(msg.sticker, 'letter-seal')}<p class="copy">${e(msg.body)}</p></div></div>`;
 }
 function guestbook(u) {
@@ -438,7 +576,7 @@ function guestbook(u) {
     .sort((a, b) => (b.replies.at(-1) || b).at - (a.replies.at(-1) || a).at);
   const mine = u.id === s.current;
   return (
-    `<section id="book-start" class="card widget book-head"><h2>${I('book')}${t('ゲストブック', 'Guestbook')} <small>${entries.length}</small></h2>${mine ? B('switcher', t('メンバー切り替え', 'Switch member'), 'link') : B('write:' + u.id, I('pen', 16) + t('カキコする', 'Sign'), 'btn primary')}</section>` +
+    `<section id="book-start" class="card widget book-head"><h2>${I('book')}${t('ゲストブック', 'Guestbook')} <small>${entries.length}</small></h2>${mine ? '' : B('write:' + u.id, I('pen', 16) + t('カキコする', 'Sign'), 'btn primary')}</section>` +
     (entries
       .map(
         (b) =>
@@ -462,7 +600,7 @@ function writeMessage(to, parent) {
       ? t('ゲスブに返信', 'Reply in guestbook')
       : t('ゲスブに書く', 'Sign guestbook'),
     `<form data-form="book"><div class="modal-body">
-   <div class="line-info">${avatar(recipient, 44)}${stack(recipient.name, t('みんなに見えるメッセージだよ', 'Visible to all demo members'))}</div>
+   <div class="line-info">${avatar(recipient, 44)}${stack(recipient.name, t('公開範囲内のメンバーに見えるよ', 'Visible to members who can see both profiles'))}</div>
    ${thread ? `<p class="quoted">${e((thread.replies.at(-1) || thread).body)}</p>` : ''}
    <label class="field">${t('メッセージ', 'Message')}<textarea id="entry-body" rows="4" name="message" maxlength="280" required placeholder="${t('ひとこと残してこ♡', 'Write a note…')}"></textarea></label>
    <div class="field">${t('デコスタンプ', 'Sticker')}<div id="choice-sticker">${choices('sticker')}</div></div>
@@ -527,7 +665,7 @@ function photoAlbum(u) {
   </section>`;
 }
 function pickPrint() {
-  const photos = s.posts.filter((p) => p.img && !active().album.includes(p.id));
+  const photos = s.picks;
   modal(
     t('プリ帳に貼る写真', 'Choose a photo'),
     `<div class="modal-body album theme-${me().theme}">
@@ -548,8 +686,8 @@ function printOptions(p) {
         'The original post and bookmarks stay intact.',
       )
     : t(
-        'この写真がプリ帳の表紙になって、ほかのデモメンバーからもプロフで見えるよ',
-        'This photo will be your album cover. Other demo members can see it on your profile.',
+        'この写真がプリ帳の表紙になって、ほかのメンバーからもプロフで見えるよ',
+        'This photo will be your album cover. Other members can see it on your profile.',
       );
   modal(
     heading,
@@ -577,7 +715,7 @@ function viewPhoto(p) {
     author.name,
     `<div class="photo-detail">
       <img src="${e(p.img)}" class="full-photo" alt="${e(author.name)}">
-      <div class="photo-tools">${B('user:' + author.id, avatar(author, 34) + e('@' + author.handle), 'link')}<div class="print-actions">${makeCover}${albumButton(p, true)}</div></div>
+      <div class="photo-tools">${B('user:' + author.id, avatar(author, 34) + e('@' + author.handle), 'link')}<div class="print-actions">${p.uid !== s.current ? reportButton('post', p.id) : ''}${makeCover}${albumButton(p, true)}</div></div>
     </div>`,
     'lightbox',
   );
@@ -587,9 +725,7 @@ function profileContent(u) {
   if (v.user === 'book') return guestbook(u);
   if (v.user === 'posts') return feed(s.posts.filter((p) => p.uid === u.id));
   if (v.user === 'groups') {
-    const list = s.circles.filter((c) =>
-      s.accounts[u.id].joined.includes(c.id),
-    );
+    const list = s.circles.filter((c) => s.profileGroups.includes(c.id));
     return list.length
       ? `<div class="card widget">${list.map(line).join('')}</div>`
       : empty(
@@ -606,6 +742,22 @@ function profileContent(u) {
 }
 function profilePage(id) {
   const u = s.users[id];
+  if (!u)
+    return empty(
+      t('このプロフは見られないよ', 'Profile unavailable'),
+      'home',
+      t('ホーム', 'Home'),
+    );
+  if (u.locked)
+    return (
+      profile(u, true) +
+      empty(
+        t(
+          '非公開のプロフだよ。フォローが承認されたら見られるよ',
+          'Private profile. Request to follow to see more.',
+        ),
+      )
+    );
   return (
     profile(u, true) +
     tabs('user', {
@@ -619,22 +771,23 @@ function profilePage(id) {
   );
 }
 function circlePage(c) {
+  if (!c)
+    return empty(
+      t('このサーは見られないよ', 'Circle unavailable'),
+      'groups',
+      t('サー一覧', 'Circles'),
+    );
   const owner = s.users[c.owner],
     list = s.posts.filter((p) => p.circle === c.id);
   return `<section class="card group">${cover(c)}<div class="inside">${badge(c, 96)}
  <h1>${e(c.name)}</h1>
  <small>${count(c)} · ${t('主催', 'Host')} ${B('user:' + owner.id, e(owner.name), 'link')}</small>
  <p class="copy">${e(c.description)}</p>${memberStrip(c)}
- <div class="actions">${B('groups', t('サー一覧', 'All circles'), 'btn tint')}${join(c)}</div></div></section>
+ <div class="actions">${B('groups', t('サー一覧', 'All circles'), 'btn tint')}${join(c)}${c.owner !== s.current ? reportButton('circle', c.id) : ''}</div></div></section>
  ${has(c.id) ? composer(c.id) : ''}${list.length ? feed(list) : empty(t('最初の投稿をしてみよ！', 'Start the conversation'))}`;
 }
 function circleResults() {
-  const list = s.circles.filter(
-    (c) =>
-      (v.circles === 'all' ||
-        (v.circles === 'mine' ? c.owner === s.current : has(c.id))) &&
-      norm(c.name + ' ' + c.description).includes(norm(v.find)),
-  );
+  const list = s.groupIds.map(circle);
   if (!list.length)
     return empty(
       v.find
@@ -655,31 +808,19 @@ function searchBox(name, label) {
   return `<label class="search">${I('search')}<input id="${name}" type="search" placeholder="${label}" aria-label="${label}" maxlength="80" value="${e(v[name])}"></label>`;
 }
 function results() {
-  const q = norm(v.search).replace(/^#/, '');
-  if (!q)
-    return (
-      trends() +
-      `<section class="card widget"><h2>${t('ギャルを探す', 'Discover gyaru')}</h2>${s.users
-        .filter((u) => u.id !== s.current)
-        .map(person)
-        .join('')}</section>`
-    );
-  const test = (str) => norm(str).includes(q);
-  const people = s.users.filter((u) =>
-    test(`${u.name} @${u.handle} ${u.style} ${u.area}`),
-  );
-  const circles = s.circles.filter((c) => test(c.name + ' ' + c.description));
-  const list = s.posts.filter((p) => test(p.body + ' ' + p.tags.join(' ')));
+  const people = s.people.map((id) => s.users[id]),
+    groups = s.groupIds.map(circle);
   return (
+    (!v.search ? trends() : '') +
     (people.length
-      ? `<div class="card widget"><h2>${t('ユーザー', 'People')}</h2>${people.map(person).join('')}</div>`
+      ? `<div class="card widget"><h2>${t('ギャルを探す', 'Discover gyaru')}</h2>${people.map(person).join('')}</div>`
       : '') +
-    (circles.length
-      ? `<div class="card widget"><h2>${t('ギャルサー', 'Circles')}</h2>${circles.map(line).join('')}</div>`
+    (groups.length
+      ? `<div class="card widget"><h2>${t('ギャルサー', 'Circles')}</h2>${groups.map(line).join('')}</div>`
       : '') +
-    (list.length
-      ? feed(list)
-      : people.length + circles.length
+    (s.posts.length
+      ? feed(s.posts)
+      : people.length + groups.length
         ? ''
         : empty(t('検索結果がありません', 'No results')))
   );
@@ -689,13 +830,7 @@ const title = (name, ico = '', button = '') =>
 let lastProfile;
 function render() {
   const [k, id] = route();
-  if (k === 'user') {
-    const sub = location.hash.split('/')[2];
-    v.user = ['album', 'book', 'posts', 'groups'].includes(sub) ? sub : 'bio';
-    if (lastProfile !== id && Model.visit(s, id)) save();
-    lastProfile = id;
-  } else lastProfile = undefined;
-  document.documentElement.lang = s.language;
+  document.documentElement.lang = lang;
   header(k, id);
   side(k, id);
   const views = {
@@ -706,7 +841,36 @@ function render() {
         following: t('フォロー中', 'Following'),
         joined: t('参加中のサー', 'My circles'),
       }) +
-      feed(s.posts.filter((p) => belongs(s, p, v.home))),
+      (s.posts.length || pageNo > 1
+        ? feed(s.posts)
+        : v.home === 'joined'
+          ? empty(
+              t(
+                '参加中のサーにはまだ投稿がないよ',
+                'No posts from your circles yet',
+              ),
+              'groups',
+              t('サーを探す', 'Find circles'),
+            )
+          : v.home === 'following' || me().version > 1
+            ? empty(
+                t('まだ投稿がないよ', 'No posts yet'),
+                'search',
+                t('ギャルを探す', 'Find people'),
+              )
+            : `<section class="card empty welcome-profile">
+         <div>${Model.portraits
+           .slice(0, 2)
+           .map(
+             (src) =>
+               `<img class="avatar" width="70" height="70" src="${src}" alt="">`,
+           )
+           .join('')}</div>
+         <h2>${t('まずはプロフを盛ろ！', 'Make your profile yours')}</h2>
+         <p>${t('アイコンと背景を選んで、好きな曲やブランドを教えてね', 'Pick a portrait and a background, then share your favorite songs and brands.')}</p>
+         ${B('editprofile', t('プロフを編集', 'Edit profile'), 'btn second')}
+        </section>`),
+    post: () => feed(s.posts),
     user: () => profilePage(id),
     visits: footprints,
     circle: () => circlePage(circle(id)),
@@ -729,10 +893,10 @@ function render() {
       `<div id="circles">${circleResults()}</div>`,
     likes: () =>
       title(t('いいねした投稿', 'Liked posts'), 'heart') +
-      feed(s.posts.filter((p) => p.likedBy.includes(s.current))),
+      feed(s.posts.filter((p) => p.liked)),
     saved: () =>
       title(t('保存した投稿', 'Saved posts'), 'bookmark') +
-      feed(s.posts.filter((p) => p.savedBy.includes(s.current))),
+      feed(s.posts.filter((p) => p.saved)),
     tag: () =>
       title('#' + id) +
       feed(s.posts.filter((p) => p.tags.some((k) => norm(k) === norm(id)))),
@@ -747,7 +911,12 @@ function render() {
       ) +
       `<div id="results">${results()}</div>`,
   };
-  $('main').innerHTML = views[k]();
+  const pager =
+    (pageNo > 1 || s.more) &&
+    (k !== 'user' || ['posts', 'book'].includes(v.user))
+      ? `<div class="page-controls">${pageNo > 1 ? B('page:prev', t('前へ', 'Previous'), 'btn second') : ''}${s.more ? B('page:next', t('次へ', 'Next'), 'btn second') : ''}</div>`
+      : '';
+  $('main').innerHTML = views[k]() + pager;
   if (v.jump) {
     const target = $(v.jump);
     v.jump = '';
@@ -771,13 +940,15 @@ function account() {
     row('album:' + s.current, 'image', t('プリ帳', 'Photo album')),
     row('openbook:' + s.current, 'book', t('ゲストブック', 'Guestbook')),
     row('visits', 'steps', t('足あと', 'Footprints')),
-    row('switcher', 'swap', t('デモメンバー切り替え', 'Switch demo member')),
+    row('settings', 'person', t('アカウント設定', 'Account settings')),
     row('joined', 'users', t('参加中のギャルサー', 'My circles')),
     row('newcircle', 'plus', t('ギャルサーを作る', 'Create a circle')),
     row('saved', 'bookmark', t('保存した投稿', 'Saved posts')),
     row('likes', 'heart', t('いいねした投稿', 'Liked posts')),
     row('lang', 'globe', t('English', '日本語')),
-    row('about', 'info', t('このデモについて', 'About this demo')),
+    ...(active().moderator
+      ? [row('moderation', 'info', t('通報の管理', 'Moderation'))]
+      : []),
   ]);
 }
 function confirmAction(txt, cmd, label) {
@@ -786,41 +957,42 @@ function confirmAction(txt, cmd, label) {
     `<div class="modal-body"><p>${e(txt)}</p><div class="actions">${B('close', t('キャンセル', 'Cancel'), 'btn tint')}${B(cmd, label, 'btn primary')}</div></div>`,
   );
 }
-function notifications() {
-  active().read = true;
-  save();
-  header(...route());
-  const messages = Model.bookActivity(s).map((m) =>
+async function notifications() {
+  await change('read');
+  if (!s) return;
+  const notes = s.notifications.map((n) =>
     B(
-      'openbook:' + m.to + ':' + m.thread,
-      avatar(s.users[m.from], 40) +
+      n.post ? 'notice:' + n.post : 'openbook:' + n.to + ':' + n.thread,
+      avatar(s.users[n.uid], 40) +
         stack(
-          s.users[m.from].name +
-            (m.to === s.current
-              ? t('がゲスブにカキコしたよ', ' signed your guestbook')
-              : t('がゲスブに返信したよ', ' replied in the guestbook')),
-          m.body,
+          s.users[n.uid].name +
+            (n.post
+              ? t('がコメントしたよ', ' commented')
+              : t('がゲスブにカキコしたよ', ' wrote in the guestbook')),
+          n.body,
         ),
       'menu-row',
     ),
   );
-  const notes = s.posts
-    .filter(
-      (p) => p.uid === s.current && p.comments.some((c) => c.uid !== s.current),
-    )
-    .map((p) => {
-      const c = p.comments.findLast((c) => c.uid !== s.current);
-      return B(
-        'notice:' + p.id,
-        avatar(s.users[c.uid], 40) +
-          stack(
-            s.users[c.uid].name + t('がコメントしたよ', ' commented'),
-            c.body,
-          ),
-        'menu-row',
-      );
-    });
-  notes.unshift(...messages);
+  if (active().requests.length)
+    notes.unshift(
+      row(
+        'settings',
+        'person',
+        t('フォロー申請', 'Follow requests') +
+          ' (' +
+          active().requests.length +
+          ')',
+      ),
+    );
+  if (active().followers.length)
+    notes.push(
+      row(
+        'people:followers',
+        'users',
+        t('フォロワー', 'Followers') + ' (' + active().followers.length + ')',
+      ),
+    );
   menu(
     t('お知らせ', 'Notifications'),
     notes.length ? notes : [t('お知らせはありません', 'No notifications yet')],
@@ -833,9 +1005,7 @@ function options(p) {
     row(
       'save:' + p.id,
       'bookmark',
-      p.savedBy.includes(s.current)
-        ? t('保存を解除', 'Unsave')
-        : t('投稿を保存', 'Save post'),
+      p.saved ? t('保存を解除', 'Unsave') : t('投稿を保存', 'Save post'),
     ),
   ];
   if (p.uid === s.current)
@@ -852,6 +1022,11 @@ function options(p) {
           ? t('フォローを解除', 'Unfollow')
           : t('フォローする', 'Follow'),
       ),
+    );
+  if (p.uid !== s.current)
+    list.push(
+      row('report:post:' + p.id, 'info', t('通報', 'Report')),
+      row('block:' + u.id, 'person', t('ブロック', 'Block')),
     );
   menu(t('投稿メニュー', 'Post options'), list);
 }
@@ -945,7 +1120,7 @@ function edit(type, c) {
       ? t('ギャルサーを編集', 'Edit circle')
       : t('ギャルサーを作る', 'Create a circle');
   const first = profile
-    ? `<div class="pair">${field('name', t('ギャルネーム', 'Nickname'), u.name, 24)}${field('handle', t('ユーザーID', 'Username'), u.handle, 24)}</div>${field('bio', t('ひとこと', 'Bio'), u.bio, 100)}`
+    ? `<div class="pair">${field('name', t('ギャルネーム', 'Nickname'), u.name, 24)}<label class="field">${t('ユーザーID', 'Username')}<input readonly value="${e(u.handle)}"></label></div>${field('bio', t('ひとこと', 'Bio'), u.bio, 100)}`
     : `${field('name', t('ギャルサー名', 'Circle name'), u.name, 28, t('例：平成盛り髪部', 'e.g. Gyaru hair club'))}
  <label class="field">${t('サーの紹介', 'Description')}<textarea name="description" rows="3" maxlength="250" placeholder="${t('どんなサーにしたい？', 'What is your circle about?')}">${e(u.description)}</textarea></label>`;
   const last = profile
@@ -977,7 +1152,7 @@ function attachment() {
     : '';
 }
 function compose(id = '', focus = '', p, toAlbum = false) {
-  draft = { img: p?.img || '', id: p?.id, toAlbum };
+  draft = { version: p?.version, img: p?.img || '', id: p?.id, toAlbum };
   const target = p?.circle || id;
   const list = s.circles.filter((c) => has(c.id) || c.id === target);
   const tag = route()[0] === 'tag' && !p ? route()[1] : '';
@@ -988,8 +1163,8 @@ function compose(id = '', focus = '', p, toAlbum = false) {
         ? t('投稿を編集', 'Edit post')
         : t('新しい投稿', 'New post'),
     `<form data-form="post"><div class="modal-body">
- ${toAlbum ? `<p class="switch-hint">${t('投稿した写真はプリ帳の表紙になって、ほかのデモメンバーにも見えるよ', 'Your post will be visible to other demo members and become your album cover.')}</p>` : ''}
- <div class="who">${avatar(me(), 44)}<div class="stack"><b>${e(me().name)}</b><label class="target">${I('users', 15)}<select name="circle" aria-label="${t('投稿先', 'Post to')}"><option value="">${t('みんなに投稿', 'Everyone')}</option>
+ ${toAlbum ? `<p class="switch-hint">${t('投稿した写真はプリ帳の表紙になって、ほかのメンバーにも見えるよ', 'Your post will be visible to other members and become your album cover.')}</p>` : ''}
+ <div class="who">${avatar(me(), 44)}<div class="stack"><b>${e(me().name)}</b><label class="target">${I('users', 15)}<select name="circle" aria-label="${t('投稿先', 'Post to')}"><option value="">${me().private ? t('フォロワーのみ', 'Followers only') : t('みんなに投稿', 'Everyone')}</option>
  ${list.map((c) => `<option value="${c.id}" ${c.id === target ? 'selected' : ''}>${e(c.name)}</option>`).join('')}</select>${I('down', 15)}</label></div></div>
  <textarea id="body" aria-label="${t('投稿内容', 'Post text')}" name="body" rows="4" maxlength="600" placeholder="${t('いま何してる？', 'What’s happening?')}">${e(p?.body)}</textarea>
  <div id="attach">${attachment()}</div>
@@ -1015,7 +1190,10 @@ $('picker').onchange = async (ev) => {
   if (key === 'picture') $('portrait-picker').inert = true;
   const url = URL.createObjectURL(file);
   try {
-    if (!file.type.startsWith('image/') || file.type === 'image/svg+xml')
+    if (
+      !['image/jpeg', 'image/webp', 'image/png'].includes(file.type) ||
+      file.size > 24 * 1024 * 1024
+    )
       throw Error();
     const img = new Image();
     img.src = url;
@@ -1029,7 +1207,11 @@ $('picker').onchange = async (ev) => {
     canvas.width = Math.max(1, Math.round(img.width * ratio));
     canvas.height = Math.max(1, Math.round(img.height * ratio));
     canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-    draft[key] = canvas.toDataURL('image/webp', 0.87);
+    let value = canvas.toDataURL('image/webp', 0.87);
+    if (value.length > 1900000) value = canvas.toDataURL('image/webp', 0.68);
+    if (value.length > 1900000 || !value.startsWith('data:image/'))
+      throw Error();
+    draft[key] = value;
     $('validation').textContent = '';
     if (key === 'img') $('attach').innerHTML = attachment();
     else {
@@ -1053,21 +1235,26 @@ $('picker').onchange = async (ev) => {
 document.addEventListener('input', (ev) => {
   const f = ev.target;
   if (f.id === 'track-pref') {
-    active().leaveTracks = f.checked;
-    save(
-      t(
-        f.checked ? '足あとを残すよ' : 'これからの足あとは残さないよ',
-        f.checked ? 'Footprints on' : 'Footprints off',
-      ),
-    );
+    const value = f.checked;
+    f.disabled = true;
+    change(
+      'tracks',
+      { value },
+      value
+        ? t('足あとを残すよ', 'Footprints on')
+        : t('足あとを残さないよ', 'Footprints off'),
+    ).catch((error) => {
+      f.checked = !value;
+      f.disabled = false;
+      toast(errorMessage(error));
+    });
   }
-  if (f.id === 'search') {
-    v.search = f.value;
-    $('results').innerHTML = results();
-  }
-  if (f.id === 'find') {
-    v.find = f.value;
-    $('circles').innerHTML = circleResults();
+  if (f.id === 'search' || f.id === 'find') {
+    v[f.id] = f.value;
+    pageNo = 1;
+    revision++;
+    clearTimeout(searchTimer);
+    if (!ev.isComposing) searchTimer = setTimeout(reload, 250);
   }
   if (f.id === 'body') $('length').textContent = f.value.length + ' / 600';
   if (draft && ['name', 'handle'].includes(f.name)) {
@@ -1076,39 +1263,17 @@ document.addEventListener('input', (ev) => {
     $('preview').innerHTML = preview();
   }
 });
-function scrollToPost(id) {
-  setTimeout(() => $('p-' + id)?.scrollIntoView({ block: 'start' }), 75);
-}
-function reaction(id, key) {
-  const p = post(id);
-  toggle(key === 'liked' ? p.likedBy : p.savedBy, s.current);
-  const page = route()[0];
-  if (
-    (key === 'saved' && page === 'saved') ||
-    (key === 'liked' && page === 'likes')
-  )
-    render();
-  else refresh(id);
-  save(
-    key === 'saved'
-      ? p.savedBy.includes(s.current)
-        ? t('投稿を保存したよ', 'Post saved')
-        : t('保存を解除したよ', 'Removed from saved')
-      : '',
-  );
-}
 function membership(id) {
-  if (circle(id).owner === s.current) return;
-  const joined = toggle(active().joined, id);
-  close();
-  render();
-  save(
-    joined
+  const value = !has(id);
+  return change(
+    'join',
+    { id, value },
+    value
       ? t('ギャルサーに参加したよ！', 'You joined the circle!')
       : t('ギャルサーを退会したよ', 'You left the circle'),
   );
 }
-document.addEventListener('click', (ev) => {
+document.addEventListener('click', async (ev) => {
   if (ev.target === dlg) {
     const b = dlg.getBoundingClientRect();
     if (
@@ -1123,525 +1288,546 @@ document.addEventListener('click', (ev) => {
   if (!button) return;
   const [cmd, ...args] = button.dataset.act.split(':'),
     [id, key] = args;
-  switch (cmd) {
-    case 'switcher':
-      accountPicker();
-      break;
-    case 'switch':
-      if (!s.users[+id]) break;
-      s.current = +id;
-      opened.clear();
-      Object.assign(v, {
-        home: 'all',
-        user: 'bio',
-        circles: 'all',
-        search: '',
-        find: '',
-        visits: 'in',
-      });
-      go('home');
-      save(t(me().name + 'に切り替えたよ', 'Switched to ' + me().name));
-      break;
-    case 'visits':
-      v.visits = 'in';
-      go('visits');
-      break;
-    case 'erase':
-      Model.eraseVisit(s, +id);
-      save(t('足あとを消したよ', 'Footprint removed'));
-      render();
-      break;
-    case 'members':
-      showMembers(circle(id));
-      break;
-    case 'openbook':
-      openBook(+id, key);
-      break;
-    case 'write':
-      writeMessage(+id);
-      break;
-    case 'respond':
-      writeMessage(s.book.find((b) => b.id === id).to, id);
-      break;
-    case 'remove-entry':
-      confirmAction(
-        t(
-          'このカキコを削除する？ ついている返信も消えるよ',
-          'Delete this message and any replies to it?',
-        ),
-        'erase-entry:' + id,
-        t('削除する', 'Delete'),
-      );
-      break;
-    case 'erase-entry':
-      if (Model.removeMessage(s, id)) {
-        close();
-        save(t('削除したよ', 'Message deleted'));
-        render();
-      }
-      break;
-    case 'close':
-      close();
-      break;
-    case 'home':
-      v.home = 'all';
-      go('home');
-      break;
-    case 'groups':
-    case 'joined':
-      v.circles = cmd === 'groups' ? 'all' : 'joined';
-      v.find = '';
-      go('circles');
-      break;
-    case 'circle':
-      go('circle/' + id);
-      break;
-    case 'my-posts':
-      go('user/' + s.current + '/posts');
-      break;
-    case 'user':
-      v.user = 'bio';
-      go('user/' + id);
-      break;
-    case 'menu':
-      account();
-      break;
-    case 'people': {
-      const people =
-        id === 'following' ? active().following : Model.followers(s);
-      menu(
-        id === 'following'
-          ? t('フォロー中', 'Following')
-          : t('フォロワー', 'Followers'),
-        people.length
-          ? people.map((k) => person(s.users[k]))
-          : [t('まだ誰もいないよ', 'No one here yet')],
-      );
-      break;
-    }
-    case 'lang':
-      s.language = s.language === 'ja' ? 'en' : 'ja';
-      close();
-      render();
-      save();
-      break;
-    case 'about':
-      modal(
-        t('このデモについて', 'About this demo'),
-        `<div class="modal-body">${art('logo', 'logo')}<p class="copy">${t('ギャルインザミックスのコミュニティ体験版です。メンバーや投稿はサンプルで、変更や写真はこのブラウザ内にだけ保存されます', 'A GYARUINTHEMIX community demo with sample members and posts. Changes and photos stay in this browser.')}</p>${B('reset', t('デモを初期状態に戻す', 'Reset demo'), 'danger')}</div>`,
-      );
-      break;
-    case 'reset':
-      confirmAction(
-        t(
-          '全メンバーの変更、写真、投稿、ゲスブ、足あと、ギャルサーが初期状態に戻ります',
-          'This resets every demo member, including photos, posts, guestbooks, footprints and circles.',
-        ),
-        'doreset',
-        t('初期化する', 'Reset'),
-      );
-      break;
-    case 'doreset':
-      s = seed();
-      opened.clear();
-      v.home = 'all';
-      v.user = 'bio';
-      go('home');
-      save();
-      break;
-    case 'saved':
-    case 'likes':
-      go(cmd);
-      break;
-    case 'search':
-      v.search = '';
-      go('search');
-      setTimeout(() => $('search')?.focus(), 80);
-      break;
-    case 'notes':
-      notifications();
-      break;
-    case 'notice':
-      v.home = 'all';
-      opened.add(id);
-      go('home');
-      scrollToPost(id);
-      break;
-    case 'tag':
-      go('tag/' + encodeURIComponent(args.join(':')));
-      break;
-    case 'tab':
-      if (id === 'user') {
-        history.replaceState(
-          null,
-          '',
-          '#user/' + route()[1] + (key === 'bio' ? '' : '/' + key),
+  if (cmd === 'retry') {
+    await reload();
+    return;
+  }
+  if (!s) return;
+  button.disabled = true;
+  try {
+    switch (cmd) {
+      case 'settings':
+        panels.settings();
+        break;
+      case 'moderation':
+        await panels.moderation();
+        break;
+      case 'report':
+        panels.report(id, key);
+        break;
+      case 'block':
+        panels.block(+id, s.users[id].handle);
+        break;
+      case 'page':
+        pageNo = Math.max(1, pageNo + (id === 'next' ? 1 : -1));
+        await reload();
+        window.scrollTo(0, 0);
+        break;
+      case 'visits':
+        v.visits = 'in';
+        go('visits');
+        break;
+      case 'erase':
+        await change(
+          'erase',
+          { uid: +id },
+          t('足あとを消したよ', 'Footprint removed'),
         );
-      }
-      v[id] = key;
-      render();
-      break;
-    case 'like':
-      reaction(id, 'liked');
-      break;
-    case 'save':
-      close();
-      reaction(id, 'saved');
-      break;
-    case 'reply':
-      if (opened.has(id)) opened.delete(id);
-      else opened.add(id);
-      refresh(id, true);
-      break;
-    case 'delcomment':
-      if (post(id).comments[+key]?.uid !== s.current) return;
-      post(id).comments.splice(+key, 1);
-      save();
-      refresh(id);
-      break;
-    case 'options':
-      options(post(id));
-      break;
-    case 'delete':
-      confirmAction(
-        t(
-          '投稿とコメントを削除しますか？',
-          'Delete the post and all its comments?',
-        ),
-        'dodelete:' + id,
-        t('削除する', 'Delete'),
-      );
-      break;
-    case 'dodelete':
-      s.posts = s.posts.filter((p) => p.id !== id || p.uid !== s.current);
-      Model.pruneAlbums(s);
-      close();
-      save(t('投稿を削除したよ', 'Post deleted'));
-      render();
-      break;
-    case 'album':
-      v.jump = 'album';
-      go('user/' + id + '/album');
-      break;
-    case 'pickprint':
-      pickPrint();
-      break;
-    case 'postprint':
-      compose('', 'pic', undefined, true);
-      break;
-    case 'print':
-      printOptions(post(id));
-      break;
-    case 'pin':
-    case 'unpin': {
-      const added = cmd === 'pin';
-      const wasInAlbum = active().album.includes(id);
-      const changed = added ? Model.addPhoto(s, id) : Model.removePhoto(s, id);
-      close();
-      if (!changed) break;
-      save(
-        added
-          ? wasInAlbum
-            ? t('表紙を変えたよ', 'Cover updated')
-            : t('プリ帳に貼ったよ', 'Added to your album')
-          : t('プリ帳から外したよ', 'Removed from your album'),
-      );
-      const [page, uid] = route();
-      if (page === 'user' && uid === s.current) {
-        $('main').querySelector('.profile .banner').outerHTML = cover(
-          me(),
-          true,
-        );
-        if (v.user === 'album') $('album').outerHTML = photoAlbum(me());
-      }
-      refresh(id);
-      break;
-    }
-    case 'zoom':
-      viewPhoto(post(id));
-      break;
-    case 'portrait': {
-      const { name, picture } = s.users[id];
-      modal(
-        name,
-        `<img src="${e(picture)}" class="full-photo" alt="${e(name)}">`,
-        'lightbox',
-      );
-      break;
-    }
-    case 'follow': {
-      const yes = toggle(active().following, +id);
-      close();
-      render();
-      save(
-        yes
-          ? t('フォローしたよ', 'Following')
-          : t('フォローを解除したよ', 'Unfollowed'),
-      );
-      break;
-    }
-    case 'join':
-      if (has(id))
+        break;
+      case 'members':
+        showMembers(circle(id));
+        break;
+      case 'openbook':
+        openBook(+id, key);
+        break;
+      case 'write':
+        writeMessage(+id);
+        break;
+      case 'respond':
+        writeMessage(s.book.find((b) => b.id === id).to, id);
+        break;
+      case 'remove-entry':
         confirmAction(
-          t(`${circle(id).name}を退会しますか？`, `Leave ${circle(id).name}?`),
-          'leave:' + id,
-          t('退会する', 'Leave'),
+          t(
+            'このカキコを削除する？ ついている返信も消えるよ',
+            'Delete this message and any replies to it?',
+          ),
+          'erase-entry:' + id,
+          t('削除する', 'Delete'),
         );
-      else membership(id);
-      break;
-    case 'leave':
-      membership(id);
-      break;
-    case 'newcircle':
-      edit('group');
-      break;
-    case 'editcircle':
-      if (circle(id).owner === s.current) edit('group', circle(id));
-      break;
-    case 'dissolve':
-      confirmAction(
-        t(
-          'サーとサー内の投稿もすべて削除されます',
-          'The circle and all its posts will be deleted.',
-        ),
-        'dissolveconfirmed:' + id,
-        t('解散する', 'Dissolve'),
-      );
-      break;
-    case 'dissolveconfirmed':
-      if (dissolve(s, id)) {
-        save(t('サーを解散したよ', 'Circle removed'));
+        break;
+      case 'erase-entry':
+        await change(
+          'delete-message',
+          { id },
+          t('削除したよ', 'Message deleted'),
+        );
+        break;
+      case 'close':
+        close();
+        break;
+      case 'home':
+        v.home = 'all';
+        go('home');
+        break;
+      case 'groups':
+      case 'joined':
+        v.circles = cmd === 'groups' ? 'all' : 'joined';
+        v.find = '';
+        go('circles');
+        break;
+      case 'circle':
+        go('circle/' + id);
+        break;
+      case 'my-posts':
+        go('user/' + s.current + '/posts');
+        break;
+      case 'user':
+        v.user = 'bio';
+        go('user/' + id);
+        break;
+      case 'menu':
+        account();
+        break;
+      case 'people': {
+        const people =
+          id === 'following' ? active().following : active().followers;
+        menu(
+          id === 'following'
+            ? t('フォロー中', 'Following')
+            : t('フォロワー', 'Followers'),
+          people.length
+            ? people.map((k) =>
+                id === 'following'
+                  ? person(s.users[k])
+                  : `<div class="line">${B('user:' + k, avatar(s.users[k], 42) + stack(s.users[k].name, '@' + s.users[k].handle), 'line-info')}${B('remove-follower:' + k, t('外す', 'Remove'), 'btn tint')}</div>`,
+              )
+            : [t('まだ誰もいないよ', 'No one here yet')],
+        );
+        break;
+      }
+      case 'remove-follower':
+        confirmAction(
+          t(
+            '@' + s.users[id].handle + ' をフォロワーから外す？',
+            'Remove @' + s.users[id].handle + ' from your followers?',
+          ),
+          'confirm-remove:' + id,
+          t('外す', 'Remove'),
+        );
+        break;
+      case 'confirm-remove':
+        await change(
+          'remove-follower',
+          { uid: +id },
+          t('フォロワーから外したよ', 'Follower removed'),
+        );
+        break;
+      case 'lang':
+        setLanguage(lang === 'ja' ? 'en' : 'ja');
+        close();
+        render();
+        break;
+      case 'saved':
+      case 'likes':
+        go(cmd);
+        break;
+      case 'search':
+        v.search = '';
+        go('search');
+        setTimeout(() => $('search')?.focus(), 80);
+        break;
+      case 'notes':
+        await notifications();
+        break;
+      case 'notice':
+        v.home = 'all';
+        opened.add(id);
+        go('post/' + id);
+        break;
+      case 'tag':
+        go('tag/' + encodeURIComponent(args.join(':')));
+        break;
+      case 'tab':
+        if (id === 'user') {
+          history.replaceState(
+            null,
+            '',
+            '#user/' + route()[1] + (key === 'bio' ? '' : '/' + key),
+          );
+        }
+        v[id] = key;
+        pageNo = 1;
+        await reload();
+        break;
+      case 'like':
+      case 'save': {
+        const value = cmd === 'save' ? !post(id).saved : !post(id).liked;
+        await change(
+          cmd,
+          { id, value },
+          cmd === 'save'
+            ? value
+              ? t('保存したよ', 'Post saved')
+              : t('保存を解除したよ', 'Removed from saved')
+            : '',
+        );
+        break;
+      }
+      case 'reply':
+        if (opened.has(id)) opened.delete(id);
+        else opened.add(id);
+        refresh(id, true);
+        break;
+      case 'delcomment':
+        await change('delete-comment', { id });
+        break;
+      case 'options':
+        options(post(id));
+        break;
+      case 'delete':
+        confirmAction(
+          t(
+            '投稿とコメントを削除しますか？',
+            'Delete the post and all its comments?',
+          ),
+          'dodelete:' + id,
+          t('削除する', 'Delete'),
+        );
+        break;
+      case 'dodelete':
+        await change(
+          'delete-post',
+          { id },
+          t('投稿を削除したよ', 'Post deleted'),
+        );
+        break;
+      case 'album':
+        v.jump = 'album';
+        go('user/' + id + '/album');
+        break;
+      case 'pickprint':
+        pickPrint();
+        break;
+      case 'postprint':
+        compose('', 'pic', undefined, true);
+        break;
+      case 'print':
+        printOptions(post(id));
+        break;
+      case 'pin':
+      case 'unpin': {
+        const added = cmd === 'pin';
+        const wasInAlbum = active().album.includes(id);
+        await change(
+          'album',
+          { id, value: added, img: post(id).img },
+          added
+            ? wasInAlbum
+              ? t('表紙を変えたよ', 'Cover updated')
+              : t('プリ帳に貼ったよ', 'Added to your album')
+            : t('プリ帳から外したよ', 'Removed from your album'),
+        );
+        break;
+      }
+      case 'zoom':
+        viewPhoto(post(id));
+        break;
+      case 'portrait': {
+        const { name, picture } = s.users[id];
+        modal(
+          name,
+          `<img src="${e(picture)}" class="full-photo" alt="${e(name)}">`,
+          'lightbox',
+        );
+        break;
+      }
+      case 'follow': {
+        const value =
+          !active().following.includes(+id) && !active().pending.includes(+id);
+        await change('follow', { uid: +id, value });
+        break;
+      }
+      case 'join':
+        if (has(id))
+          confirmAction(
+            t(
+              `${circle(id).name}を退会しますか？`,
+              `Leave ${circle(id).name}?`,
+            ),
+            'leave:' + id,
+            t('退会する', 'Leave'),
+          );
+        else await membership(id);
+        break;
+      case 'leave':
+        await membership(id);
+        break;
+      case 'newcircle':
+        edit('group');
+        break;
+      case 'editcircle':
+        if (circle(id).owner === s.current) edit('group', circle(id));
+        break;
+      case 'dissolve':
+        confirmAction(
+          t(
+            'サーとサー内の投稿もすべて削除されます',
+            'The circle and all its posts will be deleted.',
+          ),
+          'dissolveconfirmed:' + id,
+          t('解散する', 'Dissolve'),
+        );
+        break;
+      case 'dissolveconfirmed':
+        await api('action', { op: 'dissolve', id });
+        toast(t('サーを解散したよ', 'Circle removed'));
         v.circles = 'all';
         v.find = '';
         go('circles');
-      }
-      break;
-    case 'editprofile':
-      edit('profile');
-      break;
-    case 'portraits': {
-      const panel = $('portrait-picker');
-      panel.hidden = !panel.hidden;
-      button.setAttribute('aria-expanded', String(!panel.hidden));
-      if (!panel.hidden) panel.scrollIntoView({ block: 'nearest' });
-      break;
-    }
-    case 'preset':
-      draft.picture = Model.portraits[+id];
-      $('preview').innerHTML = preview();
-      $('portraits').innerHTML = portraitChoices();
-      $('portraits').querySelector('.picked').focus({ preventScroll: true });
-      break;
-    case 'choose':
-      draft[id] = key;
-      $('choice-' + id).innerHTML = choices(id);
-      if ($('preview')) $('preview').innerHTML = preview();
-      $('choice-' + id)
-        .querySelector('.picked')
-        .focus({ preventScroll: true });
-      break;
-    case 'extra':
-      $('custom').insertAdjacentHTML('beforeend', extra([]));
-      $('custom').lastElementChild.querySelector('input').focus();
-      break;
-    case 'remove-extra':
-      button.closest('.extra').remove();
-      break;
-    case 'compose':
-      compose(id);
-      break;
-    case 'picture':
-      compose(id, 'pic');
-      break;
-    case 'withtag':
-      compose(id, 'tag');
-      break;
-    case 'editpost':
-      if (post(id).uid === s.current) compose('', '', post(id));
-      break;
-    case 'upload':
-      pick(id);
-      break;
-    case 'removeimg':
-      draft.img = '';
-      $('attach').innerHTML = '';
-      break;
-  }
-});
-document.addEventListener('submit', (ev) => {
-  ev.preventDefault();
-  const form = ev.target;
-  const data = new FormData(form);
-  const field = (key) => String(data.get(key) ?? '').trim();
-  const invalid = (msg, key) => {
-    $('validation').textContent = msg;
-    if (key) form.elements[key]?.focus();
-  };
-  switch (form.dataset.form) {
-    case 'book': {
-      const { to, sticker, parent } = draft;
-      const id = crypto.randomUUID();
-      if (
-        !Model.signBook(s, { id, to, sticker, parent, body: field('message') })
-      )
-        return invalid(
-          t('メッセージを入力してね', 'Write a message first'),
-          'message',
-        );
-      save(
-        parent
-          ? t('返信したよ', 'Reply added')
-          : t('カキコしたよ♡', 'Guestbook signed!'),
-      );
-      openBook(to, parent || id);
-      break;
-    }
-    case 'comment': {
-      const id = form.dataset.id,
-        body = field('comment');
-      if (!body) return;
-      post(id).comments.push({ uid: s.current, body });
-      if (post(id).uid !== s.current) s.accounts[post(id).uid].read = false;
-      form.reset();
-      save();
-      refresh(id);
-      break;
-    }
-    case 'profile': {
-      const handle = field('handle').replace(/^@/, '');
-      if (!field('name'))
-        return invalid(
-          t('ギャルネームを入力してね', 'Enter a nickname'),
-          'name',
-        );
-      if (!/^[a-z0-9_.]{1,24}$/i.test(handle))
-        return invalid(
-          t('IDは英数字、_、. が使えるよ', 'Use letters, numbers, _ or .'),
-          'handle',
-        );
-      if (
-        s.users.some(
-          (u) => u.id !== s.current && norm(u.handle) === norm(handle),
-        )
-      )
-        return invalid(
-          t('このIDは使用中だよ', 'That username is taken'),
-          'handle',
-        );
-      const answers = data.getAll('a');
-      const extra = data
-        .getAll('q')
-        .map((q, i) => [q.trim(), answers[i].trim()])
-        .filter(([q, a]) => q || a);
-      if (extra.some(([q, a]) => !q || !a))
-        return invalid(
-          t(
-            '質問と答えをセットで入れてね',
-            'Fill in both the question and answer',
-          ),
-        );
-      const fields = Object.fromEntries(
-        Object.keys(labels).map((k) => [k, field(k)]),
-      );
-      s.users[s.current] = {
-        ...draft,
-        ...fields,
-        extra,
-        handle,
-        name: field('name'),
-        bio: field('bio'),
-      };
-      save(t('プロフを更新したよ♡', 'Profile saved!'));
-      v.user = 'bio';
-      go('user/' + s.current);
-      break;
-    }
-    case 'group': {
-      const name = field('name'),
-        description = field('description');
-      if (!name)
-        return invalid(t('サーの名前を入力してね', 'Enter a name'), 'name');
-      if (
-        s.circles.some((c) => c.id !== draft.id && norm(c.name) === norm(name))
-      )
-        return invalid(
-          t('そのサー名は使用中だよ', 'Circle name already taken'),
-          'name',
-        );
-      if (!description)
-        return invalid(
-          t('サーの紹介を入力してね', 'Add a description'),
-          'description',
-        );
-      const existing = draft.id;
-      const c = {
-        ...draft,
-        id: draft.id || crypto.randomUUID(),
-        name,
-        description,
-      };
-      if (existing) Object.assign(circle(c.id), c);
-      else {
-        s.circles.unshift(c);
-        active().joined.unshift(c.id);
-      }
-      save(
-        existing
-          ? t('サーを更新したよ', 'Circle updated')
-          : t('ギャルサーができたよ♡', 'Circle created!'),
-      );
-      go('circle/' + c.id);
-      break;
-    }
-    case 'post': {
-      const body = field('body'),
-        group = field('circle'),
-        img = draft.img,
-        list = tags(field('tags'));
-      if (draft.toAlbum && !img)
-        return invalid(
-          t('プリ帳に貼る写真を選んでね', 'Choose a photo for your album'),
-        );
-      if (!body && !img)
-        return invalid(
-          t('本文か写真を追加してね', 'Add text or a photo'),
-          'body',
-        );
-      if (list.length > 10)
-        return invalid(t('タグは10個までだよ', 'Up to 10 tags'), 'tags');
-      const fields = { uid: s.current, body, circle: group, img, tags: list };
-      const existing = draft.id;
-      const id = existing || crypto.randomUUID();
-      if (existing) {
-        const previous = post(id);
-        if (previous.img !== img) Model.pruneAlbums(s, id);
-        Object.assign(previous, fields);
-      } else
-        s.posts.unshift({
-          ...fields,
-          id,
-          at: Date.now(),
-          hearts: 0,
-          likedBy: [],
-          savedBy: [],
-          comments: [],
-        });
-      if (draft.toAlbum && Model.addPhoto(s, id)) {
-        save(t('投稿してプリ帳に貼ったよ', 'Posted and added to your album'));
-        v.jump = 'album';
-        go('user/' + s.current + '/album');
+        break;
+      case 'editprofile':
+        edit('profile');
+        break;
+      case 'portraits': {
+        const panel = $('portrait-picker');
+        panel.hidden = !panel.hidden;
+        button.setAttribute('aria-expanded', String(!panel.hidden));
+        if (!panel.hidden) panel.scrollIntoView({ block: 'nearest' });
         break;
       }
-      save(
-        existing
-          ? t('投稿を更新したよ', 'Changes saved')
-          : t('投稿したよ♡', 'Posted!'),
-      );
-      v.home = 'all';
-      go(group ? 'circle/' + group : 'home');
-      if (existing) scrollToPost(id);
-      break;
+      case 'preset':
+        draft.picture = Model.portraits[+id];
+        $('preview').innerHTML = preview();
+        $('portraits').innerHTML = portraitChoices();
+        $('portraits').querySelector('.picked').focus({ preventScroll: true });
+        break;
+      case 'choose':
+        draft[id] = key;
+        $('choice-' + id).innerHTML = choices(id);
+        if ($('preview')) $('preview').innerHTML = preview();
+        $('choice-' + id)
+          .querySelector('.picked')
+          .focus({ preventScroll: true });
+        break;
+      case 'extra':
+        if ($('custom').children.length >= 20) break;
+        $('custom').insertAdjacentHTML('beforeend', extra([]));
+        $('custom').lastElementChild.querySelector('input').focus();
+        break;
+      case 'remove-extra':
+        button.closest('.extra').remove();
+        break;
+      case 'compose':
+        compose(id);
+        break;
+      case 'picture':
+        compose(id, 'pic');
+        break;
+      case 'withtag':
+        compose(id, 'tag');
+        break;
+      case 'editpost':
+        if (post(id).uid === s.current) compose('', '', post(id));
+        break;
+      case 'upload':
+        pick(id);
+        break;
+      case 'removeimg':
+        draft.img = '';
+        $('attach').innerHTML = '';
+        break;
     }
+  } catch (err) {
+    if (s) toast(errorMessage(err));
+  } finally {
+    button.disabled = false;
   }
 });
-load();
+document.addEventListener('submit', async (ev) => {
+  const form = ev.target;
+  if (!form.dataset.form) return;
+  ev.preventDefault();
+  const button = form.querySelector('button.primary');
+  if (button.disabled || !s) return;
+  button.disabled = true;
+  try {
+    const data = new FormData(form);
+    const field = (key) => String(data.get(key) ?? '').trim();
+    const invalid = (msg, key) => {
+      $('validation').textContent = msg;
+      if (key) form.elements[key]?.focus();
+    };
+    switch (form.dataset.form) {
+      case 'book': {
+        const { to, sticker, parent } = draft;
+        const body = field('message');
+        if (!body)
+          return invalid(
+            t('メッセージを入力してね', 'Write a message first'),
+            'message',
+          );
+        const { id } = await api('action', {
+          op: 'message',
+          to,
+          sticker,
+          parent,
+          body,
+        });
+        toast(
+          parent
+            ? t('返信したよ', 'Reply added')
+            : t('カキコしたよ♡', 'Guestbook signed!'),
+        );
+        openBook(to, parent || id);
+        break;
+      }
+      case 'comment': {
+        const id = form.dataset.id,
+          body = field('comment');
+        if (!body) return;
+        await api('action', { op: 'comment', id, body });
+        form.reset();
+        await reload();
+        break;
+      }
+      case 'profile': {
+        if (!field('name'))
+          return invalid(
+            t('ギャルネームを入力してね', 'Enter a nickname'),
+            'name',
+          );
+        const answers = data.getAll('a');
+        const extra = data
+          .getAll('q')
+          .map((q, i) => [q.trim(), answers[i].trim()])
+          .filter(([q, a]) => q || a);
+        if (extra.some(([q, a]) => !q || !a))
+          return invalid(
+            t(
+              '質問と答えをセットで入れてね',
+              'Fill in both the question and answer',
+            ),
+          );
+        const fields = Object.fromEntries(
+          Object.keys(labels).map((k) => [k, field(k)]),
+        );
+        const { version, theme, sticker, picture } = draft;
+        await api('action', {
+          op: 'profile',
+          version,
+          theme,
+          sticker,
+          picture,
+          ...fields,
+          extra,
+          name: field('name'),
+          bio: field('bio'),
+        });
+        toast(t('プロフを更新したよ♡', 'Profile saved!'));
+        v.user = 'bio';
+        go('user/' + s.current);
+        break;
+      }
+      case 'group': {
+        const name = field('name'),
+          description = field('description');
+        if (!name)
+          return invalid(t('サーの名前を入力してね', 'Enter a name'), 'name');
+        if (
+          s.circles.some(
+            (c) => c.id !== draft.id && norm(c.name) === norm(name),
+          )
+        )
+          return invalid(
+            t('そのサー名は使用中だよ', 'Circle name already taken'),
+            'name',
+          );
+        if (!description)
+          return invalid(
+            t('サーの紹介を入力してね', 'Add a description'),
+            'description',
+          );
+        const { version, id, icon, theme } = draft;
+        const c = await api('action', {
+          op: 'circle',
+          version,
+          id,
+          icon,
+          theme,
+          name,
+          description,
+        });
+        toast(
+          id
+            ? t('サーを更新したよ', 'Circle updated')
+            : t('ギャルサーができたよ♡', 'Circle created!'),
+        );
+        go('circle/' + c.id);
+        break;
+      }
+      case 'post': {
+        const body = field('body'),
+          group = field('circle'),
+          img = draft.img,
+          list = tags(field('tags'));
+        if (draft.toAlbum && !img)
+          return invalid(
+            t('プリ帳に貼る写真を選んでね', 'Choose a photo for your album'),
+          );
+        if (!body && !img)
+          return invalid(
+            t('本文か写真を追加してね', 'Add text or a photo'),
+            'body',
+          );
+        if (list.length > 10)
+          return invalid(t('タグは10個までだよ', 'Up to 10 tags'), 'tags');
+        if (list.some((tag) => tag.length > 60))
+          return invalid(
+            t('タグは1つ60文字までだよ', 'Use up to 60 characters per tag'),
+            'tags',
+          );
+        const { version, id, toAlbum } = draft;
+        await api('action', {
+          op: 'post',
+          body,
+          circle: group,
+          img,
+          tags: list,
+          id,
+          version,
+          toAlbum,
+        });
+        if (toAlbum) {
+          toast(
+            t('投稿してプリ帳に貼ったよ', 'Posted and added to your album'),
+          );
+          v.jump = 'album';
+          go('user/' + s.current + '/album');
+          break;
+        }
+        toast(
+          id
+            ? t('投稿を更新したよ', 'Changes saved')
+            : t('投稿したよ♡', 'Posted!'),
+        );
+        v.home = 'all';
+        if (id) {
+          close();
+          await reload();
+        } else go(group ? 'circle/' + group : 'home');
+        break;
+      }
+    }
+  } catch (err) {
+    if (!s) return;
+    const alert = form.querySelector('[role=alert]');
+    if (alert) alert.textContent = errorMessage(err);
+    else toast(errorMessage(err));
+  } finally {
+    button.disabled = false;
+  }
+});
+addEventListener('pageshow', (event) => {
+  if (event.persisted && !document.querySelector('.panel-code')) reload();
+});
+addEventListener('visibilitychange', () => {
+  if (
+    !document.hidden &&
+    s &&
+    !dlg.open &&
+    !document.activeElement.matches('input,textarea')
+  )
+    reload();
+});
+reload();

@@ -7,6 +7,7 @@
 !src/**
 !public/favicon.svg
 !public/leopard.svg
+!public/community/**
 !public/podcast/photos/**
 !assets/originals/**
 !scripts/images.mjs
@@ -26,6 +27,7 @@
 !deploy/nginx-api.conf
 !deploy/nginx-payment-links.conf
 !deploy/security-headers.conf
+!deploy/community-security-headers.conf
 !deploy/api-healthcheck.mjs
 !public/game/**
 !deploy/game-security-headers.conf
